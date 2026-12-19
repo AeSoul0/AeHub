@@ -168,12 +168,12 @@ async def test_the_subagent_cost_is_charged_to_the_parent(skills, admin, fake_mo
     assert child["current_state"]["worker_context"]["max_cost"] == pytest.approx((100 - 3) / 2)
 
 
-async def test_a_budget_asked_for_never_exceeds_what_is_left(skills, admin, fake_model, db_session_factory):
+async def _delegate_with_budget(fake_model, admin, db_session_factory, budget_usd: int) -> Dict[str, Any]:
     engine = scripted_engine(
         fake_model,
         [
             fake_model.function_call(
-                "call_d", "delegate_task", {"task": "Count the notes.", "budget_usd": 500}, usage=(2, 1)
+                "call_d", "delegate_task", {"task": "Count the notes.", "budget_usd": budget_usd}, usage=(2, 1)
             ),
             fake_model.text("Three."),
             fake_model.text("Three notes."),
@@ -183,7 +183,11 @@ async def test_a_budget_asked_for_never_exceeds_what_is_left(skills, admin, fake
 
     result = await engine.run(session_id=SESSION_ID, task="Delegate counting my notes.", principal=admin)
 
-    child = _children(db_session_factory, result.run_id)[0]
+    return _children(db_session_factory, result.run_id)[0]
+
+
+async def test_a_budget_asked_for_never_exceeds_what_is_left(skills, admin, fake_model, db_session_factory):
+    child = await _delegate_with_budget(fake_model, admin, db_session_factory, budget_usd=500)
     assert child["current_state"]["worker_context"]["max_cost"] == pytest.approx(97)
 
 
@@ -239,21 +243,7 @@ async def test_without_a_run_cap_a_subagent_gets_the_budget_it_asks_for(
     skills, admin, fake_model, db_session_factory, monkeypatch
 ):
     monkeypatch.setenv("AEHUB_RUN_MAX_COST", "0")
-    engine = scripted_engine(
-        fake_model,
-        [
-            fake_model.function_call(
-                "call_d", "delegate_task", {"task": "Count the notes.", "budget_usd": 500}, usage=(2, 1)
-            ),
-            fake_model.text("Three."),
-            fake_model.text("Three notes."),
-        ],
-        [fake_model.accept(), fake_model.accept()],
-    )
-
-    result = await engine.run(session_id=SESSION_ID, task="Delegate counting my notes.", principal=admin)
-
-    child = _children(db_session_factory, result.run_id)[0]
+    child = await _delegate_with_budget(fake_model, admin, db_session_factory, budget_usd=500)
     assert child["status"] == "completed"
     assert child["current_state"]["worker_context"]["max_cost"] == pytest.approx(500)
 
