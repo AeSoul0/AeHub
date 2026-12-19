@@ -8,6 +8,7 @@
 "use client";
 
 import styles from "@/components/control-plane/control.module.css";
+import DataTable from "@/components/control-plane/DataTable";
 import type { Schemas } from "@/lib/api/types";
 import { useLanguage, useText } from "@/lib/i18n";
 import { PROVIDER_LABELS } from "@/lib/nucleo/models";
@@ -31,38 +32,26 @@ export default function ModelUsageTable({ rows }: { rows: ModelUsage[] }) {
 
     if (rows.length === 0) return <p className={styles.muted}>{t.none}</p>;
     return (
-        <div className={styles.tableWrap}>
-            <table className={styles.table}>
-                <thead>
-                    <tr>
-                        <th scope="col">{t.provider}</th>
-                        <th scope="col">{t.model}</th>
-                        <th scope="col">{t.calls}</th>
-                        <th scope="col">{t.tokens}</th>
-                        <th scope="col">{t.cost}</th>
-                        <th scope="col">{t.lastUsed}</th>
+        <DataTable
+            scope="col"
+            headings={[t.provider, t.model, t.calls, t.tokens, t.cost, t.lastUsed]}
+        >
+            <tbody>
+                {rows.map((row) => (
+                    <tr key={`${row.provider ?? ""}:${row.model}`}>
+                        <td>
+                            {row.provider ? (labels[row.provider] ?? row.provider) : t.notAvailable}
+                        </td>
+                        <td>{row.model}</td>
+                        <td>{tokens.format(row.calls)}</td>
+                        <td>
+                            {tokens.format(row.input_tokens)} / {tokens.format(row.total_tokens)}
+                        </td>
+                        <td>{costOf(row, t)}</td>
+                        <td>{row.last_at ? localTime(row.last_at, lang) : t.notAvailable}</td>
                     </tr>
-                </thead>
-                <tbody>
-                    {rows.map((row) => (
-                        <tr key={`${row.provider ?? ""}:${row.model}`}>
-                            <td>
-                                {row.provider
-                                    ? (labels[row.provider] ?? row.provider)
-                                    : t.notAvailable}
-                            </td>
-                            <td>{row.model}</td>
-                            <td>{tokens.format(row.calls)}</td>
-                            <td>
-                                {tokens.format(row.input_tokens)} /{" "}
-                                {tokens.format(row.total_tokens)}
-                            </td>
-                            <td>{costOf(row, t)}</td>
-                            <td>{row.last_at ? localTime(row.last_at, lang) : t.notAvailable}</td>
-                        </tr>
-                    ))}
-                </tbody>
-            </table>
-        </div>
+                ))}
+            </tbody>
+        </DataTable>
     );
 }

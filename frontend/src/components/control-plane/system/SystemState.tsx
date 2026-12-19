@@ -7,6 +7,7 @@
 "use client";
 
 import styles from "@/components/control-plane/control.module.css";
+import DataTable from "@/components/control-plane/DataTable";
 import Badge from "@/components/ui/Badge";
 import Card from "@/components/ui/Card";
 import { API_BASE_URL } from "@/lib/api/client";
@@ -91,39 +92,34 @@ export function Memory({ view }: { view: SystemView }) {
     const { memory } = view;
     return (
         <Card>
-            <div className={styles.tableWrap}>
-                <table className={styles.table} aria-label={t.processMemory}>
-                    <thead>
-                        <tr>
-                            <th>{t.process}</th>
-                            <th className={styles.num}>{t.processes}</th>
-                            <th className={styles.num}>RAM</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        {MEMORY_ORDER.filter(
-                            (kind) => kind === "backend" || memory.groups[kind]?.processes > 0
-                        ).map((kind) => (
-                            <tr key={kind}>
-                                <td>{MEMORY_LABELS[lang][kind]}</td>
-                                <td className={styles.num}>{memory.groups[kind].processes}</td>
-                                <td className={styles.num}>
-                                    {bytesText(memory.groups[kind].bytes, lang)}
-                                </td>
-                            </tr>
-                        ))}
-                        <tr>
-                            <td>
-                                <b>{t.total}</b>
-                            </td>
-                            <td />
+            <DataTable
+                label={t.processMemory}
+                headings={[t.process]}
+                numericHeadings={[t.processes, "RAM"]}
+            >
+                <tbody>
+                    {MEMORY_ORDER.filter(
+                        (kind) => kind === "backend" || memory.groups[kind]?.processes > 0
+                    ).map((kind) => (
+                        <tr key={kind}>
+                            <td>{MEMORY_LABELS[lang][kind]}</td>
+                            <td className={styles.num}>{memory.groups[kind].processes}</td>
                             <td className={styles.num}>
-                                <b>{bytesText(memory.total_bytes, lang)}</b>
+                                {bytesText(memory.groups[kind].bytes, lang)}
                             </td>
                         </tr>
-                    </tbody>
-                </table>
-            </div>
+                    ))}
+                    <tr>
+                        <td>
+                            <b>{t.total}</b>
+                        </td>
+                        <td />
+                        <td className={styles.num}>
+                            <b>{bytesText(memory.total_bytes, lang)}</b>
+                        </td>
+                    </tr>
+                </tbody>
+            </DataTable>
             <p className={styles.muted}>
                 {t.free(
                     bytesText(memory.machine.available_bytes, lang),
@@ -148,52 +144,44 @@ export function Startup({ view }: { view: SystemView }) {
     return (
         <Card>
             <p className={styles.muted}>{t.startupHelp}</p>
-            <div className={styles.tableWrap}>
-                <table className={styles.table} aria-label={t.startupParameters}>
-                    <thead>
+            <DataTable label={t.startupParameters} headings={[t.parameter, t.value]}>
+                {groupParameters(view.startup).map(({ group, items }) => (
+                    <tbody key={group}>
                         <tr>
-                            <th>{t.parameter}</th>
-                            <th>{t.value}</th>
+                            <th colSpan={2} scope="colgroup" className={styles.groupRow}>
+                                {GROUP_LABELS[lang][group]}
+                            </th>
                         </tr>
-                    </thead>
-                    {groupParameters(view.startup).map(({ group, items }) => (
-                        <tbody key={group}>
-                            <tr>
-                                <th colSpan={2} scope="colgroup" className={styles.groupRow}>
-                                    {GROUP_LABELS[lang][group]}
-                                </th>
-                            </tr>
-                            {items.map((item) => {
-                                const plain = plainValue(item, lang);
-                                return (
-                                    <tr key={item.name}>
-                                        <td>
-                                            {PARAMETER_LABELS[lang][item.name] ?? item.name}
-                                            {PARAMETER_HELP[lang][item.name] && (
-                                                <span className={styles.note}>
-                                                    {PARAMETER_HELP[lang][item.name]}
+                        {items.map((item) => {
+                            const plain = plainValue(item, lang);
+                            return (
+                                <tr key={item.name}>
+                                    <td>
+                                        {PARAMETER_LABELS[lang][item.name] ?? item.name}
+                                        {PARAMETER_HELP[lang][item.name] && (
+                                            <span className={styles.note}>
+                                                {PARAMETER_HELP[lang][item.name]}
+                                            </span>
+                                        )}
+                                    </td>
+                                    <td>
+                                        <span className={styles.paths}>{plain}</span>
+                                        <span className={styles.sub}>
+                                            {item.name} · {SOURCE_LABELS[lang][item.source]}
+                                            {item.value && item.value !== plain && (
+                                                <span className={styles.paths}>
+                                                    {" "}
+                                                    · {item.value}
                                                 </span>
                                             )}
-                                        </td>
-                                        <td>
-                                            <span className={styles.paths}>{plain}</span>
-                                            <span className={styles.sub}>
-                                                {item.name} · {SOURCE_LABELS[lang][item.source]}
-                                                {item.value && item.value !== plain && (
-                                                    <span className={styles.paths}>
-                                                        {" "}
-                                                        · {item.value}
-                                                    </span>
-                                                )}
-                                            </span>
-                                        </td>
-                                    </tr>
-                                );
-                            })}
-                        </tbody>
-                    ))}
-                </table>
-            </div>
+                                        </span>
+                                    </td>
+                                </tr>
+                            );
+                        })}
+                    </tbody>
+                ))}
+            </DataTable>
         </Card>
     );
 }

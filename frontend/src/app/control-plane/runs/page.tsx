@@ -17,6 +17,7 @@ import { useClock } from "@/lib/useClock";
 import { useCallback, useEffect, useState } from "react";
 
 import styles from "@/components/control-plane/control.module.css";
+import DataTable from "@/components/control-plane/DataTable";
 import LiveBadge from "@/components/control-plane/LiveBadge";
 import LiveRuns from "@/components/control-plane/runs/LiveRuns";
 import RunsBudget from "@/components/control-plane/runs/RunsBudget";
@@ -242,80 +243,66 @@ export default function RunsPage() {
                 {history && history.runs.length === 0 ? (
                     <p className={styles.muted}>{t.noRuns}</p>
                 ) : (
-                    <div className={styles.tableWrap}>
-                        <table className={styles.table}>
-                            <thead>
-                                <tr>
-                                    <th>Run</th>
-                                    <th>{t.task}</th>
-                                    <th>{t.status}</th>
-                                    <th>{t.start}</th>
-                                    <th className={styles.num}>{t.model}</th>
-                                    <th className={styles.num}>{t.tool}</th>
-                                    <th className={styles.num}>{t.tokens}</th>
-                                    <th className={styles.num}>{t.cost}</th>
-                                    <th className={styles.num}>{t.time}</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                {treeRows(history?.runs ?? [], (run) => run.created_at).map(
-                                    ({ run, depth }) => (
-                                        <tr key={run.run_id} data-depth={depth || undefined}>
-                                            <td className={styles.mono}>
-                                                {depth > 0 && <span aria-hidden="true">↳ </span>}
-                                                <Link
-                                                    href={runHref(run.run_id)}
-                                                    className={styles.link}
-                                                >
-                                                    {run.run_id.slice(0, 8)}
-                                                </Link>
-                                                {run.parent_run_id && (
-                                                    <span className={styles.sub}>
-                                                        {[t.subagent, roleName(run.chosen_role)]
-                                                            .filter(Boolean)
-                                                            .join(" · ")}
-                                                    </span>
-                                                )}
-                                                {!run.parent_run_id && run.chosen_role && (
-                                                    <span className={styles.sub}>
-                                                        {t.role(roleName(run.chosen_role))}
-                                                    </span>
-                                                )}
-                                            </td>
-                                            <td className={styles.task}>
-                                                {run.task ?? (
-                                                    <span className={styles.faint}>-</span>
-                                                )}
-                                                {run.error && (
-                                                    <span className={styles.sub}>{run.error}</span>
-                                                )}
-                                            </td>
-                                            <td>
-                                                <Status status={run.status} />
-                                            </td>
-                                            <td className={styles.mono}>
-                                                {localTime(run.created_at, lang)}
-                                            </td>
-                                            <td className={styles.num}>{run.usage.model_calls}</td>
-                                            <td className={styles.num}>
-                                                {run.usage.tool_calls}
-                                                {run.usage.failed_tool_calls > 0 && (
-                                                    <span className={styles.sub}>
-                                                        {t.failed(run.usage.failed_tool_calls)}
-                                                    </span>
-                                                )}
-                                            </td>
-                                            <td className={styles.num}>{run.usage.total_tokens}</td>
-                                            <td className={styles.num}>{usd(run.usage.cost)}</td>
-                                            <td className={styles.num}>
-                                                {duration(run.usage.active_seconds)}
-                                            </td>
-                                        </tr>
-                                    )
-                                )}
-                            </tbody>
-                        </table>
-                    </div>
+                    <DataTable
+                        headings={["Run", t.task, t.status, t.start]}
+                        numericHeadings={[t.model, t.tool, t.tokens, t.cost, t.time]}
+                    >
+                        <tbody>
+                            {treeRows(history?.runs ?? [], (run) => run.created_at).map(
+                                ({ run, depth }) => (
+                                    <tr key={run.run_id} data-depth={depth || undefined}>
+                                        <td className={styles.mono}>
+                                            {depth > 0 && <span aria-hidden="true">↳ </span>}
+                                            <Link
+                                                href={runHref(run.run_id)}
+                                                className={styles.link}
+                                            >
+                                                {run.run_id.slice(0, 8)}
+                                            </Link>
+                                            {run.parent_run_id && (
+                                                <span className={styles.sub}>
+                                                    {[t.subagent, roleName(run.chosen_role)]
+                                                        .filter(Boolean)
+                                                        .join(" · ")}
+                                                </span>
+                                            )}
+                                            {!run.parent_run_id && run.chosen_role && (
+                                                <span className={styles.sub}>
+                                                    {t.role(roleName(run.chosen_role))}
+                                                </span>
+                                            )}
+                                        </td>
+                                        <td className={styles.task}>
+                                            {run.task ?? <span className={styles.faint}>-</span>}
+                                            {run.error && (
+                                                <span className={styles.sub}>{run.error}</span>
+                                            )}
+                                        </td>
+                                        <td>
+                                            <Status status={run.status} />
+                                        </td>
+                                        <td className={styles.mono}>
+                                            {localTime(run.created_at, lang)}
+                                        </td>
+                                        <td className={styles.num}>{run.usage.model_calls}</td>
+                                        <td className={styles.num}>
+                                            {run.usage.tool_calls}
+                                            {run.usage.failed_tool_calls > 0 && (
+                                                <span className={styles.sub}>
+                                                    {t.failed(run.usage.failed_tool_calls)}
+                                                </span>
+                                            )}
+                                        </td>
+                                        <td className={styles.num}>{run.usage.total_tokens}</td>
+                                        <td className={styles.num}>{usd(run.usage.cost)}</td>
+                                        <td className={styles.num}>
+                                            {duration(run.usage.active_seconds)}
+                                        </td>
+                                    </tr>
+                                )
+                            )}
+                        </tbody>
+                    </DataTable>
                 )}
                 {history && history.runs.length < history.total && (
                     <div className={styles.row}>

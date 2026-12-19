@@ -8,6 +8,7 @@
 import React, { useState } from "react";
 
 import styles from "@/components/control-plane/control.module.css";
+import DataTable from "@/components/control-plane/DataTable";
 import Button from "@/components/ui/Button";
 import Card from "@/components/ui/Card";
 import { Field } from "@/components/ui/Field";
@@ -115,28 +116,19 @@ export function Recorder() {
                         {t.fileOf(bytesText(result.file_bytes, lang))}
                     </p>
                     {result.events.length > 0 && (
-                        <div className={styles.tableWrap}>
-                            <table className={styles.table} aria-label={t.foundEvents}>
-                                <thead>
-                                    <tr>
-                                        <th>{t.time}</th>
-                                        <th>{t.event}</th>
-                                        <th>{t.detail}</th>
+                        <DataTable label={t.foundEvents} headings={[t.time, t.event, t.detail]}>
+                            <tbody>
+                                {result.events.map((event, index) => (
+                                    <tr key={`${event.run_id}-${event.timestamp}-${index}`}>
+                                        <td className={styles.mono}>
+                                            {eventTime(event.timestamp)}
+                                        </td>
+                                        <td className={styles.mono}>{event.event_type}</td>
+                                        <td>{describe(event, lang).detail}</td>
                                     </tr>
-                                </thead>
-                                <tbody>
-                                    {result.events.map((event, index) => (
-                                        <tr key={`${event.run_id}-${event.timestamp}-${index}`}>
-                                            <td className={styles.mono}>
-                                                {eventTime(event.timestamp)}
-                                            </td>
-                                            <td className={styles.mono}>{event.event_type}</td>
-                                            <td>{describe(event, lang).detail}</td>
-                                        </tr>
-                                    ))}
-                                </tbody>
-                            </table>
-                        </div>
+                                ))}
+                            </tbody>
+                        </DataTable>
                     )}
                 </>
             )}
