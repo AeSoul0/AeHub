@@ -29,36 +29,19 @@ PostgreSQL with pgvector, like the experience suite.
 from __future__ import annotations
 
 import json
-import sys
-from pathlib import Path
 from typing import Any, Dict, List
 
+import desktop_harness as harness
 import pytest
 from desktop_browser import launch_page, screenshot
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-from desktop_harness import (  # noqa: E402 - the folder is put on the path above
-    AVAILABLE,
-    BROWSER_REASON,
-    CRITIC,
-    EXPORT,
-    Engine,
-    FakeModelServer,
-    browser_ready,
-    configure_models,
-    pg_ctl_status,
-    require_or_skip_reason,
-    running_engine,
-    wait_for,
-)
 
-
-class TalkingModel(FakeModelServer):
+class TalkingModel(harness.FakeModelServer):
     """Every model answers in words, saying what it was asked; the Critic accepts."""
 
     def answer(self, body: Dict[str, Any]) -> Dict[str, Any]:
         reply = super().answer(body)
-        if body["model"] != CRITIC:
+        if body["model"] != harness.CRITIC:
             asked = body["messages"][-1].get("content") or ""
             words = asked if isinstance(asked, str) else json.dumps(asked)
             reply["choices"][0]["message"] = {
@@ -68,7 +51,7 @@ class TalkingModel(FakeModelServer):
         return reply
 
     def critics(self) -> int:
-        return sum(1 for body in list(self.requests) if body["model"] == CRITIC)
+        return sum(1 for body in list(self.requests) if body["model"] == harness.CRITIC)
 
 
 TEXT = {
@@ -97,8 +80,8 @@ TEXT = {
 }
 
 
-@pytest.mark.skipif(not AVAILABLE, reason=require_or_skip_reason())
-@pytest.mark.skipif(not browser_ready(), reason=BROWSER_REASON)
+@harness.requires_engine()
+@harness.requires_browser()
 @pytest.mark.parametrize(
     ("language", "size"), [("it", (360, 740)), ("en", (1280, 860))], ids=["italian-narrow", "english"]
 )
@@ -107,16 +90,16 @@ def test_chat_by_default_the_proposal_and_the_switch(tmp_path, language, size):
 
     say = TEXT[language]
     with TalkingModel() as model:
-        engine = Engine(tmp_path, model, EXPORT)
+        engine = harness.Engine(tmp_path, model, harness.EXPORT)
 
-        with running_engine(engine), sync_playwright() as playwright:
+        with harness.running_engine(engine), sync_playwright() as playwright:
             errors: List[str] = []
             browser, context, page = launch_page(playwright, language, size, errors)
 
             try:
                 page.goto(engine.launch_url)
                 page.wait_for_url(f"{engine.origin}/control-plane**")
-                configure_models(
+                harness.configure_models(
                     lambda path, body: context.request.put(f"{engine.origin}{path}", data=body).json(),
                     lambda path: context.request.post(f"{engine.origin}{path}").json(),
                 )
@@ -139,7 +122,7 @@ def test_chat_by_default_the_proposal_and_the_switch(tmp_path, language, size):
                 command.fill(say["plain"])
                 command.press("Enter")
                 expect(page.get_by_text(say["plain"]).last).to_be_visible()
-                wait_for(lambda: model.requests or None, 60, "the Chat answer")
+                harness.wait_for(lambda: model.requests or None, 60, "the Chat answer")
                 expect(page.get_by_text(f"{say['plain']}").last).to_be_visible(timeout=30_000)
                 expect(page.get_by_text("Answer ").first).to_be_visible(timeout=30_000)
                 assert model.critics() == 0
@@ -164,7 +147,7 @@ def test_chat_by_default_the_proposal_and_the_switch(tmp_path, language, size):
                 # Yes: the agents run that request, the Critic reviews it, the card goes.
                 yes.click()
                 expect(card).to_have_count(0)
-                wait_for(lambda: model.critics() >= 1 or None, 90, "the agents and their Critic")
+                harness.wait_for(lambda: model.critics() >= 1 or None, 90, "the agents and their Critic")
                 expect(page.get_by_text(say["steps"][-20:]).last).to_be_visible(timeout=60_000)
                 expect(switch).to_have_attribute("aria-pressed", "false")
 
@@ -188,7 +171,7 @@ def test_chat_by_default_the_proposal_and_the_switch(tmp_path, language, size):
                 expect(switch).to_have_attribute("aria-pressed", "true")
                 command.fill(say["after"])
                 command.press("Enter")
-                wait_for(lambda: model.critics() > critics or None, 90, "the agents after the switch")
+                harness.wait_for(lambda: model.critics() > critics or None, 90, "the agents after the switch")
                 expect(page.get_by_text(say["after"][-12:]).last).to_be_visible(timeout=60_000)
                 expect(card).to_have_count(0)
                 screenshot(page, f"agent-switch-on-{language}-{size[0]}.png")
@@ -198,4 +181,4 @@ def test_chat_by_default_the_proposal_and_the_switch(tmp_path, language, size):
 
             assert errors == []
 
-    wait_for(lambda: not pg_ctl_status(engine.data_dir) or None, 30, "Postgres to stop")
+    harness.wait_for(lambda: not harness.pg_ctl_status(engine.data_dir) or None, 30, "Postgres to stop")

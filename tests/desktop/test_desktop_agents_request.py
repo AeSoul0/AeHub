@@ -21,28 +21,10 @@ makes them required).
 from __future__ import annotations
 
 import json
-import sys
-from pathlib import Path
 from typing import Any
 
-import pytest
+import desktop_harness as harness
 from desktop_browser import launch_chromium
-
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-from desktop_harness import (  # noqa: E402 - the folder is put on the path above
-    AGENT_ON,
-    AVAILABLE,
-    BROWSER_REASON,
-    CRITIC,
-    EXPORT,
-    Engine,
-    FakeModelServer,
-    browser_ready,
-    configure_models,
-    pg_ctl_status,
-    require_or_skip_reason,
-    wait_for,
-)
 
 ASKED = "explicitly asked you to use subagents"
 SUBAGENT_TASK = "Explain in one line why the sky is blue."
@@ -53,7 +35,7 @@ NOT_USED = "I did not use subagents, although you asked for them"
 TURNED_OFF = "I did not use subagents: delegation is turned off in the settings"
 
 
-class AgentsModel(FakeModelServer):
+class AgentsModel(harness.FakeModelServer):
     """
     The worker delegates when told to and `delegate` is on; a subagent (its
     task arrives without the instruction) answers at once; the Critic
@@ -66,7 +48,7 @@ class AgentsModel(FakeModelServer):
 
     def answer(self, body: dict[str, Any]) -> dict[str, Any]:
         reply = super().answer(body)
-        if body["model"] == CRITIC:
+        if body["model"] == harness.CRITIC:
             return reply
         messages = body["messages"]
         system = " ".join(str(item.get("content") or "") for item in messages if item.get("role") == "system")
@@ -92,19 +74,19 @@ class AgentsModel(FakeModelServer):
         return reply
 
 
-@pytest.mark.skipif(not AVAILABLE, reason=require_or_skip_reason())
-@pytest.mark.skipif(not browser_ready(), reason=BROWSER_REASON)
+@harness.requires_engine()
+@harness.requires_browser()
 def test_asked_for_agents_aurora_uses_them_or_says_why_not(tmp_path):
     from playwright.sync_api import expect, sync_playwright
 
     with AgentsModel() as model:
-        engine = Engine(tmp_path, model, EXPORT)
+        engine = harness.Engine(tmp_path, model, harness.EXPORT)
         engine.start()
         try:
             with sync_playwright() as playwright:
                 browser = launch_chromium(playwright)
                 context = browser.new_context(viewport={"width": 1280, "height": 860})
-                context.add_init_script(AGENT_ON)
+                context.add_init_script(harness.AGENT_ON)
                 page = context.new_page()
                 try:
                     page.goto(engine.launch_url)
@@ -113,7 +95,7 @@ def test_asked_for_agents_aurora_uses_them_or_says_why_not(tmp_path):
                     def put(path: str, body: dict[str, Any]) -> Any:
                         return context.request.put(f"{engine.origin}{path}", data=body).json()
 
-                    configure_models(put, lambda path: context.request.post(f"{engine.origin}{path}").json())
+                    harness.configure_models(put, lambda path: context.request.post(f"{engine.origin}{path}").json())
                     page.goto(f"{engine.origin}/")
                     command = page.get_by_role("textbox", name="Command")
                     expect(command).to_be_editable(timeout=30_000)
@@ -134,7 +116,7 @@ def test_asked_for_agents_aurora_uses_them_or_says_why_not(tmp_path):
                     seen = len(model.requests)
                     ask("Use agents to summarise why the sky is blue.", DELEGATED_ANSWER)
                     sent = model.requests[seen:]
-                    first = next(request for request in sent if request["model"] != CRITIC)
+                    first = next(request for request in sent if request["model"] != harness.CRITIC)
                     assert "delegate_task" in json.dumps(first.get("tools") or []), "the run may delegate"
                     assert ASKED in json.dumps(first["messages"]), "the worker is told to delegate"
                     assert any(
@@ -157,16 +139,16 @@ def test_asked_for_agents_aurora_uses_them_or_says_why_not(tmp_path):
                     seen = len(model.requests)
                     ask("Split the work between subagents: why is the sky blue?", ALONE_ANSWER)
                     expect(line(TURNED_OFF)).to_be_visible(timeout=30_000)
-                    first = next(request for request in model.requests[seen:] if request["model"] != CRITIC)
+                    first = next(request for request in model.requests[seen:] if request["model"] != harness.CRITIC)
                     assert "delegate_task" not in json.dumps(first.get("tools") or []), "off is off"
 
                     # 4. No agents named: answered as before.
                     shown = line(TURNED_OFF).count() + line(NOT_USED).count()
                     seen = len(model.requests)
                     ask("Summarise why the sky is blue, briefly.", ALONE_ANSWER)
-                    first = next(request for request in model.requests[seen:] if request["model"] != CRITIC)
+                    first = next(request for request in model.requests[seen:] if request["model"] != harness.CRITIC)
                     assert ASKED not in json.dumps(first["messages"])
-                    wait_for(lambda: not page.get_by_text("THINKING").count() or None, 30, "the answer to end")
+                    harness.wait_for(lambda: not page.get_by_text("THINKING").count() or None, 30, "the answer to end")
                     after = line(TURNED_OFF).count() + line(NOT_USED).count()
                     assert after == shown, "a request without agents gets no line"
                 finally:
@@ -175,4 +157,4 @@ def test_asked_for_agents_aurora_uses_them_or_says_why_not(tmp_path):
         finally:
             engine.close()
 
-    wait_for(lambda: not pg_ctl_status(engine.data_dir) or None, 60, "Postgres to stop")
+    harness.wait_for(lambda: not harness.pg_ctl_status(engine.data_dir) or None, 60, "Postgres to stop")

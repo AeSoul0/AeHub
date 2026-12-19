@@ -38,25 +38,9 @@ import time
 from pathlib import Path
 from typing import Any, Dict, List
 
+import desktop_harness as harness
 import pytest
 from desktop_browser import launch_chromium
-
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-from desktop_harness import (  # noqa: E402 - the folder is put on the path above
-    AGENT_ON,
-    AVAILABLE,
-    BROWSER_REASON,
-    CRITIC,
-    EXPORT,
-    Engine,
-    FakeModelServer,
-    browser_ready,
-    configure_models,
-    pg_ctl_status,
-    require_or_skip_reason,
-    running_engine,
-    wait_for,
-)
 
 WINDOWS = sys.platform == "win32"
 ORIGIN = "http://127.0.0.1:47133"
@@ -122,12 +106,12 @@ def test_a_model_that_takes_seconds_to_build_does_not_stop_other_requests(monkey
 # 2. THE REAL ENGINE: IN AND OUT OF THE CONTROL PLANE DURING A RUN
 
 
-class ThinkingModel(FakeModelServer):
+class ThinkingModel(harness.FakeModelServer):
     """A model that takes its time and answers in words, with no tool to approve."""
 
     def answer(self, body: Dict[str, Any]) -> Dict[str, Any]:
         reply = super().answer(body)
-        if body["model"] != CRITIC:
+        if body["model"] != harness.CRITIC:
             reply["choices"][0]["message"] = {"role": "assistant", "content": THINKING_ANSWER}
         return reply
 
@@ -152,21 +136,21 @@ REPLY_FIRST = """
 """
 
 
-@pytest.mark.skipif(not AVAILABLE, reason=require_or_skip_reason())
-@pytest.mark.skipif(not browser_ready(), reason=BROWSER_REASON)
+@harness.requires_engine()
+@harness.requires_browser()
 @pytest.mark.parametrize("order", ["as it comes", "reply first"])
 def test_the_control_plane_during_a_run_and_back_to_the_answer(tmp_path, order):
     from playwright.sync_api import expect, sync_playwright
 
     with ThinkingModel() as model:
-        engine = Engine(tmp_path, model, EXPORT)
+        engine = harness.Engine(tmp_path, model, harness.EXPORT)
 
-        with running_engine(engine), sync_playwright() as playwright:
+        with harness.running_engine(engine), sync_playwright() as playwright:
             browser = launch_chromium(playwright)
             context = browser.new_context(viewport={"width": 1280, "height": 860})
             if order == "reply first":
                 context.add_init_script(REPLY_FIRST)
-            context.add_init_script(AGENT_ON)
+            context.add_init_script(harness.AGENT_ON)
             page = context.new_page()
             errors: List[str] = []
             page.on("pageerror", lambda error: errors.append(str(error)))
@@ -178,7 +162,7 @@ def test_the_control_plane_during_a_run_and_back_to_the_answer(tmp_path, order):
             try:
                 page.goto(engine.launch_url)
                 page.wait_for_url(f"{engine.origin}/control-plane**")
-                configure_models(
+                harness.configure_models(
                     lambda path, body: context.request.put(f"{engine.origin}{path}", data=body).json(),
                     lambda path: context.request.post(f"{engine.origin}{path}").json(),
                 )
@@ -190,7 +174,7 @@ def test_the_control_plane_during_a_run_and_back_to_the_answer(tmp_path, order):
                 command = page.get_by_role("textbox", name="Command")
                 command.fill("Why is the sky blue?")
                 command.press("Enter")
-                wait_for(lambda: model.requests or None, 30, "the model to be asked")
+                harness.wait_for(lambda: model.requests or None, 30, "the model to be asked")
 
                 # To the Control Plane and its settings while the model thinks.
                 started = time.perf_counter()
@@ -220,7 +204,7 @@ def test_the_control_plane_during_a_run_and_back_to_the_answer(tmp_path, order):
 
             assert errors == []
 
-    wait_for(lambda: not pg_ctl_status(engine.data_dir) or None, 30, "Postgres to stop")
+    harness.wait_for(lambda: not harness.pg_ctl_status(engine.data_dir) or None, 30, "Postgres to stop")
 
 
 # 3. THE PAGE: A SESSION CHECK THE ENGINE NEVER ANSWERS
@@ -241,7 +225,7 @@ class BusyEngine:
             f"try {{ localStorage.setItem('aehub.language', {json.dumps(language)}); }} catch (e) {{}}"
         )
         self.context.route(f"{ORIGIN}/**", self._serve)
-        self.context.add_init_script(AGENT_ON)
+        self.context.add_init_script(harness.AGENT_ON)
         self.page = self.context.new_page()
         self.page.on("pageerror", lambda error: self.errors.append(str(error)))
 
@@ -269,12 +253,12 @@ class BusyEngine:
             return route.fulfill(status=200, content_type="application/json", body=json.dumps(body))
         if path.startswith("/api/"):
             return route.fulfill(status=200, content_type="application/json", body="[]")
-        file = EXPORT / path.lstrip("/")
+        file = harness.EXPORT / path.lstrip("/")
         if path.endswith("/") or file.is_dir():
             file = file / "index.html"
         if not file.is_file():
             html = file.with_suffix(".html")
-            file = html if html.is_file() else EXPORT / "index.html"
+            file = html if html.is_file() else harness.EXPORT / "index.html"
         kind = mimetypes.guess_type(file.name)[0] or "application/octet-stream"
         return route.fulfill(status=200, content_type=kind, body=file.read_bytes())
 

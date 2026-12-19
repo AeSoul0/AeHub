@@ -23,31 +23,12 @@ through the "local" provider. Needs PostgreSQL with pgvector
 from __future__ import annotations
 
 import json
-import sys
-from pathlib import Path
 from typing import Any, Dict, List
 
+import desktop_harness as harness
 import httpx
-import pytest
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-from desktop_harness import (  # noqa: E402 - the folder is put on the path above
-    AGENT_ON,
-    AVAILABLE,
-    BROWSER_REASON,
-    CRITIC,
-    EXPORT,
-    WORKER,
-    browser_ready,
-    configure_models,
-    finished,
-    pg_ctl_status,
-    require_or_skip_reason,
-    running_sidecar,
-    wait_for,
-)
-
-pytestmark = pytest.mark.skipif(not AVAILABLE, reason=require_or_skip_reason())
+pytestmark = harness.requires_engine()
 
 
 def test_install_to_first_approved_run(tmp_path):
@@ -55,7 +36,7 @@ def test_install_to_first_approved_run(tmp_path):
     frontend.mkdir()
     (frontend / "index.html").write_text("<!doctype html><title>ÆHub</title><p>desktop</p>", encoding="utf-8")
 
-    with running_sidecar(tmp_path, frontend) as app:
+    with harness.running_sidecar(tmp_path, frontend) as app:
         origin, launch_url, model = app.origin, app.launch_url, app.model
         assert app.ready["frontend"] is True
         assert launch_url.startswith(f"{origin}/desktop/launch/")
@@ -99,7 +80,7 @@ def test_install_to_first_approved_run(tmp_path):
         keyring = json.loads((tmp_path / "launcher" / "keyring.json").read_text())
         assert keyring["OPENROUTER_API_KEY"] == "sk-or-desktop-test"
 
-        configure_models(
+        harness.configure_models(
             lambda path, body: client.put(path, json=body).json(),
             lambda path: client.post(path).json(),
         )
@@ -111,7 +92,7 @@ def test_install_to_first_approved_run(tmp_path):
         )
         assert asked.status_code == 200, asked.text
 
-        pending = wait_for(lambda: client.get("/api/approvals").json(), 60, "the approval request")
+        pending = harness.wait_for(lambda: client.get("/api/approvals").json(), 60, "the approval request")
         assert len(pending) == 1
         approval = pending[0]
         assert approval["tool"] == "execute_shell_script"
@@ -121,21 +102,21 @@ def test_install_to_first_approved_run(tmp_path):
         decided = client.post(f"/api/approvals/{approval['id']}", json={"decision": "allow"})
         assert decided.status_code == 200, decided.text
 
-        run = wait_for(lambda: finished(client, run_id), 120, "the run to finish")
+        run = harness.wait_for(lambda: harness.finished(client, run_id), 120, "the run to finish")
         assert run["status"] == "completed", run
-        assert {request["model"] for request in model.requests} == {WORKER, CRITIC}
+        assert {request["model"] for request in model.requests} == {harness.WORKER, harness.CRITIC}
         client.close()
 
     # --- 5. closing stdin stops everything -------------------------------
     assert app.process.returncode == 0, app.log.read_text(encoding="utf-8")[-4000:]
-    assert not pg_ctl_status(app.data_dir), "Postgres is still running after the sidecar stopped."
+    assert not harness.pg_ctl_status(app.data_dir), "Postgres is still running after the sidecar stopped."
 
 
 # BROWSER SMOKE (M11 leftover, done in M15)
 
 
 
-@pytest.mark.skipif(not browser_ready(), reason=BROWSER_REASON)
+@harness.requires_browser()
 def test_browser_smoke(tmp_path):
     """
     What a person does on first start, in a real Chromium: the launch URL
@@ -145,10 +126,10 @@ def test_browser_smoke(tmp_path):
     """
     from playwright.sync_api import expect, sync_playwright
 
-    with running_sidecar(tmp_path, EXPORT) as app, sync_playwright() as playwright:
+    with harness.running_sidecar(tmp_path, harness.EXPORT) as app, sync_playwright() as playwright:
         browser = playwright.chromium.launch()
         context = browser.new_context()
-        context.add_init_script(AGENT_ON)
+        context.add_init_script(harness.AGENT_ON)
         page = context.new_page()
         console_errors: List[str] = []
         page.on("console", lambda message: message.type == "error" and console_errors.append(message.text))
@@ -160,7 +141,7 @@ def test_browser_smoke(tmp_path):
             expect(page.get_by_text("APPROVALS").first).to_be_visible()
 
             # 2. Models and budget, as the setup page saves them.
-            configure_models(
+            harness.configure_models(
                 lambda path, body: context.request.put(f"{app.origin}{path}", data=body).json(),
                 lambda path: context.request.post(f"{app.origin}{path}").json(),
             )
@@ -236,7 +217,7 @@ WIDE_ELEMENTS = """
 EXPECTED_FAILURES = ("/api/settings/provider-models/",)
 
 
-@pytest.mark.skipif(not browser_ready(), reason=BROWSER_REASON)
+@harness.requires_browser()
 def test_browser_smoke_every_page_fits(tmp_path):
     """
     Every page, after a real run, on a desktop and on a phone (375 px): no
@@ -248,16 +229,16 @@ def test_browser_smoke_every_page_fits(tmp_path):
 
     problems: List[str] = []
 
-    with running_sidecar(tmp_path, EXPORT) as app, sync_playwright() as playwright:
+    with harness.running_sidecar(tmp_path, harness.EXPORT) as app, sync_playwright() as playwright:
         browser = playwright.chromium.launch()
         context = browser.new_context()
-        context.add_init_script(AGENT_ON)
+        context.add_init_script(harness.AGENT_ON)
         page = context.new_page()
 
         try:
             page.goto(app.launch_url)
             page.wait_for_url(f"{app.origin}/control-plane**")
-            configure_models(
+            harness.configure_models(
                 lambda path, body: context.request.put(f"{app.origin}{path}", data=body).json(),
                 lambda path: context.request.post(f"{app.origin}{path}").json(),
             )
@@ -283,7 +264,7 @@ def test_browser_smoke_every_page_fits(tmp_path):
 
                 for path in PAGES:
                     path = path or f"/control-plane/runs/view/?id={run_id}"
-                    sized.add_init_script(AGENT_ON)
+                    sized.add_init_script(harness.AGENT_ON)
                     view = sized.new_page()
                     seen: List[str] = []
                     view.on("pageerror", lambda error, seen=seen: seen.append(f"script error: {error}"))
@@ -317,7 +298,7 @@ def test_browser_smoke_every_page_fits(tmp_path):
 DOCKER_STATES = ("service", "ready", "not_running", "not_installed")
 
 
-@pytest.mark.skipif(not browser_ready(), reason=BROWSER_REASON)
+@harness.requires_browser()
 def test_browser_tools_page_fits_a_phone_in_every_docker_state(tmp_path):
     """
     The sandbox card on a 375 px phone, in English and in Italian, for every
@@ -333,10 +314,10 @@ def test_browser_tools_page_fits_a_phone_in_every_docker_state(tmp_path):
     problems: List[str] = []
     served: List[str] = []
 
-    with running_sidecar(tmp_path, EXPORT) as app, sync_playwright() as playwright:
+    with harness.running_sidecar(tmp_path, harness.EXPORT) as app, sync_playwright() as playwright:
         browser = playwright.chromium.launch()
         context = browser.new_context()
-        context.add_init_script(AGENT_ON)
+        context.add_init_script(harness.AGENT_ON)
         page = context.new_page()
 
         try:
@@ -373,7 +354,7 @@ def test_browser_tools_page_fits_a_phone_in_every_docker_state(tmp_path):
                     sized.route(lambda url: urlparse(url).path == "/api/tools", tools)
                     sized.route(lambda url: urlparse(url).path == "/api/interface", interface)
 
-                    sized.add_init_script(AGENT_ON)
+                    sized.add_init_script(harness.AGENT_ON)
 
                     view = sized.new_page()
                     view.goto(f"{app.origin}/control-plane/tools/")
@@ -399,7 +380,7 @@ def test_browser_tools_page_fits_a_phone_in_every_docker_state(tmp_path):
 DOCUMENT = b"# Field notes\n\nThe zebra gate code is 4417. It opens the north paddock.\n"
 
 
-@pytest.mark.skipif(not browser_ready(), reason=BROWSER_REASON)
+@harness.requires_browser()
 def test_browser_smoke_daily_use(tmp_path):
     """
     A day of use from the pages, end to end (Z2): the three steps of the
@@ -411,10 +392,10 @@ def test_browser_smoke_daily_use(tmp_path):
     """
     from playwright.sync_api import expect, sync_playwright
 
-    with running_sidecar(tmp_path, EXPORT) as app, sync_playwright() as playwright:
+    with harness.running_sidecar(tmp_path, harness.EXPORT) as app, sync_playwright() as playwright:
         browser = playwright.chromium.launch()
         context = browser.new_context(viewport={"width": 1280, "height": 900})
-        context.add_init_script(AGENT_ON)
+        context.add_init_script(harness.AGENT_ON)
         page = context.new_page()
         script_errors: List[str] = []
         page.on("pageerror", lambda error: script_errors.append(str(error)))
@@ -434,13 +415,13 @@ def test_browser_smoke_daily_use(tmp_path):
             page.goto(app.launch_url)
             page.wait_for_url(f"{app.origin}/control-plane/setup**")
             expect(page.get_by_role("heading", name="FIRST START")).to_be_visible()
-            roles = {r: [f"local:{WORKER}"] for r in ("architect", "research", "fast_worker", "triage")}
-            roles["critic"] = [f"local:{CRITIC}"]
+            roles = {r: [f"local:{harness.WORKER}"] for r in ("architect", "research", "fast_worker", "triage")}
+            roles["critic"] = [f"local:{harness.CRITIC}"]
             put_settings(
                 {
                     "AEHUB_MODEL_ROLES": json.dumps(roles),
                     "AEHUB_MODEL_PRICES": json.dumps(
-                        {WORKER: {"input": 1.0, "output": 2.0}, CRITIC: {"input": 0.5, "output": 1.0}}
+                        {harness.WORKER: {"input": 1.0, "output": 2.0}, harness.CRITIC: {"input": 0.5, "output": 1.0}}
                     ),
                 }
             )
@@ -504,7 +485,7 @@ def test_browser_smoke_daily_use(tmp_path):
             page.get_by_role("button", name="SURE? STOP EVERYTHING").click()
             resume = page.get_by_role("button", name="ENGINE STOPPED · RESUME")
             expect(resume).to_be_visible(timeout=30_000)
-            runs = wait_for(
+            runs = harness.wait_for(
                 lambda: (
                     listed
                     if len(listed := context.request.get(f"{app.origin}/api/runs").json()["runs"]) >= 2

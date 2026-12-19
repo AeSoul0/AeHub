@@ -19,28 +19,13 @@ from __future__ import annotations
 import json
 import re
 import sqlite3
-import sys
 from pathlib import Path
 from typing import Any, Dict, List
 
+import desktop_harness as harness
 import httpx
-import pytest
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-from desktop_harness import (  # noqa: E402 - the folder is put on the path above
-    AVAILABLE,
-    CRITIC,
-    Engine,
-    FakeModelServer,
-    configure_models,
-    finished,
-    pg_ctl_status,
-    require_or_skip_reason,
-    running_engine,
-    wait_for,
-)
-
-pytestmark = pytest.mark.skipif(not AVAILABLE, reason=require_or_skip_reason())
+pytestmark = harness.requires_engine()
 
 COUNT = 250
 SAILING = "skill-231"
@@ -59,7 +44,7 @@ def _skill_md(number: int) -> str:
     return f"---\nname: skill-{number:03d}\ndescription: {description}\n---\n{body}\n"
 
 
-class SkillReader(FakeModelServer):
+class SkillReader(harness.FakeModelServer):
     """
     The Worker asks find_skill, then a wrong name, then the name found, then
     answers with what the skill said; the Critic accepts.
@@ -71,7 +56,7 @@ class SkillReader(FakeModelServer):
 
     def answer(self, body: Dict[str, Any]) -> Dict[str, Any]:
         reply = super().answer(body)
-        if body["model"] == CRITIC:
+        if body["model"] == harness.CRITIC:
             return reply
         self.offered.append(body.get("tools") or [])
         results = [item.get("content") or "" for item in body["messages"] if item.get("role") == "tool"]
@@ -116,12 +101,12 @@ def _index_entries(data_dir: Path) -> int:
 
 def test_hundreds_of_skills_none_unseen(tmp_path):
     with SkillReader() as model:
-        engine = Engine(tmp_path, model, tmp_path / "out")
+        engine = harness.Engine(tmp_path, model, tmp_path / "out")
         (tmp_path / "out").mkdir()
         (tmp_path / "out" / "index.html").write_text("<!doctype html><title>ÆHub</title>", encoding="utf-8")
 
-        with running_engine(engine), engine.client() as client:
-            configure_models(
+        with harness.running_engine(engine), engine.client() as client:
+            harness.configure_models(
                 lambda path, body: client.put(path, json=body).json(),
                 lambda path: client.post(path).json(),
             )
@@ -133,7 +118,7 @@ def test_hundreds_of_skills_none_unseen(tmp_path):
             assert asked.status_code == 200, asked.text
             run_id = asked.json().get("run_id")
             assert run_id, asked.json()
-            run = wait_for(lambda: finished(client, run_id), 120, "the run to finish")
+            run = harness.wait_for(lambda: harness.finished(client, run_id), 120, "the run to finish")
             assert run["status"] == "completed", run
 
             assert "check the tides first" in asked.json()["transcription"] or "check the tides first" in json.dumps(run)
@@ -159,8 +144,8 @@ def test_hundreds_of_skills_none_unseen(tmp_path):
         assert _index_entries(engine.data_dir) == COUNT
 
         # Opened again: the same index file, the same skills.
-        with running_engine(engine), engine.client() as client:
+        with harness.running_engine(engine), engine.client() as client:
             assert len(client.get("/api/skills").json()["skills"]) == COUNT
         assert _index_entries(engine.data_dir) == COUNT
 
-    wait_for(lambda: not pg_ctl_status(engine.data_dir) or None, 30, "Postgres to stop")
+    harness.wait_for(lambda: not harness.pg_ctl_status(engine.data_dir) or None, 30, "Postgres to stop")

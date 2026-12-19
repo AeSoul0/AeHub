@@ -23,31 +23,13 @@ from __future__ import annotations
 
 import json
 import re
-import sys
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from pathlib import Path
 from typing import Any, Dict, List
 
+import desktop_harness as harness
 import pytest
 from desktop_browser import launch_page, screenshot
-
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-from desktop_harness import (  # noqa: E402 - the folder is put on the path above
-    AVAILABLE,
-    BROWSER_REASON,
-    CRITIC,
-    EXPORT,
-    WORKER,
-    Engine,
-    FakeModelServer,
-    browser_ready,
-    configure_models,
-    pg_ctl_status,
-    require_or_skip_reason,
-    running_engine,
-    wait_for,
-)
 
 
 def _entry(provider: str, input_price: float, output_price: float) -> Dict[str, Any]:
@@ -106,11 +88,11 @@ class TableServer:
 def _roles(put: Any) -> None:
     """A chain with a LiteLLM-priced model, a priced local one and an unpriced one."""
     roles = {
-        "architect": [f"local:{WORKER}", "openai:gpt-5.5", "local:desk-new"],
-        "research": [f"local:{WORKER}"],
-        "fast_worker": [f"local:{WORKER}"],
-        "triage": [f"local:{WORKER}"],
-        "critic": [f"local:{CRITIC}"],
+        "architect": [f"local:{harness.WORKER}", "openai:gpt-5.5", "local:desk-new"],
+        "research": [f"local:{harness.WORKER}"],
+        "fast_worker": [f"local:{harness.WORKER}"],
+        "triage": [f"local:{harness.WORKER}"],
+        "critic": [f"local:{harness.CRITIC}"],
     }
     answer = put("/api/settings", {"values": {"AEHUB_MODEL_ROLES": json.dumps(roles)}})
     assert "settings" in answer, answer
@@ -128,18 +110,18 @@ def _missing(view: Dict[str, Any]) -> List[str]:
 # 1. THE ENGINE
 
 
-@pytest.mark.skipif(not AVAILABLE, reason=require_or_skip_reason())
+@harness.requires_engine()
 def test_the_engine_reads_the_table_by_itself_and_a_bad_update_keeps_the_last_copy(tmp_path):
-    with FakeModelServer() as model, TableServer() as table:
+    with harness.FakeModelServer() as model, TableServer() as table:
         env = {"AEHUB_PRICE_UPDATES": "on", "AEHUB_PRICE_CATALOG_URL": table.url}
-        engine = Engine(tmp_path, model, EXPORT, env=env)
-        with running_engine(engine), engine.client() as client:
+        engine = harness.Engine(tmp_path, model, harness.EXPORT, env=env)
+        with harness.running_engine(engine), engine.client() as client:
             put = lambda path, body: client.put(path, json=body).json()  # noqa: E731 - a short adapter
-            configure_models(put, lambda path: client.post(path).json())
+            harness.configure_models(put, lambda path: client.post(path).json())
             _roles(put)
 
             # At start, without being asked.
-            state = wait_for(
+            state = harness.wait_for(
                 lambda: (answer := client.get("/api/settings/prices").json())["state"] == "ok" and answer or None,
                 60,
                 "the prices to be read at start",
@@ -150,12 +132,12 @@ def test_the_engine_reads_the_table_by_itself_and_a_bad_update_keeps_the_last_co
             view = client.get("/api/settings").json()
             prices = _prices(view)
             assert prices["gpt-5.5"] == {"input": 5.0, "output": 30.0, "source": "litellm"}
-            assert prices[WORKER]["source"] == "manual"
+            assert prices[harness.WORKER]["source"] == "manual"
             assert prices["desk-new"] == {"input": None, "output": None, "source": None}
             assert _missing(view) == ["desk-new"]
 
             # The owner's price wins.
-            put("/api/settings", {"values": {"AEHUB_MODEL_PRICES": json.dumps({WORKER: {"input": 1, "output": 2}, CRITIC: {"input": 0.5, "output": 1}, "gpt-5.5": {"input": 4, "output": 20}})}})
+            put("/api/settings", {"values": {"AEHUB_MODEL_PRICES": json.dumps({harness.WORKER: {"input": 1, "output": 2}, harness.CRITIC: {"input": 0.5, "output": 1}, "gpt-5.5": {"input": 4, "output": 20}})}})
             assert _prices(client.get("/api/settings").json())["gpt-5.5"] == {"input": 4.0, "output": 20.0, "source": "manual"}
 
             # Bad updates: each says why, and the copy stays.
@@ -178,7 +160,7 @@ def test_the_engine_reads_the_table_by_itself_and_a_bad_update_keeps_the_last_co
         # After a restart, with the table gone: the copy still prices, and a
         # fresh copy is not downloaded again within the day.
         table.status, table.body = 404, b"gone"
-        with running_engine(engine), engine.client() as client:
+        with harness.running_engine(engine), engine.client() as client:
             put = lambda path, body: client.put(path, json=body).json()  # noqa: E731
             put("/api/settings", {"values": {"AEHUB_MODEL_PRICES": ""}})
             assert _prices(client.get("/api/settings").json())["gpt-5.5"]["source"] == "litellm"
@@ -191,7 +173,7 @@ def test_the_engine_reads_the_table_by_itself_and_a_bad_update_keeps_the_last_co
             assert off["state"] == "off" and off["enabled"] is False
             assert table.requests == asked
 
-    wait_for(lambda: not pg_ctl_status(engine.data_dir) or None, 30, "Postgres to stop")
+    harness.wait_for(lambda: not harness.pg_ctl_status(engine.data_dir) or None, 30, "Postgres to stop")
 
 
 # 2. IN THE PAGE
@@ -215,8 +197,8 @@ TEXT = {
 }
 
 
-@pytest.mark.skipif(not AVAILABLE, reason=require_or_skip_reason())
-@pytest.mark.skipif(not browser_ready(), reason=BROWSER_REASON)
+@harness.requires_engine()
+@harness.requires_browser()
 @pytest.mark.parametrize(
     ("language", "size"), [("it", (360, 740)), ("en", (1280, 860))], ids=["italian-narrow", "english"]
 )
@@ -224,10 +206,10 @@ def test_settings_shows_the_price_in_use_and_where_it_comes_from(tmp_path, langu
     from playwright.sync_api import expect, sync_playwright
 
     say = TEXT[language]
-    with FakeModelServer() as model, TableServer() as table:
-        engine = Engine(tmp_path, model, EXPORT, env={"AEHUB_PRICE_UPDATES": "on", "AEHUB_PRICE_CATALOG_URL": table.url})
+    with harness.FakeModelServer() as model, TableServer() as table:
+        engine = harness.Engine(tmp_path, model, harness.EXPORT, env={"AEHUB_PRICE_UPDATES": "on", "AEHUB_PRICE_CATALOG_URL": table.url})
 
-        with running_engine(engine), sync_playwright() as playwright:
+        with harness.running_engine(engine), sync_playwright() as playwright:
             errors: List[str] = []
             browser, context, page = launch_page(playwright, language, size, errors)
 
@@ -237,12 +219,12 @@ def test_settings_shows_the_price_in_use_and_where_it_comes_from(tmp_path, langu
             try:
                 page.goto(engine.launch_url)
                 page.wait_for_url(f"{engine.origin}/control-plane**")
-                configure_models(put, lambda path: context.request.post(f"{engine.origin}{path}").json())
+                harness.configure_models(put, lambda path: context.request.post(f"{engine.origin}{path}").json())
                 _roles(put)
                 assert context.request.put(
                     f"{engine.origin}/api/settings", data={"values": {"AEHUB_UI_LANGUAGE": language}}
                 ).ok
-                wait_for(
+                harness.wait_for(
                     lambda: context.request.get(f"{engine.origin}/api/settings/prices").json()["state"] == "ok" or None,
                     60,
                     "the prices to be read at start",
@@ -268,4 +250,4 @@ def test_settings_shows_the_price_in_use_and_where_it_comes_from(tmp_path, langu
 
             assert errors == []
 
-    wait_for(lambda: not pg_ctl_status(engine.data_dir) or None, 30, "Postgres to stop")
+    harness.wait_for(lambda: not harness.pg_ctl_status(engine.data_dir) or None, 30, "Postgres to stop")

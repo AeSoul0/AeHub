@@ -32,16 +32,14 @@ from typing import Any, Iterator
 
 import pytest
 from fastapi import HTTPException
+from mcp_auth_server import PRE_REGISTERED_ID, PRE_REGISTERED_SECRET, mcp_server, plain_server
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-from mcp_auth_server import PRE_REGISTERED_ID, PRE_REGISTERED_SECRET, mcp_server, plain_server  # noqa: E402
-
-from app.api import mcp_connect as connect  # noqa: E402
-from app.core import split_secret  # noqa: E402
-from app.core.runtime_config import replace_stored  # noqa: E402
-from app.core.security import Principal, RoleEnum  # noqa: E402
-from app.skills import mcp_bridge, mcp_catalog, mcp_oauth, mcp_protocol  # noqa: E402
-from app.skills.registry import SkillRegistry  # noqa: E402
+from app.api import mcp_connect as connect
+from app.core import split_secret
+from app.core.runtime_config import replace_stored
+from app.core.security import Principal, RoleEnum
+from app.skills import mcp_bridge, mcp_catalog, mcp_oauth, mcp_protocol
+from app.skills.registry import SkillRegistry
 
 OWNER = Principal(id="owner", role=RoleEnum.ADMIN, workspace_id="desk")
 HOST = "127.0.0.1:43118"

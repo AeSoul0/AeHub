@@ -30,27 +30,10 @@ import time
 from pathlib import Path
 from typing import Any, Dict, List
 
+import desktop_harness as harness
 import pytest
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-from desktop_harness import (  # noqa: E402 - the folder is put on the path above
-    AGENT_ON,
-    ANSWER,
-    AVAILABLE,
-    BROWSER_REASON,
-    EXPORT,
-    Engine,
-    FakeModelServer,
-    approved_run,
-    browser_ready,
-    configure_models,
-    pg_ctl_status,
-    require_or_skip_reason,
-    running_engine,
-    wait_for,
-)
-
-pytestmark = pytest.mark.skipif(not AVAILABLE, reason=require_or_skip_reason())
+pytestmark = harness.requires_engine()
 
 WINDOWS = sys.platform == "win32"
 
@@ -124,21 +107,21 @@ def test_opening_and_closing_for_days_keeps_everything(tmp_path):
     started_in = tmp_path / "started here"
     started_in.mkdir()
 
-    with FakeModelServer() as model:
-        engine = Engine(root, model, _frontend(tmp_path), data_dir=root / "Dati di ÆHub", cwd=started_in)
+    with harness.FakeModelServer() as model:
+        engine = harness.Engine(root, model, _frontend(tmp_path), data_dir=root / "Dati di ÆHub", cwd=started_in)
 
         # --- Day 1: first start, onboarding, a memory, a command ----------
-        with running_engine(engine):
+        with harness.running_engine(engine):
             assert _measure("first_start", engine.ready_seconds) < BUDGET["first_start"], engine.log_tail()
             assert len(engine.keyring["AEHUB_DESKTOP_DB_PASSWORD"]) >= 32
 
             with engine.client() as client:
-                configure_models(
+                harness.configure_models(
                     lambda path, body: client.put(path, json=body).json(),
                     lambda path: client.post(path).json(),
                 )
                 _remember(client, "The spare key is under the blue pot.")
-                run = approved_run(client)
+                run = harness.approved_run(client)
                 assert run["status"] == "completed", run
                 first_run = run["run_id"]
 
@@ -155,10 +138,10 @@ def test_opening_and_closing_for_days_keeps_everything(tmp_path):
                 assert client.get("/api/settings").status_code == 200
 
         assert _measure("close", engine.close()) < BUDGET["close"]
-        assert not pg_ctl_status(engine.data_dir), "Postgres is still running after the window closed."
+        assert not harness.pg_ctl_status(engine.data_dir), "Postgres is still running after the window closed."
 
         # --- Day 2: everything is still there ----------------------------
-        with running_engine(engine):
+        with harness.running_engine(engine):
             assert _measure("reopen", engine.ready_seconds) < BUDGET["reopen"], engine.log_tail()
             with engine.client() as client:
                 settings = client.get("/api/settings").json()
@@ -172,19 +155,19 @@ def test_opening_and_closing_for_days_keeps_everything(tmp_path):
 
             # --- The close is cut short: the shell kills the engine ------
             engine.kill()
-            assert pg_ctl_status(engine.data_dir), "The killed engine's Postgres should still be running."
+            assert harness.pg_ctl_status(engine.data_dir), "The killed engine's Postgres should still be running."
 
         # --- Day 3: the next start stops the server left behind ----------
-        with running_engine(engine):
+        with harness.running_engine(engine):
             assert _measure("after_kill", engine.ready_seconds) < BUDGET["after_kill"], engine.log_tail()
             assert "earlier ÆHub left" in engine.log.read_text(encoding="utf-8")
             with engine.client() as client:
                 remembered = _remembered(client)
                 assert "The spare key is under the blue pot." in remembered
                 assert "Written just before the close was cut short." in remembered
-                assert approved_run(client)["status"] == "completed"
+                assert harness.approved_run(client)["status"] == "completed"
 
-        assert not pg_ctl_status(engine.data_dir)
+        assert not harness.pg_ctl_status(engine.data_dir)
 
     # Nothing was written where the app was started from: everything is in
     # the data folder, whatever its name.
@@ -196,11 +179,11 @@ def test_opening_and_closing_for_days_keeps_everything(tmp_path):
 
 
 def test_the_pages_data_and_a_command_answer_quickly(tmp_path):
-    with FakeModelServer() as model:
-        engine = Engine(tmp_path, model, _frontend(tmp_path))
+    with harness.FakeModelServer() as model:
+        engine = harness.Engine(tmp_path, model, _frontend(tmp_path))
 
-        with running_engine(engine), engine.client() as client:
-            configure_models(
+        with harness.running_engine(engine), engine.client() as client:
+            harness.configure_models(
                 lambda path, body: client.put(path, json=body).json(),
                 lambda path: client.post(path).json(),
             )
@@ -221,7 +204,7 @@ def test_the_pages_data_and_a_command_answer_quickly(tmp_path):
                     slow[path] = round(p95, 3)
             assert slow == {}, f"Slower than {BUDGET['page_data_p95']} s (p95): {slow}"
 
-            run = approved_run(client)
+            run = harness.approved_run(client)
             assert run["status"] == "completed", run
             assert _measure("command_to_approval", run["to_approval"]) < BUDGET["to_approval"]
             assert _measure("approval_to_answer", run["to_end"]) < BUDGET["to_answer"]
@@ -248,17 +231,17 @@ PAGES = [
 ]
 
 
-@pytest.mark.skipif(not browser_ready(), reason=BROWSER_REASON)
+@harness.requires_browser()
 def test_browser_every_page_opens_quickly_and_a_command_gets_its_answer(tmp_path):
     from playwright.sync_api import expect, sync_playwright
 
-    with FakeModelServer() as model:
-        engine = Engine(tmp_path, model, EXPORT)
+    with harness.FakeModelServer() as model:
+        engine = harness.Engine(tmp_path, model, harness.EXPORT)
 
-        with running_engine(engine), sync_playwright() as playwright:
+        with harness.running_engine(engine), sync_playwright() as playwright:
             browser = playwright.chromium.launch()
             context = browser.new_context(viewport={"width": 1280, "height": 860})
-            context.add_init_script(AGENT_ON)
+            context.add_init_script(harness.AGENT_ON)
             page = context.new_page()
             errors: List[str] = []
             page.on("pageerror", lambda error: errors.append(str(error)))
@@ -266,7 +249,7 @@ def test_browser_every_page_opens_quickly_and_a_command_gets_its_answer(tmp_path
             try:
                 page.goto(engine.launch_url)
                 page.wait_for_url(f"{engine.origin}/control-plane**")
-                configure_models(
+                harness.configure_models(
                     lambda path, body: context.request.put(f"{engine.origin}{path}", data=body).json(),
                     lambda path: context.request.post(f"{engine.origin}{path}").json(),
                 )
@@ -294,7 +277,7 @@ def test_browser_every_page_opens_quickly_and_a_command_gets_its_answer(tmp_path
                 started = time.perf_counter()
                 allow.click()
                 conversation = page.get_by_role("complementary", name="Conversation")
-                expect(conversation.get_by_text(ANSWER).first).to_be_visible(timeout=BUDGET["to_answer"] * 1000)
+                expect(conversation.get_by_text(harness.ANSWER).first).to_be_visible(timeout=BUDGET["to_answer"] * 1000)
                 _measure("browser approval_to_answer", time.perf_counter() - started)
             finally:
                 context.close()
@@ -302,4 +285,4 @@ def test_browser_every_page_opens_quickly_and_a_command_gets_its_answer(tmp_path
 
             assert errors == []
 
-    wait_for(lambda: not pg_ctl_status(engine.data_dir) or None, 30, "Postgres to stop")
+    harness.wait_for(lambda: not harness.pg_ctl_status(engine.data_dir) or None, 30, "Postgres to stop")

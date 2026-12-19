@@ -29,22 +29,9 @@ import sys
 from pathlib import Path
 from typing import Any, Dict, List
 
+import desktop_harness as harness
 import pytest
 from desktop_browser import launch_page, screenshot
-
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-from desktop_harness import (  # noqa: E402 - the folder is put on the path above
-    AVAILABLE,
-    BROWSER_REASON,
-    EXPORT,
-    Engine,
-    FakeModelServer,
-    browser_ready,
-    pg_ctl_status,
-    require_or_skip_reason,
-    running_engine,
-    wait_for,
-)
 
 ROOT = Path(__file__).resolve().parents[2]
 BUNDLE_SCRIPT = ROOT / "desktop" / "scripts" / "bundle.py"
@@ -137,8 +124,8 @@ def test_no_page_is_too_long_for_windows_under_the_install_folder():
     assert too_long == []
 
 
-@pytest.mark.skipif(not AVAILABLE, reason=require_or_skip_reason())
-@pytest.mark.skipif(not browser_ready(), reason=BROWSER_REASON)
+@harness.requires_engine()
+@harness.requires_browser()
 @pytest.mark.parametrize(("language", "size"), [("it", (360, 800)), ("en", (1280, 900))], ids=["italian-narrow", "english"])
 def test_the_guide_page_in_the_app(tmp_path, resources, language, size):
     from playwright.sync_api import expect, sync_playwright
@@ -147,14 +134,14 @@ def test_the_guide_page_in_the_app(tmp_path, resources, language, size):
     home = tmp_path / "home di Renée Æ"
     home.mkdir(parents=True)
 
-    with FakeModelServer() as model:
-        engine = Engine(
+    with harness.FakeModelServer() as model:
+        engine = harness.Engine(
             tmp_path,
             model,
-            EXPORT,
+            harness.EXPORT,
             env={"HOME": str(home), "USERPROFILE": str(home), "AEHUB_DOCS_DIR": str(resources / "docs")},
         )
-        with running_engine(engine), sync_playwright() as playwright:
+        with harness.running_engine(engine), sync_playwright() as playwright:
             errors: List[str] = []
             dialogs: List[str] = []
             browser, context, page = launch_page(playwright, language, size, errors, dialogs=dialogs)
@@ -213,4 +200,4 @@ def test_the_guide_page_in_the_app(tmp_path, resources, language, size):
 
             assert errors == [] and dialogs == []
 
-    wait_for(lambda: not pg_ctl_status(engine.data_dir) or None, 30, "Postgres to stop")
+    harness.wait_for(lambda: not harness.pg_ctl_status(engine.data_dir) or None, 30, "Postgres to stop")

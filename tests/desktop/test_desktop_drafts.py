@@ -21,29 +21,11 @@ from __future__ import annotations
 
 import json
 import re
-import sys
-from pathlib import Path
 from typing import Any, Dict, List
 
+import desktop_harness as harness
 import pytest
 from desktop_browser import launch_page, screenshot
-
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-from desktop_harness import (  # noqa: E402 - the folder is put on the path above
-    AGENT_ON,
-    AVAILABLE,
-    BROWSER_REASON,
-    CRITIC,
-    EXPORT,
-    Engine,
-    FakeModelServer,
-    browser_ready,
-    configure_models,
-    pg_ctl_status,
-    require_or_skip_reason,
-    running_engine,
-    wait_for,
-)
 
 ASKED_NAME = "Résumé: piano?.md"
 CLEAN_NAME = "Résumé_ piano_.md"
@@ -51,12 +33,12 @@ CONTENT = "# Piano della settimana\n\n- lunedì: spesa\n- martedì: palestra\n\n
 ANSWER = "Ho preparato il piano: è nelle bozze."
 
 
-class DraftModel(FakeModelServer):
+class DraftModel(harness.FakeModelServer):
     """The worker makes a draft, then answers; the Critic accepts."""
 
     def answer(self, body: Dict[str, Any]) -> Dict[str, Any]:
         reply = super().answer(body)
-        if body["model"] == CRITIC:
+        if body["model"] == harness.CRITIC:
             return reply
         message: Dict[str, Any] = {"role": "assistant", "content": None}
         if any(item.get("role") == "tool" for item in body["messages"]):
@@ -109,8 +91,8 @@ TEXT: Dict[str, Dict[str, str]] = {
 }
 
 
-@pytest.mark.skipif(not AVAILABLE, reason=require_or_skip_reason())
-@pytest.mark.skipif(not browser_ready(), reason=BROWSER_REASON)
+@harness.requires_engine()
+@harness.requires_browser()
 @pytest.mark.parametrize(("language", "size"), [("it", (360, 800)), ("en", (1280, 900))], ids=["italian-narrow", "english"])
 def test_a_models_file_is_a_draft_until_saved(tmp_path, language, size):
     from playwright.sync_api import expect, sync_playwright
@@ -121,11 +103,11 @@ def test_a_models_file_is_a_draft_until_saved(tmp_path, language, size):
     downloads.mkdir(parents=True)
 
     with DraftModel() as model:
-        engine = Engine(tmp_path, model, EXPORT, env={"HOME": str(home), "USERPROFILE": str(home)})
-        with running_engine(engine), sync_playwright() as playwright:
+        engine = harness.Engine(tmp_path, model, harness.EXPORT, env={"HOME": str(home), "USERPROFILE": str(home)})
+        with harness.running_engine(engine), sync_playwright() as playwright:
             errors: List[str] = []
             dialogs: List[str] = []
-            browser, context, page = launch_page(playwright, language, size, errors, dialogs=dialogs, init_script=AGENT_ON)
+            browser, context, page = launch_page(playwright, language, size, errors, dialogs=dialogs, init_script=harness.AGENT_ON)
 
             def put(path: str, body: Dict[str, Any]) -> Any:
                 return context.request.put(f"{engine.origin}{path}", data=body).json()
@@ -133,7 +115,7 @@ def test_a_models_file_is_a_draft_until_saved(tmp_path, language, size):
             try:
                 page.goto(engine.launch_url)
                 page.wait_for_url(f"{engine.origin}/control-plane**")
-                configure_models(put, lambda path: context.request.post(f"{engine.origin}{path}").json())
+                harness.configure_models(put, lambda path: context.request.post(f"{engine.origin}{path}").json())
                 assert context.request.put(
                     f"{engine.origin}/api/settings", data={"values": {"AEHUB_UI_LANGUAGE": language}}
                 ).ok
@@ -144,7 +126,7 @@ def test_a_models_file_is_a_draft_until_saved(tmp_path, language, size):
                 command.fill(say["ask"])
                 page.get_by_role("button", name=say["send"]).click()
                 expect(page.get_by_text(ANSWER).first).to_be_visible(timeout=60_000)
-                first = next(request for request in model.requests if request["model"] != CRITIC)
+                first = next(request for request in model.requests if request["model"] != harness.CRITIC)
                 assert "create_draft" in json.dumps(first.get("tools") or []), "the model may make a draft"
 
                 # A draft, not a file of the computer.
@@ -192,4 +174,4 @@ def test_a_models_file_is_a_draft_until_saved(tmp_path, language, size):
 
             assert errors == [] and dialogs == []
 
-    wait_for(lambda: not pg_ctl_status(engine.data_dir) or None, 30, "Postgres to stop")
+    harness.wait_for(lambda: not harness.pg_ctl_status(engine.data_dir) or None, 30, "Postgres to stop")

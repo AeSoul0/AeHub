@@ -29,6 +29,7 @@ from types import SimpleNamespace
 from typing import Any, Callable, Dict, Iterator, List, Optional, Self, TypeVar
 
 import httpx
+import pytest
 
 BACKEND = Path(__file__).resolve().parents[2] / "backend"
 EXPORT = BACKEND.parent / "frontend" / "out"
@@ -84,6 +85,15 @@ def browser_ready() -> bool:
 
 
 BROWSER_REASON = "browser smoke: AEHUB_BROWSER_SMOKE=1, the static export and Playwright's Chromium"
+
+
+def requires_engine() -> pytest.MarkDecorator:
+    """Fail collection in required CI jobs, otherwise skip when pgvector is absent."""
+    return pytest.mark.skipif(not AVAILABLE, reason=require_or_skip_reason())
+
+
+def requires_browser() -> pytest.MarkDecorator:
+    return pytest.mark.skipif(not browser_ready(), reason=BROWSER_REASON)
 
 
 # FAKE MODEL AND KEYRING

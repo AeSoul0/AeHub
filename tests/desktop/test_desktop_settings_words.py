@@ -16,26 +16,11 @@ on a wide one.
 
 from __future__ import annotations
 
-import sys
-from pathlib import Path
 from typing import Any, Dict, List
 
+import desktop_harness as harness
 import pytest
 from desktop_browser import launch_page, screenshot
-
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-from desktop_harness import (  # noqa: E402 - the folder is put on the path above
-    AVAILABLE,
-    BROWSER_REASON,
-    EXPORT,
-    Engine,
-    FakeModelServer,
-    browser_ready,
-    pg_ctl_status,
-    require_or_skip_reason,
-    running_engine,
-    wait_for,
-)
 
 TEXT: Dict[str, Dict[str, Any]] = {
     "it": {
@@ -89,16 +74,16 @@ TEXT: Dict[str, Dict[str, Any]] = {
 }
 
 
-@pytest.mark.skipif(not AVAILABLE, reason=require_or_skip_reason())
-@pytest.mark.skipif(not browser_ready(), reason=BROWSER_REASON)
+@harness.requires_engine()
+@harness.requires_browser()
 @pytest.mark.parametrize(("language", "size"), [("it", (360, 800)), ("en", (1280, 900))], ids=["italian-narrow", "english"])
 def test_settings_in_everyday_words(tmp_path, language, size):
     from playwright.sync_api import expect, sync_playwright
 
     say = TEXT[language]
-    with FakeModelServer() as model:
-        engine = Engine(tmp_path, model, EXPORT)
-        with running_engine(engine), sync_playwright() as playwright:
+    with harness.FakeModelServer() as model:
+        engine = harness.Engine(tmp_path, model, harness.EXPORT)
+        with harness.running_engine(engine), sync_playwright() as playwright:
             errors: List[str] = []
             dialogs: List[str] = []
             browser, context, page = launch_page(playwright, language, size, errors, dialogs=dialogs)
@@ -150,7 +135,7 @@ def test_settings_in_everyday_words(tmp_path, language, size):
                 failing = advanced.get_by_role("region", name=say["failing"])
                 failing.get_by_label(say["breaker"]).fill("2")
                 failing.get_by_role("button", name=say["save"]).click()
-                wait_for(lambda: stored("AEHUB_BREAKER_THRESHOLD")["value"] == "2" or None, 30, "the setting to be stored")
+                harness.wait_for(lambda: stored("AEHUB_BREAKER_THRESHOLD")["value"] == "2" or None, 30, "the setting to be stored")
                 advanced.scroll_into_view_if_needed()
                 overflow = page.evaluate("() => document.documentElement.scrollWidth - innerWidth")
                 assert overflow <= 0, f"{overflow} px wider than the window"
@@ -161,4 +146,4 @@ def test_settings_in_everyday_words(tmp_path, language, size):
 
             assert errors == [] and dialogs == []
 
-    wait_for(lambda: not pg_ctl_status(engine.data_dir) or None, 30, "Postgres to stop")
+    harness.wait_for(lambda: not harness.pg_ctl_status(engine.data_dir) or None, 30, "Postgres to stop")

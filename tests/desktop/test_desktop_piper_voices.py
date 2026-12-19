@@ -22,29 +22,14 @@ from __future__ import annotations
 import hashlib
 import json
 import re
-import sys
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any, Dict, Iterator, List
 
+import desktop_harness as harness
 import pytest
 from desktop_browser import launch_page, screenshot
-
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-from desktop_harness import (  # noqa: E402 - the folder is put on the path above
-    AVAILABLE,
-    BROWSER_REASON,
-    EXPORT,
-    Engine,
-    FakeModelServer,
-    browser_ready,
-    configure_models,
-    pg_ctl_status,
-    require_or_skip_reason,
-    running_engine,
-    wait_for,
-)
 
 MODEL = bytes(range(256)) * 1600  # 400 KB
 CONFIG = json.dumps({"audio": {"sample_rate": 22050}, "espeak": {"voice": "it"}}).encode()
@@ -185,8 +170,8 @@ def _on_disk(folder: Path) -> List[str]:
     return sorted(path.name for path in folder.iterdir()) if folder.is_dir() else []
 
 
-@pytest.mark.skipif(not AVAILABLE, reason=require_or_skip_reason())
-@pytest.mark.skipif(not browser_ready(), reason=BROWSER_REASON)
+@harness.requires_engine()
+@harness.requires_browser()
 @pytest.mark.parametrize(("language", "size"), [("it", (360, 800)), ("en", (1280, 900))], ids=["italian-narrow", "english"])
 def test_browse_download_cancel_use_and_delete_piper_voices(tmp_path, hugging_face, language, size):
     from playwright.sync_api import expect, sync_playwright
@@ -199,14 +184,14 @@ def test_browse_download_cancel_use_and_delete_piper_voices(tmp_path, hugging_fa
     stale.mkdir(parents=True)
     (stale / "it_IT-paola-medium.onnx").write_bytes(b"half")
 
-    with FakeModelServer() as model:
-        engine = Engine(
+    with harness.FakeModelServer() as model:
+        engine = harness.Engine(
             tmp_path,
             model,
-            EXPORT,
+            harness.EXPORT,
             env={"AEHUB_PIPER_VOICES_URL": hugging_face.base, "AEHUB_VOICE_MODELS_DIR": str(voices)},
         )
-        with running_engine(engine), sync_playwright() as playwright:
+        with harness.running_engine(engine), sync_playwright() as playwright:
             errors: List[str] = []
             dialogs: List[str] = []
             browser, context, page = launch_page(playwright, language, size, errors, dialogs=dialogs)
@@ -221,7 +206,7 @@ def test_browse_download_cancel_use_and_delete_piper_voices(tmp_path, hugging_fa
             try:
                 page.goto(engine.launch_url)
                 page.wait_for_url(f"{engine.origin}/control-plane**")
-                configure_models(put, lambda path: context.request.post(f"{engine.origin}{path}").json())
+                harness.configure_models(put, lambda path: context.request.post(f"{engine.origin}{path}").json())
                 assert context.request.put(
                     f"{engine.origin}/api/settings", data={"values": {"AEHUB_UI_LANGUAGE": language}}
                 ).ok
@@ -247,7 +232,7 @@ def test_browse_download_cancel_use_and_delete_piper_voices(tmp_path, hugging_fa
                 card.get_by_role("button", name=say["cancel"]).click()
                 expect(card.get_by_text(say["cancelled"], exact=True)).to_be_visible(timeout=30_000)
                 hugging_face.release.set()
-                wait_for(lambda: not any(name.startswith(".download-") for name in _on_disk(piper)) or None, 20, "the cancelled download to clean up")
+                harness.wait_for(lambda: not any(name.startswith(".download-") for name in _on_disk(piper)) or None, 20, "the cancelled download to clean up")
                 assert not any(name.startswith("it_IT-slow-low") for name in _on_disk(piper))
                 card.get_by_role("button", name=say["close"]).click()
 
@@ -284,4 +269,4 @@ def test_browse_download_cancel_use_and_delete_piper_voices(tmp_path, hugging_fa
 
             assert errors == [] and dialogs == []
 
-    wait_for(lambda: not pg_ctl_status(engine.data_dir) or None, 30, "Postgres to stop")
+    harness.wait_for(lambda: not harness.pg_ctl_status(engine.data_dir) or None, 30, "Postgres to stop")

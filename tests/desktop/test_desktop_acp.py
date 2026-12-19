@@ -36,12 +36,9 @@ from pathlib import Path
 from typing import Any, Iterator
 
 import pytest
+from acp_harness import BACKEND, DEVICE_KEY, OWNER_KEY, Editor, FakeAehub
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-
-from acp_harness import BACKEND, DEVICE_KEY, OWNER_KEY, Editor, FakeAehub  # noqa: E402
-
-from app.acp import credentials  # noqa: E402
+from app.acp import credentials
 
 CWD_WINDOWS = "C:\\Users\\Ånna Rossi\\progetto"
 CWD = CWD_WINDOWS if sys.platform == "win32" else "/home/ånna/progetto"

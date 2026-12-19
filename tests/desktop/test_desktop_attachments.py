@@ -31,26 +31,11 @@ from __future__ import annotations
 import json
 import mimetypes
 import re
-import sys
 from pathlib import Path
 from typing import Any, Dict, List
 
+import desktop_harness as harness
 import pytest
-
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-from desktop_harness import (  # noqa: E402 - the folder is put on the path above
-    AGENT_ON,
-    AVAILABLE,
-    BROWSER_REASON,
-    EXPORT,
-    Engine,
-    FakeModelServer,
-    browser_ready,
-    configure_models,
-    pg_ctl_status,
-    require_or_skip_reason,
-    wait_for,
-)
 
 ROOT = Path(__file__).resolve().parents[2]
 SHELL = ROOT / "desktop" / "src-tauri" / "src"
@@ -155,12 +140,12 @@ def _nucleo(browser: Any, language: str, width: int, asks: List[bytes]) -> Any:
         if path.startswith("/api/"):
             body = replies.get(path, [])
             return route.fulfill(status=200, content_type="application/json", body=json.dumps(body))
-        file = EXPORT / path.lstrip("/")
+        file = harness.EXPORT / path.lstrip("/")
         if path.endswith("/") or file.is_dir():
             file = file / "index.html"
         if not file.is_file():
             html = file.with_suffix(".html")
-            file = html if html.is_file() else EXPORT / "index.html"
+            file = html if html.is_file() else harness.EXPORT / "index.html"
         kind = mimetypes.guess_type(file.name)[0] or "application/octet-stream"
         return route.fulfill(status=200, content_type=kind, body=file.read_bytes())
 
@@ -181,7 +166,7 @@ def test_the_plus_menu_from_the_keyboard(browser, language, width):
 
     text = TEXT[language]
     context = _nucleo(browser, language, width, [])
-    context.add_init_script(AGENT_ON)
+    context.add_init_script(harness.AGENT_ON)
     page = context.new_page()
     try:
         page.goto(f"{ORIGIN}/")
@@ -275,7 +260,7 @@ def test_files_chosen_dropped_and_pasted_reach_the_command(browser, tmp_path, la
     text = TEXT[language]
     asks: List[bytes] = []
     context = _nucleo(browser, language, width, asks)
-    context.add_init_script(AGENT_ON)
+    context.add_init_script(harness.AGENT_ON)
     page = context.new_page()
     try:
         page.goto(f"{ORIGIN}/")
@@ -330,7 +315,7 @@ def test_files_chosen_dropped_and_pasted_reach_the_command(browser, tmp_path, la
 
         command.fill("Look at these")
         page.get_by_role("button", name=text["send"]).click()
-        wait_for(lambda: asks or None, 10, "the command to be sent")
+        harness.wait_for(lambda: asks or None, 10, "the command to be sent")
         body = asks[0]
         for name in (b"pixel.png", b"notes.md", b"pasted-text.txt"):
             assert b'filename="' + name + b'"' in body, name
@@ -396,7 +381,7 @@ def test_a_file_dropped_where_the_page_takes_none_is_not_opened(browser):
     script = (SHELL / "no_browser_menu.js").read_text(encoding="utf-8")
     context = browser.new_context()
     context.add_init_script(script)
-    context.add_init_script(AGENT_ON)
+    context.add_init_script(harness.AGENT_ON)
     page = context.new_page()
     try:
         page.route(f"{ORIGIN}/", lambda route: route.fulfill(status=200, content_type="text/html", body=GUARD_PAGE))
@@ -419,8 +404,8 @@ def test_a_file_dropped_where_the_page_takes_none_is_not_opened(browser):
 # THE REAL ENGINE: A LARGE FILE GOES UP WITH ITS PROGRESS
 
 
-@pytest.mark.skipif(not AVAILABLE, reason=require_or_skip_reason())
-@pytest.mark.skipif(not browser_ready(), reason=BROWSER_REASON)
+@harness.requires_engine()
+@harness.requires_browser()
 def test_a_large_attachment_shows_its_upload_and_reaches_the_model(browser, tmp_path):
     from playwright.sync_api import expect
 
@@ -429,17 +414,17 @@ def test_a_large_attachment_shows_its_upload_and_reaches_the_model(browser, tmp_
     # About 1.5 MB: past the 512 KB from which the dock shows the upload.
     big.write_text(marker + "\n" + ("All systems nominal on line.\n" * 52_000), encoding="utf-8")
 
-    with FakeModelServer() as model:
-        engine = Engine(tmp_path, model, EXPORT)
+    with harness.FakeModelServer() as model:
+        engine = harness.Engine(tmp_path, model, harness.EXPORT)
         engine.start()
         try:
             context = browser.new_context(viewport={"width": 1280, "height": 860})
-            context.add_init_script(AGENT_ON)
+            context.add_init_script(harness.AGENT_ON)
             page = context.new_page()
             try:
                 page.goto(engine.launch_url)
                 page.wait_for_url(f"{engine.origin}/control-plane**")
-                configure_models(
+                harness.configure_models(
                     lambda path, body: context.request.put(f"{engine.origin}{path}", data=body).json(),
                     lambda path: context.request.post(f"{engine.origin}{path}").json(),
                 )
@@ -468,7 +453,7 @@ def test_a_large_attachment_shows_its_upload_and_reaches_the_model(browser, tmp_
                     {"offline": False, "latency": 0, "downloadThroughput": -1, "uploadThroughput": -1},
                 )
 
-                wait_for(
+                harness.wait_for(
                     lambda: any(marker in json.dumps(request) for request in model.requests) or None,
                     60,
                     "the model to read the attachment",
@@ -478,4 +463,4 @@ def test_a_large_attachment_shows_its_upload_and_reaches_the_model(browser, tmp_
         finally:
             engine.close()
 
-    wait_for(lambda: not pg_ctl_status(engine.data_dir) or None, 60, "Postgres to stop")
+    harness.wait_for(lambda: not harness.pg_ctl_status(engine.data_dir) or None, 60, "Postgres to stop")
