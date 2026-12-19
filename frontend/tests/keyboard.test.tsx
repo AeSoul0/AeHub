@@ -12,27 +12,9 @@ import Nucleo from "@/components/nucleo/Nucleo";
 import { chooseLanguage } from "@/lib/i18n";
 
 import { installEventSource, stubFetch } from "./helpers";
+import { pendingApproval } from "./runFixtures";
 
 beforeEach(() => chooseLanguage("it"));
-
-const PENDING = [
-    {
-        id: "ap-1",
-        run_id: "run-1",
-        session_id: "s",
-        tool: "home_unlock",
-        risk: "high",
-        arguments_hash: "abc",
-        arguments: { door: "ingresso" },
-        requested_by: "u",
-        requested_at: "2026-10-24T10:00:00",
-        expires_at: "2999-01-01T00:00:00",
-        workspace_id: "w1",
-        decision: null,
-        decided_by: null,
-        decided_at: null,
-    },
-];
 
 function routes(pending: () => unknown[]) {
     return stubFetch({
@@ -79,7 +61,7 @@ function focusedName(): string {
 describe("the Nucleo by keyboard", () => {
     it("reaches every control with Tab and decides an approval with Enter", async () => {
         const Source = installEventSource();
-        let pending: unknown[] = PENDING;
+        let pending: unknown[] = pendingApproval();
         const fetch = routes(() => pending);
         const user = userEvent.setup();
 

@@ -13,7 +13,6 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import axe from "axe-core";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import React from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import SetupPage from "@/app/control-plane/setup/page";
@@ -26,13 +25,7 @@ import { chooseLanguage, type Lang } from "@/lib/i18n";
 
 import { installEventSource, stubFetch, providers } from "./helpers";
 
-vi.mock("next/link", () => ({
-    default: ({ href, children, ...rest }: { href: string; children: React.ReactNode }) => (
-        <a href={href} {...rest}>
-            {children}
-        </a>
-    ),
-}));
+vi.mock("next/link", () => import("./TestLink"));
 
 /** The violations axe finds, as "rule: what" lines (empty when there are none). */
 async function violations(root: Element): Promise<string[]> {

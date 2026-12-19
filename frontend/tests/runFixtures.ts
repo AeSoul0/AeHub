@@ -4,6 +4,8 @@
  */
 import { vi } from "vitest";
 
+import type { EngineEvent } from "@/lib/nucleo/engine";
+
 // ADR-087: what the prompt cache saved and how full the context windows got.
 export const EFFICIENCY = {
     input_tokens: 120000,
@@ -53,3 +55,26 @@ export function stubNucleoRoutes(
         })
     );
 }
+
+export function engine(event_type: string, extra: Partial<EngineEvent> = {}): EngineEvent {
+    return { event_type, run_id: "run-1234", timestamp: "2026-10-24T10:00:00", ...extra };
+}
+
+export const pendingApproval = () => [
+    {
+        id: "ap-1",
+        run_id: "run-1",
+        session_id: "s",
+        tool: "home_unlock",
+        risk: "high",
+        arguments_hash: "abc",
+        arguments: { door: "ingresso" },
+        requested_by: "u",
+        requested_at: "2026-10-24T10:00:00",
+        expires_at: "2999-01-01T00:00:00",
+        workspace_id: "w1",
+        decision: null,
+        decided_by: null,
+        decided_at: null,
+    },
+];

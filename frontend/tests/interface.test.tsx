@@ -6,7 +6,6 @@
  * chosen voice speaks another language.
  */
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import React from "react";
 import { describe, expect, it, vi } from "vitest";
 
 import SettingsPage from "@/app/control-plane/settings/page";
@@ -20,13 +19,7 @@ import { piperLanguage, previewText } from "@/lib/nucleo/voice";
 
 import { FakeEventSource, installEventSource, stubFetch, providers } from "./helpers";
 
-vi.mock("next/link", () => ({
-    default: ({ href, children, ...rest }: { href: string; children: React.ReactNode }) => (
-        <a href={href} {...rest}>
-            {children}
-        </a>
-    ),
-}));
+vi.mock("next/link", () => import("./TestLink"));
 
 function setting(
     name: string,
