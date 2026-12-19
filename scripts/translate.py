@@ -23,7 +23,7 @@ that loses a placeholder is asked again once, then left out: it stays
 English until the next run.
 
 To offer the language: one line in LANGS (`frontend/src/lib/i18n.tsx`) and
-its code in INTERFACE_LANGUAGES (`backend/app/core/runtime_config.py`). The
+its code in INTERFACE_LANGUAGES (`backend/app/core/setting_specs.py`). The
 fast worker's provider and key are the ones of the settings (keyring or
 environment), as for ÆHub itself.
 """
@@ -187,7 +187,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     print(
         "To offer it: one line in LANGS (frontend/src/lib/i18n.tsx), e.g.\n"
         f'    {{ value: "{lang}", label: "…", locale: "{lang}-…" }},\n'
-        f'and "{lang}" in INTERFACE_LANGUAGES (backend/app/core/runtime_config.py).'
+        f'and "{lang}" in INTERFACE_LANGUAGES (backend/app/core/setting_specs.py).'
     )
     return 1 if missing else 0
 
