@@ -5,18 +5,9 @@
  * the agents for a request that needs them. On: every command goes to the
  * agents (plan, tools, Critic).
  */
-import { readLocal, writeLocal } from "@/lib/storage";
+import { localSwitch } from "@/lib/storage";
 
-const KEY = "aehub.nucleo.agent";
-
-/** Whether the commands go to the agents; off (Chat) unless switched on here. */
-export function readAgentOn(): boolean {
-    return readLocal(KEY) === "on";
-}
-
-export function saveAgentOn(on: boolean): void {
-    writeLocal(KEY, on ? "on" : "off");
-}
+export const { read: readAgentOn, save: saveAgentOn } = localSwitch("aehub.nucleo.agent", false);
 
 /** Ctrl+Shift+A (Cmd+Shift+A on a Mac): the switch from the keyboard. */
 export function isAgentShortcut(

@@ -19,3 +19,11 @@ export function writeLocal(key: string, value: string | null): void {
         // The current page keeps its own state when persistence is unavailable.
     }
 }
+
+/** A missing or unrecognized preference keeps the switch's original default. */
+export function localSwitch(key: string, defaultOn: boolean) {
+    return {
+        read: () => (defaultOn ? readLocal(key) !== "off" : readLocal(key) === "on"),
+        save: (on: boolean) => writeLocal(key, on ? "on" : "off"),
+    };
+}

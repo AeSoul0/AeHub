@@ -6,6 +6,7 @@ import type { ReactNode } from "react";
 import styles from "@/components/control-plane/control.module.css";
 import type { Schemas } from "@/lib/api/types";
 import type { Lang } from "@/lib/i18n";
+import { hourMinute } from "@/lib/time";
 
 type Plan = Schemas["ClaudeCodeStatus"] | Schemas["ChatGPTPlan"];
 type Window = Plan["windows"][number];
@@ -20,10 +21,7 @@ interface LimitText {
 }
 
 function planTime(seconds: number, lang: string): string {
-    return new Date(seconds * 1000).toLocaleTimeString(lang, {
-        hour: "2-digit",
-        minute: "2-digit",
-    });
+    return hourMinute(new Date(seconds * 1000), lang);
 }
 
 function UsageWindow({

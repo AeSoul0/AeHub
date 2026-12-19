@@ -4,19 +4,11 @@
  */
 import { catalog } from "@/lib/i18n";
 
-function windowLabel(fiveHours: string, week: string, rates: Record<string, string>) {
-    return (name: string, minutes: number | null) => {
-        if (minutes === 300) return fiveHours;
-        if (minutes === 10080) return week;
-        if (minutes) return `${Math.round(minutes / 60)} h`;
-        return Object.hasOwn(rates, name) ? rates[name] : name;
-    };
-}
+import { resetDelay, windowDuration } from "./limitWindow";
 
-function resetDelay(seconds: number, day: string) {
-    if (seconds < 3600) return `${Math.max(1, Math.round(seconds / 60))} min`;
-    if (seconds >= 86400) return `${Math.round(seconds / 86400)} ${day}`;
-    return `${Math.max(1, Math.round(seconds / 3600))} h`;
+function windowLabel(lang: "en" | "it", rates: Record<string, string>) {
+    return (name: string, minutes: number | null) =>
+        windowDuration(minutes, lang) ?? (Object.hasOwn(rates, name) ? rates[name] : name);
 }
 
 export const LIMIT_TEXT = catalog("ProviderLimitsCard.TEXT", {
@@ -61,7 +53,7 @@ export const LIMIT_TEXT = catalog("ProviderLimitsCard.TEXT", {
                 "The Claude plan's limit was reached: runs moved to the next model until it resets.",
         },
         apiRates: "Rate limits reported in API responses",
-        window: windowLabel("5 hours", "Week", {
+        window: windowLabel("en", {
             requests: "Requests per minute",
             tokens: "Tokens per minute",
             "input-tokens": "Input tokens per minute",
@@ -69,7 +61,7 @@ export const LIMIT_TEXT = catalog("ProviderLimitsCard.TEXT", {
         }),
         used: (percent: number) => `${Math.round(percent)}% left`,
         left: (remaining: string, limit: string) => `${remaining} of ${limit} left`,
-        resetsIn: (seconds: number) => `resets in ${resetDelay(seconds, "d")}`,
+        resetsIn: (seconds: number) => `resets in ${resetDelay(seconds, "en", "minutes")}`,
         resetsAt: (at: string) => `resets at ${at}`,
         credit: (remaining: string, limit: string) => `${remaining} left of ${limit}`,
         creditUsed: (used: string) => `${used} used`,
@@ -121,7 +113,7 @@ export const LIMIT_TEXT = catalog("ProviderLimitsCard.TEXT", {
                 "Il limite del piano Claude è stato raggiunto: le run passano al modello successivo finché non si azzera.",
         },
         apiRates: "Limiti di frequenza riportati nelle risposte API",
-        window: windowLabel("5 ore", "Settimana", {
+        window: windowLabel("it", {
             requests: "Richieste al minuto",
             tokens: "Token al minuto",
             "input-tokens": "Token in ingresso al minuto",
@@ -129,7 +121,7 @@ export const LIMIT_TEXT = catalog("ProviderLimitsCard.TEXT", {
         }),
         used: (percent: number) => `${Math.round(percent)}% residuo`,
         left: (remaining: string, limit: string) => `restano ${remaining} su ${limit}`,
-        resetsIn: (seconds: number) => `si azzera tra ${resetDelay(seconds, "g")}`,
+        resetsIn: (seconds: number) => `si azzera tra ${resetDelay(seconds, "it", "minutes")}`,
         resetsAt: (at: string) => `si azzera alle ${at}`,
         credit: (remaining: string, limit: string) => `restano ${remaining} su ${limit}`,
         creditUsed: (used: string) => `${used} usati`,

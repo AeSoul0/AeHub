@@ -13,6 +13,7 @@ import styles from "@/components/control-plane/control.module.css";
 import Button from "@/components/ui/Button";
 import Card from "@/components/ui/Card";
 import { deleteJson, getJson, postJson } from "@/lib/api/client";
+import { formatSize } from "@/lib/api/memory";
 import type { Schemas } from "@/lib/api/types";
 import { catalog, useLanguage } from "@/lib/i18n";
 import { timeOf } from "@/lib/time";
@@ -55,12 +56,6 @@ const TEXT = catalog("TrashCard.TEXT", {
         deleted: (when: string) => `eliminato ${when}`,
     },
 });
-
-function size(bytes: number): string {
-    if (bytes < 1024) return `${bytes} B`;
-    if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-    return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
-}
 
 export default function TrashCard() {
     const lang = useLanguage();
@@ -109,7 +104,7 @@ export default function TrashCard() {
                                 {item.kind === "folder" ? ` (${t.folder})` : ""}
                             </span>
                             <b>
-                                {size(item.size)} ·{" "}
+                                {formatSize(item.size)} ·{" "}
                                 {t.deleted(timeOf(item.deleted_at).toLocaleString(lang))}
                             </b>
                             <span className={styles.row}>

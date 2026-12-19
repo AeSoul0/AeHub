@@ -55,6 +55,7 @@ export default function UsagePage() {
     useDeferredLoad(load);
 
     const budget = stats?.budget;
+    const readAt = stats && clockTime(stats.read_at, lang);
     return (
         <main className={styles.page}>
             <div className={styles.head}>
@@ -89,11 +90,7 @@ export default function UsagePage() {
                     <Button disabled={busy} onClick={load}>
                         {t.refresh}
                     </Button>
-                    {stats && clockTime(stats.read_at, lang) && (
-                        <span className={styles.help}>
-                            {t.readAt(clockTime(stats.read_at, lang))}
-                        </span>
-                    )}
+                    {readAt && <span className={styles.help}>{t.readAt(readAt)}</span>}
                 </div>
                 {error ? (
                     <LoadError error={error} onRetry={load}>

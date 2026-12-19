@@ -4,11 +4,13 @@
  */
 "use client";
 
-import CliPlanCard from "@/components/control-plane/CliPlanCard";
-import PlanLimits from "@/components/control-plane/PlanLimits";
 import { getJson, postJson } from "@/lib/api/client";
 import type { Schemas } from "@/lib/api/types";
 import { catalog, useLanguage } from "@/lib/i18n";
+
+import CliPlanCard from "./CliPlanCard";
+import PlanLimits from "./PlanLimits";
+import { planWindowText } from "./usage/limitWindow";
 
 export type ClaudeCodeStatus = Schemas["ClaudeCodeStatus"];
 const provider = {
@@ -46,14 +48,7 @@ const TEXT = catalog("ClaudeCodeCard.TEXT", {
                 `At ${at} Claude Code could not answer a turn: runs moved to the next model.`,
             not_installed: (at: string) => `At ${at} Claude Code was not found on this computer.`,
         },
-        window: (minutes: number | null): string =>
-            minutes === 300 ? "5 hours" : minutes === 10080 ? "Week" : "Window",
-        used: (percent: number) => `${Math.round(percent)}% used`,
-        resets: (seconds: number) =>
-            seconds >= 86400
-                ? `resets in ${Math.round(seconds / 86400)} d`
-                : `resets in ${Math.max(1, Math.round(seconds / 3600))} h`,
-        reportedAt: (at: string) => `as reported at ${at}`,
+        ...planWindowText("en", "claude-code"),
     },
     it: {
         title: "Piano Claude (Claude Code)",
@@ -81,14 +76,7 @@ const TEXT = catalog("ClaudeCodeCard.TEXT", {
                 `Alle ${at} Claude Code non ha saputo rispondere a un turno: le run sono passate al modello successivo.`,
             not_installed: (at: string) => `Alle ${at} Claude Code non era su questo computer.`,
         },
-        window: (minutes: number | null): string =>
-            minutes === 300 ? "5 ore" : minutes === 10080 ? "Settimana" : "Finestra",
-        used: (percent: number) => `${Math.round(percent)}% usato`,
-        resets: (seconds: number) =>
-            seconds >= 86400
-                ? `si azzera tra ${Math.round(seconds / 86400)} g`
-                : `si azzera tra ${Math.max(1, Math.round(seconds / 3600))} h`,
-        reportedAt: (at: string) => `come riportato alle ${at}`,
+        ...planWindowText("it", "claude-code"),
     },
 });
 

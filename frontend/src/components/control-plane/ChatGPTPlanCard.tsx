@@ -16,12 +16,9 @@
  */
 "use client";
 
-import PlanLimits from "@/components/control-plane/PlanLimits";
 import Link from "next/link";
 import { useCallback, useRef, useState } from "react";
 
-import AccountButtons from "./AccountButtons";
-import styles from "@/components/control-plane/control.module.css";
 import Badge from "@/components/ui/Badge";
 import Button from "@/components/ui/Button";
 import Card from "@/components/ui/Card";
@@ -30,6 +27,11 @@ import { deleteJson, getJson, postJson } from "@/lib/api/client";
 import type { Schemas } from "@/lib/api/types";
 import { catalog, useLanguage } from "@/lib/i18n";
 import { useAccountActions } from "@/lib/signInReturn";
+
+import AccountButtons from "./AccountButtons";
+import styles from "./control.module.css";
+import PlanLimits from "./PlanLimits";
+import { planWindowText } from "./usage/limitWindow";
 
 export type ChatGPTPlan = Schemas["ChatGPTPlan"];
 
@@ -63,20 +65,7 @@ const TEXT = catalog("ChatGPTPlanCard.TEXT", {
                 `At ${at} plan use was unavailable for a moment: runs moved to the next model.`,
             signed_out: (at: string) => `At ${at} OpenAI ended the sign-in: continue again.`,
         },
-        window: (minutes: number | null) =>
-            minutes === 300
-                ? "5 hours"
-                : minutes === 10080
-                  ? "Week"
-                  : minutes
-                    ? `${Math.round(minutes / 60)} h`
-                    : "Window",
-        used: (percent: number) => `${Math.round(percent)}% used`,
-        resets: (seconds: number) =>
-            seconds >= 86400
-                ? `resets in ${Math.round(seconds / 86400)} d`
-                : `resets in ${Math.max(1, Math.round(seconds / 3600))} h`,
-        reportedAt: (at: string) => `as reported at ${at}`,
+        ...planWindowText("en", "chatgpt"),
         welcomeTitle: "You're using your ChatGPT plan",
         welcome:
             "Eligible requests in ÆHub use your ChatGPT plan, within its limits. Manage usage in your ChatGPT settings.",
@@ -120,20 +109,7 @@ const TEXT = catalog("ChatGPTPlanCard.TEXT", {
                 `Alle ${at} l'uso del piano non era disponibile per un momento: le run sono passate al modello successivo.`,
             signed_out: (at: string) => `Alle ${at} OpenAI ha chiuso l'accesso: continua di nuovo.`,
         },
-        window: (minutes: number | null) =>
-            minutes === 300
-                ? "5 ore"
-                : minutes === 10080
-                  ? "Settimana"
-                  : minutes
-                    ? `${Math.round(minutes / 60)} h`
-                    : "Finestra",
-        used: (percent: number) => `${Math.round(percent)}% usato`,
-        resets: (seconds: number) =>
-            seconds >= 86400
-                ? `si azzera tra ${Math.round(seconds / 86400)} g`
-                : `si azzera tra ${Math.max(1, Math.round(seconds / 3600))} h`,
-        reportedAt: (at: string) => `come riportato alle ${at}`,
+        ...planWindowText("it", "chatgpt"),
         welcomeTitle: "Stai usando il tuo piano ChatGPT",
         welcome:
             "Le richieste idonee in ÆHub usano il tuo piano ChatGPT, nei suoi limiti. Gestisci l'uso nelle impostazioni di ChatGPT.",
