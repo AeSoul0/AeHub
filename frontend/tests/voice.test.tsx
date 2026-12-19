@@ -6,6 +6,7 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import { beforeEach, describe, expect, it } from "vitest";
 
 import VoicePage from "@/app/control-plane/voice/page";
+import { chooseLanguage } from "@/lib/i18n";
 import type { SettingField, SettingsView } from "@/lib/api/settings";
 import {
     formatBytes,
@@ -16,9 +17,8 @@ import {
     type VoiceStatus,
 } from "@/lib/nucleo/voice";
 
-import { stubFetch, providers } from "./helpers";
-
-import { chooseLanguage } from "@/lib/i18n";
+import { stubFetch } from "./helpers";
+import { configuredSettings } from "./settingsFixtures";
 
 // These tests read the Italian interface; interface.test.tsx covers the English default.
 beforeEach(() => chooseLanguage("it"));
@@ -61,6 +61,7 @@ function settingsView(
 ): SettingsView {
     const value = (name: string, fallback: string) => values[name] ?? fallback;
     return {
+        ...configuredSettings("2026-10-26T10:00:00Z"),
         settings: [
             voiceField("AEHUB_STT_MODEL", value("AEHUB_STT_MODEL", "base"), [
                 "tiny",
@@ -105,23 +106,7 @@ function settingsView(
                 "high",
             ]),
         ],
-        secrets: [],
         issues,
-        models: [],
-        roles: {
-            architect: { chain: ["openai:gpt-5.5"], custom: false },
-            research: { chain: ["openai:gpt-5.5"], custom: false },
-            critic: { chain: ["openai:critic"], custom: false },
-            fast_worker: { chain: ["openai:gpt-5.5"], custom: false },
-            triage: { chain: ["openai:gpt-5.5"], custom: false },
-        },
-        providers: providers({
-            openai: { key: true, needs_key: true },
-            openrouter: { key: false, needs_key: true },
-        }),
-        workspace: { path: "/w", exists: true },
-        ready: true,
-        onboarding: { completed: true, completed_at: "2026-10-26T10:00:00Z" },
     };
 }
 

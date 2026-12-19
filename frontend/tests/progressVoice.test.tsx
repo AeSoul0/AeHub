@@ -9,12 +9,13 @@ import { act, render, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import Nucleo from "@/components/nucleo/Nucleo";
-import { applyInterface, chooseLanguage, resetInterface } from "@/lib/i18n";
+import { chooseLanguage, resetInterface } from "@/lib/i18n";
 import { liveCommands } from "@/lib/nucleo/keep";
 import { startLine, stepToSay } from "@/lib/nucleo/progressVoice";
 import type { PlanStep } from "@/lib/nucleo/runTypes";
 
 import { installEventSource, stubFetch } from "./helpers";
+import { configureVoice } from "./voiceFixtures";
 
 function plan(...statuses: PlanStep["status"][]): PlanStep[] {
     return statuses.map((status, index) => ({ text: `step ${index + 1}`, status, note: "" }));
@@ -62,24 +63,6 @@ describe("the Nucleo while it works", () => {
         resetInterface();
     });
 
-    function voice(enabled: boolean) {
-        act(() =>
-            applyInterface({
-                language: "it",
-                languages: ["en", "it"],
-                voice_language_warning: false,
-                voice: {
-                    enabled,
-                    engine: "piper",
-                    name: "it_IT-paola-medium",
-                    language: "it",
-                    barge_in: false,
-                },
-                wake: { word: "off", label: "", threshold: 0.5 },
-            })
-        );
-    }
-
     function start() {
         const Source = installEventSource();
         const fetch = stubFetch({
@@ -112,7 +95,7 @@ describe("the Nucleo while it works", () => {
     }
 
     it("says a long command has started, then each step of its plan", async () => {
-        voice(true);
+        configureVoice({ enabled: true });
         const { source, spoken } = start();
         liveCommands.set("cmd-1", { adrift: false });
         liveCommands.set("cmd-2", { adrift: false });
@@ -145,7 +128,7 @@ describe("the Nucleo while it works", () => {
     });
 
     it("says nothing with the voice off", async () => {
-        voice(false);
+        configureVoice({ enabled: false });
         const { source, spoken } = start();
         liveCommands.set("cmd-1", { adrift: false });
 

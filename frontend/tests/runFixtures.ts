@@ -1,6 +1,6 @@
 /**
  * @file frontend/tests/runFixtures.ts
- * @description Budget and cache measurements shared by run and orchestration views.
+ * @description Run measurements, Nucleo routes, approval requests and engine events.
  */
 import { vi } from "vitest";
 
@@ -39,14 +39,15 @@ export function jsonReply(body: unknown) {
 
 /** Nucleo scenarios start with no live runs and no spending. Other background requests return empty lists. */
 export function stubNucleoRoutes(
-    routes: Record<string, (body: RequestInit["body"]) => Response | Promise<Response>>
+    routes: Record<string, (body: RequestInit["body"]) => Response | Promise<Response>>,
+    limits: Partial<typeof LIMITS> = LIMITS
 ) {
     vi.stubGlobal(
         "fetch",
         vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
             const { pathname } = new URL(String(input));
             if (pathname === "/api/runs/live") {
-                return jsonReply({ halted: false, halt_reason: null, limits: LIMITS, runs: [] });
+                return jsonReply({ halted: false, halt_reason: null, limits, runs: [] });
             }
             if (pathname === "/api/runs/stats") {
                 return jsonReply({ budget: { month_spent: 0, monthly_budget: 2 } });

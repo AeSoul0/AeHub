@@ -5,7 +5,7 @@
  * written, the live voice stopped by answer.hush or answer.reset, and a reply
  * already said live not said again.
  */
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const audio = vi.hoisted(() => ({ played: [] as string[], aborted: 0 }));
@@ -24,53 +24,20 @@ vi.mock("@/lib/nucleo/audio", async (original) => {
     };
 });
 
-import Nucleo from "@/components/nucleo/Nucleo";
-import { applyInterface, chooseLanguage, resetInterface } from "@/lib/i18n";
+import { chooseLanguage, resetInterface } from "@/lib/i18n";
 import { liveCommands } from "@/lib/nucleo/keep";
 
-import { FakeEventSource, installEventSource } from "./helpers";
-import { jsonReply, stubNucleoRoutes } from "./runFixtures";
-
-function voiceOn() {
-    act(() =>
-        applyInterface({
-            language: "it",
-            languages: ["en", "it"],
-            voice_language_warning: false,
-            voice: {
-                enabled: true,
-                engine: "piper",
-                name: "it_IT-paola-medium",
-                language: "it",
-                barge_in: false,
-            },
-            wake: { word: "off", label: "", threshold: 0.5 },
-        })
-    );
-}
+import { jsonReply } from "./runFixtures";
+import { configureVoice, renderPendingCommand } from "./voiceFixtures";
 
 function nucleo() {
-    installEventSource();
-    let answer: (body: unknown) => void = () => undefined;
     const spoken: string[] = [];
-    const asked: FormData[] = [];
-    stubNucleoRoutes({
-        "/api/orchestrator/ask": (requestBody) => {
-            asked.push(requestBody as FormData);
-            return new Promise<Response>(
-                (resolve) => (answer = (body) => resolve(jsonReply(body)))
-            );
-        },
-        "/api/voice/speak": (requestBody) => {
-            const text = String(JSON.parse(String(requestBody)).text);
-            spoken.push(text);
-            return jsonReply({ audio_base64: `audio:${text}`, audio_mime: "audio/wav" });
-        },
+    const command = renderPendingCommand((body) => {
+        const text = String(JSON.parse(String(body)).text);
+        spoken.push(text);
+        return jsonReply({ audio_base64: `audio:${text}`, audio_mime: "audio/wav" });
     });
-    render(<Nucleo />);
-    const stream = FakeEventSource.instances[0];
-    act(() => stream.open());
-    return { stream, spoken, asked, answer: (body: unknown) => answer(body) };
+    return { ...command, spoken };
 }
 
 async function send(asked: FormData[], text: string) {
@@ -116,7 +83,7 @@ describe("the states of the answer and the live voice (ADR-079)", () => {
     });
 
     it("spoken (voice on): never shows the draft, only refining while the Critic checks", async () => {
-        voiceOn();
+        configureVoice();
         const { stream, asked } = nucleo();
         const id = await send(asked, "fai un piano");
 
@@ -154,7 +121,7 @@ describe("the states of the answer and the live voice (ADR-079)", () => {
     });
 
     it("spoken: refining shows even before any text, and leaves with a reset", async () => {
-        voiceOn();
+        configureVoice();
         const { stream, asked } = nucleo();
         const id = await send(asked, "fai un piano");
 
@@ -169,7 +136,7 @@ describe("the states of the answer and the live voice (ADR-079)", () => {
     });
 
     it("says each final sentence as it comes, in order, and not again at the end", async () => {
-        voiceOn();
+        configureVoice();
         const { stream, spoken, asked, answer } = nucleo();
         const id = await send(asked, "chi sei?");
 
@@ -198,7 +165,7 @@ describe("the states of the answer and the live voice (ADR-079)", () => {
     });
 
     it("stops the live voice on answer.hush, then says the spoken version at the end", async () => {
-        voiceOn();
+        configureVoice();
         const { stream, spoken, asked, answer } = nucleo();
         const id = await send(asked, "scrivi il codice");
 
@@ -223,7 +190,7 @@ describe("the states of the answer and the live voice (ADR-079)", () => {
     });
 
     it("stops the live voice when the draft was not the answer", async () => {
-        voiceOn();
+        configureVoice();
         const { stream, asked } = nucleo();
         const id = await send(asked, "accendi la luce");
 

@@ -3,15 +3,15 @@
  * @description 1.0.3: links are never said aloud; in the conversation they
  * are links you can click.
  */
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import Nucleo from "@/components/nucleo/Nucleo";
-import { applyInterface, chooseLanguage, resetInterface } from "@/lib/i18n";
+import { chooseLanguage, resetInterface } from "@/lib/i18n";
 import { liveCommands } from "@/lib/nucleo/keep";
 import { splitLinks, withoutLinks } from "@/lib/nucleo/links";
 
-import { FakeEventSource, installEventSource } from "./helpers";
+import { jsonReply } from "./runFixtures";
+import { configureVoice, renderPendingCommand } from "./voiceFixtures";
 
 vi.mock("@/lib/nucleo/audio", async (original) => {
     const real = await original<typeof import("@/lib/nucleo/audio")>();
@@ -62,57 +62,19 @@ describe("a spoken answer with a link", () => {
 
     it("shows the link, clickable, and never sends it to the voice", async () => {
         chooseLanguage("it");
-        installEventSource();
-        act(() =>
-            applyInterface({
-                language: "it",
-                languages: ["en", "it"],
-                voice_language_warning: false,
-                voice: {
-                    enabled: true,
-                    engine: "piper",
-                    name: "it_IT-paola-medium",
-                    language: "it",
-                    barge_in: false,
-                },
-                wake: { word: "off", label: "", threshold: 0.5 },
-            })
-        );
+        configureVoice();
         const spoken: string[] = [];
-        let answer: (body: unknown) => void = () => undefined;
-        let id = "";
-        vi.stubGlobal(
-            "fetch",
-            vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-                const url = new URL(String(input));
-                const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200 });
-                if (url.pathname === "/api/orchestrator/ask") {
-                    id = String((init?.body as FormData).get("command_id"));
-                    return new Promise<Response>(
-                        (resolve) => (answer = (body) => resolve(json(body)))
-                    );
-                }
-                if (url.pathname === "/api/voice/speak") {
-                    spoken.push(String(JSON.parse(String(init?.body)).text));
-                    return json({ audio_base64: "audio", audio_mime: "audio/wav" });
-                }
-                if (url.pathname === "/api/runs/live") {
-                    return json({ halted: false, halt_reason: null, limits: {}, runs: [] });
-                }
-                if (url.pathname === "/api/runs/stats") {
-                    return json({ budget: { month_spent: 0, monthly_budget: 2 } });
-                }
-                return json([]);
-            })
-        );
-        render(<Nucleo />);
-        const stream = FakeEventSource.instances[0];
-        act(() => stream.open());
+        const { stream, asked, answer } = renderPendingCommand((body) => {
+            spoken.push(String(JSON.parse(String(body)).text));
+            return jsonReply({ audio_base64: "audio", audio_mime: "audio/wav" });
+        }, {});
         fireEvent.change(screen.getByRole("textbox", { name: "Comando" }), {
             target: { value: "dove trovo la guida?" },
         });
         fireEvent.click(screen.getByRole("button", { name: "INVIA" }));
-        await waitFor(() => expect(id).not.toBe(""));
+        await waitFor(() => expect(asked).toHaveLength(1));
+        const id = String(asked[0].get("command_id"));
+        expect(id).not.toBe("");
 
         // A live sentence that is only a link says nothing; one with a link says the rest.
         act(() => stream.emit("answer.speak", { text: "https://aehub.it/guida", command_id: id }));

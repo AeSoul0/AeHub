@@ -12,6 +12,7 @@ import { speakInSentences, splitSentences } from "@/lib/nucleo/voice";
 
 import { FakeEventSource, installEventSource } from "./helpers";
 import { jsonReply, stubNucleoRoutes } from "./runFixtures";
+import { renderPendingCommand } from "./voiceFixtures";
 
 function pendingAnswers() {
     const answers = new Map<string, (body: unknown) => void>();
@@ -112,27 +113,11 @@ describe("the draft in the Nucleo", () => {
     afterEach(() => resetInterface());
 
     it("shows the answer while the model writes it, then the accepted one, spoken piece by piece", async () => {
-        installEventSource();
-        let answer: (body: unknown) => void = () => undefined;
         const spoken: unknown[] = [];
-        const asked: FormData[] = [];
-
-        stubNucleoRoutes({
-            "/api/orchestrator/ask": (requestBody) => {
-                asked.push(requestBody as FormData);
-                return new Promise<Response>(
-                    (resolve) => (answer = (body) => resolve(jsonReply(body)))
-                );
-            },
-            "/api/voice/speak": (requestBody) => {
-                spoken.push(JSON.parse(String(requestBody)));
-                return jsonReply({ audio_base64: "", audio_mime: "" });
-            },
+        const { stream, asked, answer } = renderPendingCommand((body) => {
+            spoken.push(JSON.parse(String(body)));
+            return jsonReply({ audio_base64: "", audio_mime: "" });
         });
-
-        render(<Nucleo />);
-        const stream = FakeEventSource.instances[0];
-        act(() => stream.open());
 
         // A draft with no command waiting is ignored.
         act(() => stream.emit("answer.delta", { text: "altro" }));

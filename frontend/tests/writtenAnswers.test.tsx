@@ -9,12 +9,11 @@ import { act, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import ChatStream from "@/components/nucleo/ChatStream";
-import Nucleo from "@/components/nucleo/Nucleo";
 import { chooseLanguage } from "@/lib/i18n";
 import { readVoiceOn } from "@/lib/nucleo/voiceSwitch";
 
-import { FakeEventSource, installEventSource } from "./helpers";
-import { jsonReply, stubNucleoRoutes } from "./runFixtures";
+import { jsonReply } from "./runFixtures";
+import { renderPendingCommand } from "./voiceFixtures";
 
 const REPORT =
     "## Risultato\n\n| file | stato |\n|---|---|\n| A | sistemato |\n\n```\nprint(42)\n```";
@@ -26,26 +25,11 @@ describe("the voice switch", () => {
     });
 
     it("answers in writing only, formatted, as it is written, and says nothing", async () => {
-        installEventSource();
-        let answer: (body: unknown) => void = () => undefined;
         const spoken: unknown[] = [];
-        const asked: FormData[] = [];
-        stubNucleoRoutes({
-            "/api/orchestrator/ask": (requestBody) => {
-                asked.push(requestBody as FormData);
-                return new Promise<Response>(
-                    (resolve) => (answer = (body) => resolve(jsonReply(body)))
-                );
-            },
-            "/api/voice/speak": (requestBody) => {
-                spoken.push(requestBody);
-                return jsonReply({ audio_base64: "", audio_mime: "" });
-            },
+        const { stream, asked, answer } = renderPendingCommand((body) => {
+            spoken.push(body);
+            return jsonReply({ audio_base64: "", audio_mime: "" });
         });
-
-        render(<Nucleo />);
-        const stream = FakeEventSource.instances[0];
-        act(() => stream.open());
 
         const toggle = screen.getByTestId("voice-switch");
         expect(toggle).toHaveAttribute("aria-pressed", "true");

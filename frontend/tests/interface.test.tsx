@@ -17,7 +17,8 @@ import type { SettingField, SettingsView } from "@/lib/api/settings";
 import { applyInterface, chooseLanguage, useLanguage, type InterfaceState } from "@/lib/i18n";
 import { piperLanguage, previewText } from "@/lib/nucleo/voice";
 
-import { FakeEventSource, installEventSource, stubFetch, providers } from "./helpers";
+import { FakeEventSource, installEventSource, stubFetch } from "./helpers";
+import { configuredSettings } from "./settingsFixtures";
 
 vi.mock("next/link", () => import("./TestLink"));
 
@@ -41,28 +42,12 @@ function setting(
 
 function settingsView(values: Record<string, string> = {}): SettingsView {
     return {
+        ...configuredSettings("2026-11-25T10:00:00Z"),
         settings: [
             setting("AEHUB_UI_LANGUAGE", values.AEHUB_UI_LANGUAGE ?? "en"),
             setting("AEHUB_VOICE_LANGUAGE_WARNING", values.AEHUB_VOICE_LANGUAGE_WARNING ?? "on"),
         ],
-        secrets: [],
-        issues: [],
-        models: [],
-        roles: {
-            architect: { chain: ["openai:gpt-5.5"], custom: false },
-            research: { chain: ["openai:gpt-5.5"], custom: false },
-            critic: { chain: ["openai:critic"], custom: false },
-            fast_worker: { chain: ["openai:gpt-5.5"], custom: false },
-            triage: { chain: ["openai:gpt-5.5"], custom: false },
-        },
-        providers: providers({
-            openai: { key: true, needs_key: true },
-            openrouter: { key: false, needs_key: true },
-        }),
-        workspace: { path: "/w", exists: true },
-        ready: true,
-        onboarding: { completed: true, completed_at: "2026-11-25T10:00:00Z" },
-    } as SettingsView;
+    };
 }
 
 function state(

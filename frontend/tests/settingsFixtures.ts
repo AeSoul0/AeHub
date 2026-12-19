@@ -21,13 +21,34 @@ export function field(overrides: Partial<SettingField> = {}): SettingField {
     };
 }
 
-export const DEFAULT_ROLES: SettingsView["roles"] = {
-    architect: { chain: ["openai:gpt-5.5"], custom: false },
-    research: { chain: ["openai:gpt-5.5"], custom: false },
-    critic: { chain: ["openai:gpt-5.5-critic"], custom: false },
-    fast_worker: { chain: ["openai:gpt-5.5"], custom: false },
-    triage: { chain: ["openai:gpt-5.5"], custom: false },
-};
+function roles(critic: string): SettingsView["roles"] {
+    return {
+        architect: { chain: ["openai:gpt-5.5"], custom: false },
+        research: { chain: ["openai:gpt-5.5"], custom: false },
+        critic: { chain: [critic], custom: false },
+        fast_worker: { chain: ["openai:gpt-5.5"], custom: false },
+        triage: { chain: ["openai:gpt-5.5"], custom: false },
+    };
+}
+
+export const DEFAULT_ROLES = roles("openai:gpt-5.5-critic");
+
+export function configuredSettings(completedAt: string): SettingsView {
+    return {
+        settings: [],
+        secrets: [],
+        issues: [],
+        models: [],
+        roles: roles("openai:critic"),
+        providers: providers({
+            openai: { key: true, needs_key: true },
+            openrouter: { key: false, needs_key: true },
+        }),
+        workspace: { path: "/w", exists: true },
+        ready: true,
+        onboarding: { completed: true, completed_at: completedAt },
+    };
+}
 
 export function view(overrides: Partial<SettingsView> = {}): SettingsView {
     return {
