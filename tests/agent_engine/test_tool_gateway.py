@@ -12,33 +12,13 @@ All tests isolate persistence and external side effects through mocks.
 from __future__ import annotations
 
 import asyncio
-from functools import partial
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
-from gateway_test_data import make_invocation as invocation
-from gateway_test_data import make_spec
+from gateway_test_data import make_invocation, make_spec, policy_allow
 
 from app.core.security import Principal
 from app.runtime.tool_gateway import ToolGateway
-
-# TEST HELPERS
-
-
-make_invocation = partial(invocation, "principal-test", "workspace-test")
-
-
-def policy_allow(*args, **kwargs):
-    """
-    Return a deterministic ALLOW decision for gateway unit tests.
-    """
-    decision = MagicMock()
-    decision.decision = "ALLOW"
-    decision.reason = "Unit-test authorization granted."
-    return decision
-
-
-# CORE EXECUTION TESTS
 
 
 def test_execute_success():

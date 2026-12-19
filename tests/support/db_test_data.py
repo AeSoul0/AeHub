@@ -1,13 +1,30 @@
 """
 @file tests/support/db_test_data.py
-@description Create an independent session and context manager for SQLAlchemy boundary tests.
+@description Isolated SQLAlchemy sessions for database and boundary tests.
 """
 
 from __future__ import annotations
 
+from contextlib import contextmanager
 from unittest.mock import MagicMock
 
+from sqlalchemy import create_engine
+from sqlalchemy.orm import sessionmaker
+from sqlalchemy.pool import StaticPool
+
+from app.domain.models.identity import Base
 from app.domain.models.runtime_state import AgentRun as DbAgentRun
+
+
+@contextmanager
+def memory_database(*models, autoflush=False):
+    """Share one in-memory database with worker threads for the lifetime of a test."""
+    engine = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
+    try:
+        Base.metadata.create_all(engine, tables=[model.__table__ for model in models])
+        yield sessionmaker(bind=engine, autoflush=autoflush)
+    finally:
+        engine.dispose()
 
 
 def mock_session():

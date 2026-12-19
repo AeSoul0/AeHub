@@ -26,16 +26,12 @@ from typing import Any, List
 from unittest.mock import patch
 
 import pytest
-from sqlalchemy import create_engine
-from sqlalchemy.orm import sessionmaker
-from sqlalchemy.pool import StaticPool
+from db_test_data import memory_database
+from gateway_test_data import audit_invocation
 
-from app.contracts.models import ToolSpec
-from app.core.security import Principal, RoleEnum
 from app.domain.models.audit import AuditChainLink, AuditLog
-from app.domain.models.identity import Base
 from app.runtime.audit_chain import verify_audit_chain
-from app.runtime.tool_gateway import ToolGateway, ToolInvocation
+from app.runtime.tool_gateway import ToolGateway
 
 APP = Path(__file__).resolve().parents[2] / "backend" / "app"
 
@@ -43,44 +39,10 @@ APP = Path(__file__).resolve().parents[2] / "backend" / "app"
 AUDIT_WRITERS = {"append_audit_record", "_log_audit", "_audit", "save_settings", "save_devices"}
 
 
-def _invocation(call: str = "call_1") -> ToolInvocation:
-    spec = ToolSpec(
-        name="write_note",
-        version="1.0.0",
-        description="Write a note.",
-        input_schema={},
-        output_schema={},
-        risk_level="LOW",
-        permissions=[],
-        network_access=False,
-        filesystem_access=False,
-        max_runtime=10,
-        max_output=4000,
-        max_cost=0.0,
-        idempotent=False,
-        requires_approval=False,
-        sandbox_profile="default",
-        audit_policy="standard",
-    )
-    return ToolInvocation(
-        tool_name="write_note",
-        arguments={"text": "hello"},
-        principal=Principal(id="u1", role=RoleEnum.USER, workspace_id="w1"),
-        session_id="s1",
-        spec=spec,
-        tool_call_id=call,
-        run_id="run_1",
-    )
-
-
 @pytest.fixture
 def audit_db():
-    engine = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
-    Base.metadata.create_all(engine, tables=[AuditLog.__table__, AuditChainLink.__table__])
-    try:
-        yield sessionmaker(autocommit=False, autoflush=False, bind=engine)
-    finally:
-        engine.dispose()
+    with memory_database(AuditLog, AuditChainLink) as factory:
+        yield factory
 
 
 async def test_the_loop_keeps_turning_while_a_slow_audit_write_waits():
@@ -104,7 +66,7 @@ async def test_the_loop_keeps_turning_while_a_slow_audit_write_waits():
     stop = asyncio.Event()
     with patch.object(ToolGateway, "_log_audit", side_effect=slow_write):
         beat = asyncio.create_task(ticker(stop))
-        result = await ToolGateway.execute(_invocation(), executor)
+        result = await ToolGateway.execute(audit_invocation(), executor)
         stop.set()
         await beat
 
@@ -124,7 +86,7 @@ async def test_no_record_still_means_no_side_effect():
         return "written"
 
     with patch.object(ToolGateway, "_log_audit", return_value=None):
-        result = await ToolGateway.execute(_invocation(), executor)
+        result = await ToolGateway.execute(audit_invocation(), executor)
 
     assert calls == []
     assert result.success is False and "Audit log unavailable" in (result.error or "")
@@ -136,7 +98,9 @@ async def test_calls_at_the_same_time_write_one_valid_chain(audit_db):
         return "written"
 
     with patch("app.core.db.SessionLocal", audit_db):
-        results = await asyncio.gather(*(ToolGateway.execute(_invocation(f"call_{n}"), executor) for n in range(8)))
+        results = await asyncio.gather(
+            *(ToolGateway.execute(audit_invocation(f"call_{n}"), executor) for n in range(8))
+        )
 
     assert all(result.success for result in results)
     with audit_db() as db:
@@ -159,7 +123,7 @@ async def test_a_cancellation_during_the_write_does_not_lose_the_record(audit_db
         return "written"
 
     with patch("app.core.db.SessionLocal", audit_db), patch.object(ToolGateway, "_log_audit", side_effect=slow_write):
-        task = asyncio.create_task(ToolGateway.execute(_invocation(), executor))
+        task = asyncio.create_task(ToolGateway.execute(audit_invocation(), executor))
         await asyncio.to_thread(started.wait, 5)
         task.cancel()
         with pytest.raises(asyncio.CancelledError):

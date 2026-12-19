@@ -4,31 +4,27 @@
 run the tool once; a failed call releases its claim; a claim left by a
 crashed process expires.
 """
+
 from __future__ import annotations
 
 import asyncio
 from datetime import timedelta
 
 import pytest
-from sqlalchemy import create_engine
-from sqlalchemy.orm import sessionmaker
-from sqlalchemy.pool import StaticPool
-from tests.agent_engine.test_tool_gateway import make_invocation, make_spec, policy_allow
+from db_test_data import memory_database
+from gateway_test_data import make_invocation, make_spec, policy_allow
 
 from app.agent_engine.state import idempotency
 from app.agent_engine.state.idempotency import BUSY, CLAIMED, DONE, PENDING, IdempotencyManager
-from app.core.db import Base
 from app.domain.models.runtime_state import IdempotencyKey
 from app.runtime.tool_gateway import ToolGateway
 
 
 @pytest.fixture
 def store(monkeypatch):
-    engine = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
-    Base.metadata.create_all(engine, tables=[IdempotencyKey.__table__])
-    factory = sessionmaker(bind=engine)
-    monkeypatch.setattr(idempotency, "SessionLocal", factory)
-    return factory
+    with memory_database(IdempotencyKey, autoflush=True) as factory:
+        monkeypatch.setattr(idempotency, "SessionLocal", factory)
+        yield factory
 
 
 def test_only_one_caller_claims_a_key(store):
@@ -77,7 +73,9 @@ def test_two_concurrent_calls_with_the_same_key_run_the_tool_once(store, monkeyp
         return "the one result"
 
     async def both():
-        return await asyncio.gather(ToolGateway.execute(invocation, executor), ToolGateway.execute(invocation, executor))
+        return await asyncio.gather(
+            ToolGateway.execute(invocation, executor), ToolGateway.execute(invocation, executor)
+        )
 
     first, second = asyncio.run(both())
 

@@ -9,10 +9,10 @@ a live PostgreSQL connection.
 
 import asyncio
 from functools import partial
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import AsyncMock, patch
 
 from gateway_test_data import make_invocation as invocation
-from gateway_test_data import make_spec
+from gateway_test_data import make_spec, policy_allow
 
 from app.contracts.errors import ApprovalRequiredError
 from app.core.security import Principal
@@ -24,12 +24,7 @@ from app.runtime.tool_gateway import ToolGateway, ToolInvocation
 make_invocation = partial(invocation, "tester", "ws-test")
 
 
-def authorize_allow(*args, **kwargs):
-    """Return a deterministic policy ALLOW decision for unit tests."""
-    decision = MagicMock()
-    decision.decision = "ALLOW"
-    decision.reason = "test"
-    return decision
+authorize_allow = partial(policy_allow, reason="test")
 
 
 def run_gateway(invocation: ToolInvocation, executor):
