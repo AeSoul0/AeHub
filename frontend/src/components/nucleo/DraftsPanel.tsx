@@ -23,6 +23,7 @@ import { useDeferredLoad } from "@/lib/useDeferredLoad";
 
 import DraftPreview, { draftScope } from "./DraftPreview";
 import styles from "./drafts.module.css";
+import stream from "./stream.module.css";
 import { DRAFTS_TEXT } from "./draftsText";
 
 type DraftList = Schemas["DraftList"];
@@ -148,7 +149,7 @@ export default function DraftsPanel({
                     {status}
                 </p>
             )}
-            <ul className={styles.list} aria-label={t.list}>
+            <ul className={stream.panelList} aria-label={t.list}>
                 {found === null && !error ? (
                     <li className={styles.note}>{t.loading}</li>
                 ) : drafts.length === 0 && !error ? (

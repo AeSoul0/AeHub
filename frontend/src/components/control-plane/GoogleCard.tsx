@@ -12,6 +12,7 @@
 
 import { useCallback, useState } from "react";
 
+import AccountButtons from "./AccountButtons";
 import styles from "@/components/control-plane/control.module.css";
 import forms from "@/components/control-plane/forms.module.css";
 import Button from "@/components/ui/Button";
@@ -111,7 +112,7 @@ export default function GoogleCard() {
     const [toSave, setToSave] = useState<string | null>(null);
     const [copied, setCopied] = useState("");
 
-    const { note, busy, confirm, connect, disconnect } = useAccountActions({
+    const actions = useAccountActions({
         provider: "google",
         failed: t.failed,
         load: useCallback(async () => {
@@ -142,6 +143,7 @@ export default function GoogleCard() {
             return message;
         },
     });
+    const { note, busy, connect } = actions;
 
     const copy = async (what: string, value: string) => {
         try {
@@ -201,16 +203,7 @@ export default function GoogleCard() {
                             {status.problem}
                         </p>
                     )}
-                    <div className={styles.row}>
-                        {status.problem && (
-                            <Button variant="go" disabled={busy} onClick={connect}>
-                                {t.reconnect}
-                            </Button>
-                        )}
-                        <Button disabled={busy} onClick={disconnect}>
-                            {confirm ? t.confirm : t.disconnect}
-                        </Button>
-                    </div>
+                    <AccountButtons actions={actions} text={t} reconnect={!!status.problem} />
                     <p className={styles.help}>{t.testing}</p>
                 </div>
             )}

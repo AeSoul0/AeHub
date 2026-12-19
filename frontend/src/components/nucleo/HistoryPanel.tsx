@@ -131,7 +131,7 @@ export default function HistoryPanel({
                     {t.failed} {error}
                 </p>
             )}
-            <ul className={styles.historyList} aria-label={t.list}>
+            <ul className={styles.panelList} aria-label={t.list}>
                 {found === null && !error ? (
                     <li className={styles.empty}>{t.loading}</li>
                 ) : found && found.length === 0 ? (

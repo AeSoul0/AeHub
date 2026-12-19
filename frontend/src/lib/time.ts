@@ -36,3 +36,11 @@ export function formatTime(
               ...options,
           });
 }
+
+/** Provider resets are Unix seconds or provider timestamps with their own time zone. */
+export function clockTime(at: number | string, lang: string): string {
+    const date = typeof at === "number" ? new Date(at * 1000) : new Date(at);
+    return Number.isNaN(date.getTime())
+        ? ""
+        : date.toLocaleTimeString(lang, { hour: "2-digit", minute: "2-digit" });
+}

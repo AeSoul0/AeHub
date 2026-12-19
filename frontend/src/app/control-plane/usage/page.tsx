@@ -24,19 +24,13 @@ import type { Schemas } from "@/lib/api/types";
 import { useLanguage, useText } from "@/lib/i18n";
 import { usd } from "@/lib/nucleo/runMeters";
 import { errorMessage } from "@/lib/errors";
+import { clockTime } from "@/lib/time";
 import { useDeferredLoad } from "@/lib/useDeferredLoad";
 
 type RunStats = Schemas["RunStats"];
 
 /** The periods offered, in days. */
 const PERIODS = [1, 7, 30, 90] as const;
-
-function clock(at: string, lang: string): string {
-    const date = new Date(at);
-    return Number.isNaN(date.getTime())
-        ? ""
-        : date.toLocaleTimeString(lang, { hour: "2-digit", minute: "2-digit" });
-}
 
 export default function UsagePage() {
     const t = useText(USAGE_TEXT);
@@ -95,8 +89,10 @@ export default function UsagePage() {
                     <Button disabled={busy} onClick={load}>
                         {t.refresh}
                     </Button>
-                    {stats && clock(stats.read_at, lang) && (
-                        <span className={styles.help}>{t.readAt(clock(stats.read_at, lang))}</span>
+                    {stats && clockTime(stats.read_at, lang) && (
+                        <span className={styles.help}>
+                            {t.readAt(clockTime(stats.read_at, lang))}
+                        </span>
                     )}
                 </div>
                 {error ? (

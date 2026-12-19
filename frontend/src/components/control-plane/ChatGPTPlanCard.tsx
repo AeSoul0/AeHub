@@ -20,6 +20,7 @@ import PlanLimits from "@/components/control-plane/PlanLimits";
 import Link from "next/link";
 import { useCallback, useRef, useState } from "react";
 
+import AccountButtons from "./AccountButtons";
 import styles from "@/components/control-plane/control.module.css";
 import Badge from "@/components/ui/Badge";
 import Button from "@/components/ui/Button";
@@ -159,7 +160,7 @@ export default function ChatGPTPlanCard({ onChange }: { onChange?: () => void })
     // the system browser): the welcome is shown here, as after a redirect.
     const wasConnected = useRef<boolean | null>(null);
 
-    const { note, busy, confirm, connect, disconnect } = useAccountActions({
+    const actions = useAccountActions({
         provider: "chatgpt",
         failed: t.failed,
         load: useCallback(async () => {
@@ -192,6 +193,7 @@ export default function ChatGPTPlanCard({ onChange }: { onChange?: () => void })
             return message;
         },
     });
+    const { note, busy, connect } = actions;
 
     const manage = status && (
         <Link className={styles.link} href="/control-plane/usage#provider-limits">
@@ -230,16 +232,7 @@ export default function ChatGPTPlanCard({ onChange }: { onChange?: () => void })
                         text={t}
                         manage={manage}
                     />
-                    <div className={styles.row}>
-                        {!status.plan_usage && (
-                            <Button variant="go" disabled={busy} onClick={connect}>
-                                {t.reconnect}
-                            </Button>
-                        )}
-                        <Button disabled={busy} onClick={disconnect}>
-                            {confirm ? t.confirm : t.disconnect}
-                        </Button>
-                    </div>
+                    <AccountButtons actions={actions} text={t} reconnect={!status.plan_usage} />
                 </div>
             )}
             {note && (

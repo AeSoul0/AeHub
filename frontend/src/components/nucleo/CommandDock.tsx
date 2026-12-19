@@ -11,20 +11,13 @@
  */
 "use client";
 
-import React, { Suspense, lazy, useEffect, useEffectEvent, useId, useRef, useState } from "react";
+import React, { Suspense, lazy, useEffect, useId, useRef, useState } from "react";
 
 import type { UploadProgress } from "@/lib/api/upload";
-import {
-    ACCEPTED_TYPES,
-    filesOf,
-    intake,
-    pastedTextBecomesFile,
-    pastedTextFile,
-    type Refusal,
-} from "@/lib/nucleo/attachmentIntake";
+import { ACCEPTED_TYPES } from "@/lib/nucleo/attachmentIntake";
 import type { CommandAttachment } from "@/lib/nucleo/attachments";
 import type { ListenerStatus } from "@/lib/nucleo/wakeListener";
-import { useInterface, useText } from "@/lib/i18n";
+import { useText } from "@/lib/i18n";
 
 import { AgentButton, AgentProposal, type AgentSwitch } from "./AgentSwitch";
 import AttachmentStrip from "./AttachmentStrip";
@@ -33,12 +26,13 @@ import { ATTACH_TEXT } from "./attachText";
 import attach from "./attachments.module.css";
 import { TEXT } from "./nucleoText";
 import styles from "./dock.module.css";
+import { useCommandAttachments } from "./useCommandAttachments";
+import { useSlash } from "./useSlash";
 import { useImageReader } from "./useImageReader";
 
 // The "+" menu, its folders and its search load the first time it opens:
 // the Nucleo's first paint does not carry them (Lighthouse floor, ADR-077).
 const AttachmentPicker = lazy(() => import("./AttachmentPicker"));
-import { useSlash } from "./useSlash";
 
 interface Props {
     listening: boolean;
@@ -62,20 +56,25 @@ interface Props {
     onNewConversation?: () => void;
 }
 
-const DEFAULT_LIMITS = { max_files: 4, max_file_mb: 5, max_total_mb: 10 };
-
 export default function CommandDock(props: Props) {
     const t = useText(TEXT);
     const a = useText(ATTACH_TEXT);
     const [text, setText] = useState("");
-    const [attachments, setAttachments] = useState<CommandAttachment[]>([]);
-    const [refused, setRefused] = useState<Refusal[]>([]);
-    const [pasted, setPasted] = useState<string | null>(null);
+    const {
+        attachments,
+        chosenPaths,
+        refused,
+        pasted,
+        dragging,
+        addAttachments,
+        onPaste,
+        clear,
+        remove,
+        dismiss,
+    } = useCommandAttachments(props.busy);
     // Point 4b: the model that would get these images and cannot read them.
     const imagesUnread = useImageReader(text, attachments);
     const [pickerOpen, setPickerOpen] = useState(false);
-    const [dragging, setDragging] = useState(false);
-    const dragDepth = useRef(0);
     const alternate = useRef(false);
     const picker = useRef<HTMLInputElement>(null);
     const pickerGroup = useRef<HTMLDivElement>(null);
@@ -83,13 +82,7 @@ export default function CommandDock(props: Props) {
     const pickerId = useId();
     const slashId = useId();
     const { listening, busy, wake, wakeStatus, upload } = props;
-    const limits = useInterface()?.attachments ?? DEFAULT_LIMITS;
     const canSend = !busy && (text.trim() || attachments.length > 0);
-    // Indexed and picked files alike, so the popup greys out what is already attached.
-    const chosenPaths = new Set(
-        attachments.flatMap((file) => (file instanceof File ? [] : [file.path]))
-    );
-
     useEffect(() => {
         if (!pickerOpen) return;
         const dismissOutside = (event: PointerEvent) => {
@@ -106,67 +99,12 @@ export default function CommandDock(props: Props) {
         pickerButton.current?.focus();
     };
 
-    /** Take what can be taken; say why for the rest. True when all went in. */
-    const addAttachments = (added: CommandAttachment[]) => {
-        const { accepted, refused: no } = intake(attachments, added, limits);
-        setAttachments([...attachments, ...accepted]);
-        setRefused(no);
-        setPasted(null);
-        return no.length === 0;
-    };
-
-    // Files dragged anywhere on the page attach to the command: the dock
-    // shows where they go. An effect event, so a drop sees what is attached.
-    const dropFiles = useEffectEvent((files: File[]) => addAttachments(files));
-    useEffect(() => {
-        if (busy) return;
-        const files = (event: DragEvent) =>
-            Array.from(event.dataTransfer?.types ?? []).includes("Files");
-        const enter = (event: DragEvent) => {
-            if (!files(event)) return;
-            event.preventDefault();
-            dragDepth.current += 1;
-            setDragging(true);
-        };
-        const over = (event: DragEvent) => {
-            if (!files(event)) return;
-            event.preventDefault();
-            if (event.dataTransfer) event.dataTransfer.dropEffect = "copy";
-        };
-        const leave = (event: DragEvent) => {
-            if (!files(event)) return;
-            dragDepth.current = Math.max(0, dragDepth.current - 1);
-            if (dragDepth.current === 0) setDragging(false);
-        };
-        const drop = (event: DragEvent) => {
-            if (!files(event)) return;
-            event.preventDefault();
-            dragDepth.current = 0;
-            setDragging(false);
-            dropFiles(filesOf(event.dataTransfer));
-        };
-        document.addEventListener("dragenter", enter);
-        document.addEventListener("dragover", over);
-        document.addEventListener("dragleave", leave);
-        document.addEventListener("drop", drop);
-        return () => {
-            document.removeEventListener("dragenter", enter);
-            document.removeEventListener("dragover", over);
-            document.removeEventListener("dragleave", leave);
-            document.removeEventListener("drop", drop);
-            dragDepth.current = 0;
-            setDragging(false);
-        };
-    }, [busy]);
-
     const send = (command: string) => {
         props.agent?.setProposal(null);
         props.onSend(command, attachments, alternate.current);
         alternate.current = false;
         setText("");
-        setAttachments([]);
-        setRefused([]);
-        setPasted(null);
+        clear();
         setPickerOpen(false);
     };
 
@@ -178,21 +116,6 @@ export default function CommandDock(props: Props) {
         voiceOn: props.voiceOn,
         onVoice: props.onVoice,
     });
-
-    const onPaste = (event: React.ClipboardEvent<HTMLInputElement>) => {
-        const files = filesOf(event.clipboardData);
-        if (files.length > 0) {
-            event.preventDefault();
-            addAttachments(files);
-            return;
-        }
-        const pastedText = event.clipboardData.getData("text/plain");
-        if (pastedTextBecomesFile(pastedText)) {
-            event.preventDefault();
-            const file = pastedTextFile(pastedText, attachments);
-            if (addAttachments([file])) setPasted(file.name);
-        }
-    };
 
     return (
         <footer
@@ -209,12 +132,8 @@ export default function CommandDock(props: Props) {
             <AttachmentStrip
                 attachments={attachments}
                 refused={refused}
-                onRemove={(index) => {
-                    setAttachments(attachments.filter((_, position) => position !== index));
-                    setRefused([]);
-                    setPasted(null);
-                }}
-                onDismiss={() => setRefused([])}
+                onRemove={remove}
+                onDismiss={dismiss}
             />
             {pasted && (
                 <p className={attach.note} role="status">
