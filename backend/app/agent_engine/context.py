@@ -335,7 +335,7 @@ def build_state_snapshot(
     return truncate_to_tokens(text, max_tokens)
 
 
-def _pack_lines(items: Sequence[str], max_tokens: int, item_cap: int) -> Tuple[List[str], int]:
+def _pack_lines(items: Sequence[str], max_tokens: int, item_cap: int) -> List[str]:
     """
     Take items in order while they fit; each one is truncated to item_cap.
     """
@@ -352,7 +352,173 @@ def _pack_lines(items: Sequence[str], max_tokens: int, item_cap: int) -> Tuple[L
         packed.append(line)
         used += cost
 
-    return packed, used
+    return packed
+
+
+class _ContextBuilder:
+    """One request owns its blocks and token counts. The durable input stays intact."""
+
+    def __init__(self, source: Dict[str, Any], budget: ContextBudget) -> None:
+        self.source = source
+        self.context = dict(source)
+        self.task = source.get("task") or {}
+        fields = self.task if isinstance(self.task, dict) else {}
+        # The snapshot uses the original goal even when the prompt has to trim it.
+        self.goal = str(fields.get("description", self.task))
+        self.recovery: Optional[RecoveryContext] = fields.get("recovery")
+        self.budget = budget.for_model(fields.get("model"))
+        self.report = ContextReport(budget=self.budget.total)
+        self.blocks: List[Dict[str, Any]] = []
+
+    def build(self, system_prompt: str) -> Tuple[Dict[str, Any], ContextReport]:
+        tools = json.dumps(self.source.get("tools") or [], ensure_ascii=False, default=str)
+        self.report.tokens["L0"] = estimate_tokens(system_prompt) + estimate_tokens(tools)
+
+        # Append blocks in prompt order. Reserve L3 before filling the recent window.
+        self._task()
+        self._preferences()
+        self._memories()
+        compacted = self._recent_observations()
+        self._snapshot(compacted)
+        self.context["context_blocks"] = self.blocks
+        return self.context, self.report
+
+    def _add(self, block: Dict[str, Any]) -> int:
+        cost = estimate_tokens(render_block(block))
+        self.blocks.append(block)
+        self.report.tokens[block["level"]] += cost
+        return cost
+
+    def _task(self) -> None:
+        task = self.task
+        cap = self.budget.cap("L1")
+        attachments = task.get("attachments") if isinstance(task, dict) else None
+        attachment_tokens = 0
+        if attachments:
+            fitted = fit_attachments(attachments, cap // 2)
+            attachment_tokens = sum(estimate_tokens(file.get("text", "")) + 50 for file in fitted)
+            cap = max(cap // 2, cap - attachment_tokens)
+            task = {**task, "attachments": fitted}
+
+        goal = truncate_to_tokens(self.goal, cap * 2 // 3)
+        goal_tokens = estimate_tokens(goal)
+        feedback = self.source.get("feedback")
+        if feedback:
+            feedback = truncate_to_tokens(str(feedback), cap - goal_tokens)
+        self.context["task"] = {**task, "description": goal} if isinstance(task, dict) else goal
+        self.context["feedback"] = feedback
+        self.report.tokens["L1"] = attachment_tokens + goal_tokens + estimate_tokens(str(feedback or ""))
+
+        if self.recovery:
+            self._add(
+                {
+                    "level": "L1",
+                    "title": "Recovery goal",
+                    "content": RECOVERY_INSTRUCTIONS[self.recovery["mode"]],
+                    "trusted": True,
+                }
+            )
+
+        # The model writes the plan, so it inherits the trust of its inputs.
+        plan = self.source.get("plan") or {}
+        if plan.get("steps"):
+            self._add(
+                {
+                    "level": "L1",
+                    "title": "Your plan for this task (go on from the first step not done)",
+                    "content": truncate_to_tokens(render_plan(plan), max(200, cap // 2)),
+                    "trusted": not self.source.get("untrusted_context"),
+                }
+            )
+
+    def _preferences(self) -> None:
+        cap = self.budget.cap("L2")
+        preferences = [
+            str(item.get("content", "")) for item in self.source.get("preferences") or [] if item.get("trusted", False)
+        ]
+        lines = _pack_lines(preferences, cap - 30, max(50, cap // 4))
+        if lines:
+            self._add(
+                {
+                    "level": "L2",
+                    "title": "User preferences and project rules",
+                    "content": "\n".join(lines),
+                    "trusted": True,
+                }
+            )
+            self.report.preferences = len(lines)
+
+    def _memories(self) -> None:
+        recalled = self.source.get("recalled")
+        if not recalled:
+            return
+
+        remaining = self.budget.cap("L5")
+        item_cap = max(50, remaining // 3)
+        # Trusted memories have first claim on the shared budget.
+        for trusted, title in (
+            (True, "Recalled memories (earlier sessions)"),
+            (False, "Recalled memories from untrusted runs"),
+        ):
+            if remaining <= 80:
+                break
+            group = [
+                f"[{item.get('kind', 'memory')}] {item.get('content', '')}"
+                for item in recalled
+                if bool(item.get("trusted", False)) is trusted
+            ]
+            lines = _pack_lines(group, remaining - 80, item_cap)
+            if lines:
+                remaining -= self._add({"level": "L5", "title": title, "content": "\n".join(lines), "trusted": trusted})
+                self.report.recalled += len(lines)
+
+    def _recent_observations(self) -> List[Tuple[int, Observation]]:
+        """Keep a contiguous suffix in L4 and return the numbered prefix for L3."""
+        observations = [_as_observation(item) for item in self.source.get("observations") or []]
+        every = self.budget.snapshot_every
+        boundary = max(0, len(observations) - 1) // every * every
+        cap = self.budget.total - self.report.total_tokens - self.budget.cap("L3")
+        per_item = max(MIN_OBSERVATION_TOKENS, self.budget.cap("L4") // 4)
+        kept: List[Observation] = []
+        used = 0
+        for index in range(len(observations) - 1, boundary - 1, -1):
+            observation = observations[index]
+            text = compact_output(str(observation.content), per_item * CHARS_PER_TOKEN)
+            bounded = observation.model_copy(update={"content": truncate_to_tokens(text, per_item)})
+            cost = observation_tokens(bounded)
+            # Even an over-budget request needs the result of its latest call.
+            if kept and used + cost > cap:
+                break
+            kept.append(bounded)
+            used += cost
+
+        kept.reverse()
+        self.context["observations"] = kept
+        self.report.tokens["L4"] = used
+        self.report.observations_total = len(observations)
+        self.report.observations_in_window = len(kept)
+        self.report.observations_compacted = len(observations) - len(kept)
+        return list(enumerate(observations[: self.report.observations_compacted], start=1))
+
+    def _snapshot(self, compacted: List[Tuple[int, Observation]]) -> None:
+        cap = self.budget.cap("L3")
+        previous_run = self.source.get("previous_run_summary")
+        if previous_run:
+            self._add(
+                {"level": "L3", "title": "ÆHub run status from the backend", "content": previous_run, "trusted": True}
+            )
+        if self.recovery:
+            self._add(recovery_evidence_block(self.recovery, cap // 2 if compacted else cap))
+        if compacted:
+            feedback = self.source.get("feedback")
+            snapshot = build_state_snapshot(
+                goal=self.goal,
+                compacted=compacted,
+                total_calls=self.report.observations_total,
+                feedback=str(feedback) if feedback else None,
+                max_tokens=cap - self.report.tokens["L3"] - 30,
+            )
+            self._add({"level": "L3", "title": "Working set", "content": snapshot, "trusted": True})
 
 
 # CONTEXT MANAGER
@@ -372,203 +538,7 @@ class ContextManager:
         bounded task, context blocks and the recent observation window) and
         a report of the tokens spent per level.
         """
-        task = worker_context.get("task") or {}
-        # A model chosen for the command reads its own window (point 6).
-        budget = self.budget.for_model(task.get("model") if isinstance(task, dict) else None)
-        report = ContextReport(budget=budget.total)
-        model_context = dict(worker_context)
-
-        # L0: fixed system contract and tool schemas. Never trimmed.
-        report.tokens["L0"] = estimate_tokens(system_prompt) + estimate_tokens(
-            json.dumps(worker_context.get("tools") or [], ensure_ascii=False, default=str)
-        )
-
-        # L1: goal and checker feedback.
-        task = worker_context.get("task") or {}
-        goal = str(task.get("description", task) if isinstance(task, dict) else task)
-        l1_cap = budget.cap("L1")
-        attachments = task.get("attachments") if isinstance(task, dict) else None
-        attachment_tokens = 0
-        if attachments:
-            fitted = fit_attachments(attachments, l1_cap // 2)
-            attachment_tokens = sum(estimate_tokens(file.get("text", "")) + 50 for file in fitted)
-            l1_cap = max(l1_cap // 2, l1_cap - attachment_tokens)
-            task = {**task, "attachments": fitted}
-        bounded_goal = truncate_to_tokens(goal, (l1_cap * 2) // 3)
-        feedback = worker_context.get("feedback")
-        bounded_feedback = (
-            truncate_to_tokens(str(feedback), l1_cap - estimate_tokens(bounded_goal)) if feedback else feedback
-        )
-
-        if isinstance(task, dict):
-            model_context["task"] = {**task, "description": bounded_goal}
-        else:
-            model_context["task"] = bounded_goal
-
-        model_context["feedback"] = bounded_feedback
-        report.tokens["L1"] = (
-            attachment_tokens + estimate_tokens(bounded_goal) + estimate_tokens(str(bounded_feedback or ""))
-        )
-
-        blocks: List[Dict[str, Any]] = []
-        recovery = task.get("recovery") if isinstance(task, dict) else None
-        if recovery:
-            blocks.append(
-                {
-                    "level": "L1",
-                    "title": "Recovery goal",
-                    "content": RECOVERY_INSTRUCTIONS[recovery["mode"]],
-                    "trusted": True,
-                }
-            )
-
-        # L1: the run's plan and the state of each step (N7). Written by the
-        # model itself; after untrusted content it is untrusted too.
-        plan = worker_context.get("plan") or {}
-        if plan.get("steps"):
-            block = {
-                "level": "L1",
-                "title": "Your plan for this task (go on from the first step not done)",
-                "content": truncate_to_tokens(render_plan(plan), max(200, l1_cap // 2)),
-                "trusted": not worker_context.get("untrusted_context"),
-            }
-            blocks.append(block)
-
-        # L2: trusted preferences and rules.
-        preferences = [
-            str(item.get("content", ""))
-            for item in worker_context.get("preferences") or []
-            if item.get("trusted", False)
-        ]
-
-        if preferences:
-            lines, _ = _pack_lines(preferences, budget.cap("L2") - 30, max(50, budget.cap("L2") // 4))
-
-            if lines:
-                blocks.append(
-                    {
-                        "level": "L2",
-                        "title": "User preferences and project rules",
-                        "content": "\n".join(lines),
-                        "trusted": True,
-                    }
-                )
-                report.preferences = len(lines)
-
-        # L5: recalled long-term memories, trusted and untrusted apart.
-        recalled = worker_context.get("recalled") or []
-
-        if recalled:
-            l5_left = budget.cap("L5")
-            item_cap = max(50, budget.cap("L5") // 3)
-
-            for trusted, title in (
-                (True, "Recalled memories (earlier sessions)"),
-                (False, "Recalled memories from untrusted runs"),
-            ):
-                group = [
-                    f"[{item.get('kind', 'memory')}] {item.get('content', '')}"
-                    for item in recalled
-                    if bool(item.get("trusted", False)) is trusted
-                ]
-
-                if not group or l5_left <= 80:
-                    continue
-
-                lines, _ = _pack_lines(group, l5_left - 80, item_cap)
-
-                if not lines:
-                    continue
-
-                block = {"level": "L5", "title": title, "content": "\n".join(lines), "trusted": trusted}
-                blocks.append(block)
-                l5_left -= estimate_tokens(render_block(block))
-                report.recalled += len(lines)
-
-        for block in blocks:
-            report.tokens[str(block["level"])] += estimate_tokens(render_block(block))
-
-        # L4: the window since the last snapshot boundary, newest first,
-        # within what the other levels leave free.
-        observations = [_as_observation(observation) for observation in worker_context.get("observations") or []]
-        numbered = list(enumerate(observations, start=1))
-        # Compaction happens every snapshot_every calls; the call just made
-        # always stays in the window.
-        boundary = (max(0, len(observations) - 1) // budget.snapshot_every) * budget.snapshot_every
-        window = numbered[boundary:]
-        compacted = numbered[:boundary]
-
-        l3_reserve = budget.cap("L3")
-        l4_cap = budget.total - (
-            report.tokens["L0"] + report.tokens["L1"] + report.tokens["L2"] + report.tokens["L5"] + l3_reserve
-        )
-        per_observation = max(MIN_OBSERVATION_TOKENS, budget.cap("L4") // 4)
-
-        kept: List[Tuple[int, Observation]] = []
-        used = 0
-
-        for index in range(len(window) - 1, -1, -1):
-            number, observation = window[index]
-            # Without its noise first (ADR-087), then cut to its share.
-            bounded = observation.model_copy(
-                update={
-                    "content": truncate_to_tokens(
-                        compact_output(str(observation.content), per_observation * CHARS_PER_TOKEN), per_observation
-                    )
-                }
-            )
-            cost = observation_tokens(bounded)
-
-            # The newest result always reaches the model: it answers the
-            # call the model just made.
-            if kept and used + cost > l4_cap:
-                compacted.extend(window[: index + 1])
-                compacted.sort(key=lambda item: item[0])
-                break
-
-            kept.append((number, bounded))
-            used += cost
-
-        kept.reverse()
-        model_context["observations"] = [observation for _, observation in kept]
-        report.tokens["L4"] = used
-        report.observations_total = len(observations)
-        report.observations_in_window = len(kept)
-        report.observations_compacted = len(compacted)
-
-        # L3: backend run status and the working set that left the window.
-        previous_run = worker_context.get("previous_run_summary")
-        if previous_run:
-            block = {
-                "level": "L3",
-                "title": "ÆHub run status from the backend",
-                "content": previous_run,
-                "trusted": True,
-            }
-            blocks.append(block)
-            report.tokens["L3"] = estimate_tokens(render_block(block))
-
-        if recovery:
-            block = recovery_evidence_block(recovery, l3_reserve // 2 if compacted else l3_reserve)
-            blocks.append(block)
-            report.tokens["L3"] += estimate_tokens(render_block(block))
-
-        if compacted:
-            snapshot = build_state_snapshot(
-                goal=goal,
-                compacted=compacted,
-                total_calls=len(observations),
-                feedback=str(feedback) if feedback else None,
-                max_tokens=l3_reserve - report.tokens["L3"] - 30,
-            )
-            block = {"level": "L3", "title": "Working set", "content": snapshot, "trusted": True}
-            blocks.append(block)
-            report.tokens["L3"] += estimate_tokens(render_block(block))
-
-        order = {"L1": 0, "L2": 1, "L5": 2, "L3": 3}
-        model_context["context_blocks"] = sorted(blocks, key=lambda block: order[block["level"]])
-
-        return model_context, report
+        return _ContextBuilder(worker_context, self.budget).build(system_prompt)
 
     def fit_trace(self, trace: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
         """

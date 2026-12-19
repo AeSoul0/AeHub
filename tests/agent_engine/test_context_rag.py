@@ -449,6 +449,24 @@ def test_window_and_snapshot_split_at_the_interval():
     assert len(context["observations"]) == 35
 
 
+def test_newest_call_survives_when_the_system_prompt_fills_the_window():
+    manager = ContextManager(ContextBudget(total=4_000, snapshot_every=3))
+    context = {
+        "task": {"description": GOAL},
+        "observations": [_observation(n) for n in range(1, 7)],
+        "plan": {"steps": [{"text": "Audit"}]},
+        "preferences": [{"content": "Use UTC.", "trusted": True}],
+        "recalled": [{"content": "Earlier results."}],
+    }
+    request, report = manager.build(context, system_prompt="x" * 15_000)
+
+    assert [item.tool_call_id for item in request["observations"]] == ["call_6"]
+    assert report.observations_compacted == 5
+    blocks = request["context_blocks"]
+    assert [block["level"] for block in blocks] == ["L1", "L2", "L5", "L3"]
+    assert "#5 read_shard" in blocks[-1]["content"]
+
+
 def test_snapshot_withholds_untrusted_output_and_lists_failures():
     snapshot = build_state_snapshot(
         goal=GOAL,
