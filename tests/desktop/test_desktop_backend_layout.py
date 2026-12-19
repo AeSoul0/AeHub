@@ -25,20 +25,15 @@ Needs no PostgreSQL: it runs wherever the desktop suite runs.
 
 from __future__ import annotations
 
-import importlib.util
 import json
-import os
-import subprocess
-import sys
 from collections import defaultdict
 from pathlib import Path
 from typing import Dict, List
 
 import pytest
+from bundle_test_data import ROOT, WINDOWS_MAX_PATH, WINDOWS_RESOURCES, bundle_module, run_in_bundle
 
-ROOT = Path(__file__).resolve().parents[2]
 BACKEND = ROOT / "backend"
-BUNDLE_SCRIPT = ROOT / "desktop" / "scripts" / "bundle.py"
 
 # The modules the split made, relative to backend/.
 SPLIT_MODULES = (
@@ -49,6 +44,9 @@ SPLIT_MODULES = (
     "app/agents/command/respond.py",
     "app/agents/command/shortcuts.py",
     "app/agents/command/speech.py",
+    "app/agent_engine/runtime_execution.py",
+    "app/core/setting_specs.py",
+    "app/core/settings_validation.py",
     "app/agent_engine/runtime_turns.py",
     "app/agent_engine/runtime_proposals.py",
     "app/memory/retrieval.py",
@@ -104,26 +102,15 @@ PUBLIC_NAMES: Dict[str, List[str]] = {
     ],
 }
 
-# The per-user install (tauri.conf.json, NSIS "currentUser"):
-# %LOCALAPPDATA%\AEHub\resources\backend\, with a user name of 20
-# characters, the longest Windows allows.
-WINDOWS_BACKEND = "C:\\Users\\" + "u" * 20 + "\\AppData\\Local\\AEHub\\resources\\backend\\"
-WINDOWS_MAX_PATH = 260
+WINDOWS_BACKEND = WINDOWS_RESOURCES + "backend\\"
 # What Python writes beside a module: __pycache__\<name>.cpython-312.pyc.
 PYC_EXTRA = len("__pycache__\\") + len(".cpython-312.pyc") - len(".py")
-
-
-def _bundle_module():
-    spec = importlib.util.spec_from_file_location("desktop_bundle", BUNDLE_SCRIPT)
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
 
 
 @pytest.fixture(scope="module")
 def bundled(tmp_path_factory) -> Path:
     """backend/ as the installer carries it."""
-    return _bundle_module().bundle_backend(tmp_path_factory.mktemp("resources"))
+    return bundle_module().bundle_backend(tmp_path_factory.mktemp("resources"))
 
 
 def _sources() -> List[Path]:
@@ -144,8 +131,6 @@ def test_every_split_module_is_in_the_installed_app(bundled):
 def test_the_installed_engine_imports_the_old_names_in_isolated_mode(bundled, tmp_path):
     """As the app starts it: python -I, from another folder, only the bundle on the path."""
     script = (
-        "import importlib, json, sys\n"
-        f"sys.path.insert(0, {str(bundled)!r})\n"
         f"wanted = json.loads({json.dumps(json.dumps(PUBLIC_NAMES))})\n"
         "missing = {}\n"
         "for name, attributes in wanted.items():\n"
@@ -158,24 +143,12 @@ def test_the_installed_engine_imports_the_old_names_in_isolated_mode(bundled, tm
         "        missing[name] = gone\n"
         "print(json.dumps(missing))\n"
     )
-    environment = {**os.environ, "PYTHONDONTWRITEBYTECODE": "1"}
-    environment.pop("PYTHONPATH", None)
-    done = subprocess.run(  # noqa: S603 - the test's own interpreter
-        [sys.executable, "-I", "-c", script],
-        cwd=tmp_path,
-        env=environment,
-        capture_output=True,
-        text=True,
-        encoding="utf-8",
-        timeout=180,
-        check=False,
-    )
-    assert done.returncode == 0, done.stderr[-2000:]
-    assert json.loads(done.stdout.strip().splitlines()[-1]) == {}
+    assert run_in_bundle(bundled, tmp_path, script) == {}
 
 
 def test_the_old_modules_hand_out_the_same_objects_as_the_new_ones():
     """A re-export, not a copy: a patch or a registry on one is seen by the other."""
+    from app.agent_engine import runtime_execution, runtime_loop
     from app.agent_engine.runtime import AgentRuntime
     from app.agent_engine.runtime_proposals import ProposalsMixin
     from app.agent_engine.runtime_turns import TurnsMixin
@@ -186,6 +159,8 @@ def test_the_old_modules_hand_out_the_same_objects_as_the_new_ones():
 
     assert orchestrator.generate_ai_response is respond.generate_ai_response
     assert orchestrator._stopped_note is shortcuts._stopped_note
+    assert runtime_loop._RunLoop is runtime_execution._RunLoop
+    assert runtime_loop._Ended is runtime_execution._Ended
     assert issubclass(AgentRuntime, TurnsMixin) and issubclass(AgentRuntime, ProposalsMixin)
     assert security.is_origin_allowed is request_origin.is_origin_allowed
     assert security.Principal is principal.Principal
@@ -208,8 +183,6 @@ SECURITY_PARTS = ("app.core.principal", "app.core.identity_service", "app.core.p
 @pytest.mark.parametrize("first", SECURITY_PARTS)
 def test_each_part_of_security_imports_first_in_the_installed_app(bundled, tmp_path, first):
     script = (
-        "import importlib, json, sys\n"
-        f"sys.path.insert(0, {str(bundled)!r})\n"
         f"importlib.import_module({first!r})\n"
         "from app.core.principal import SubagentCapabilitySet, TaskExecutionContext\n"
         "caps = SubagentCapabilitySet(allowed_tools=['*'], allowed_scopes=[], max_budget=1.0,\n"
@@ -219,20 +192,7 @@ def test_each_part_of_security_imports_first_in_the_installed_app(bundled, tmp_p
         "print(json.dumps({'ok': context.subagent_capabilities.workspace,\n"
         "    'same': security.TaskExecutionContext is TaskExecutionContext}))\n"
     )
-    environment = {**os.environ, "PYTHONDONTWRITEBYTECODE": "1"}
-    environment.pop("PYTHONPATH", None)
-    done = subprocess.run(  # noqa: S603 - the test's own interpreter
-        [sys.executable, "-I", "-c", script],
-        cwd=tmp_path,
-        env=environment,
-        capture_output=True,
-        text=True,
-        encoding="utf-8",
-        timeout=180,
-        check=False,
-    )
-    assert done.returncode == 0, done.stderr[-2000:]
-    assert json.loads(done.stdout.strip().splitlines()[-1]) == {"ok": "w", "same": True}
+    assert run_in_bundle(bundled, tmp_path, script) == {"ok": "w", "same": True}
 
 
 def test_a_patch_of_the_old_name_still_reaches_the_callers(monkeypatch):
