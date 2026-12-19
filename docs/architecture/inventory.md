@@ -1,6 +1,25 @@
 # Repository inventory
 
-The state of the repository on 2026-12-09, at `v1.0.0`, with the module splits and the CI layout of 2026-12-10 (ADR-081 addendum, ADR-094). The M0 version of this file described the first prototype; it is summarized at the end, under **History**.
+## Find code and tests
+
+Start with the behavior you want to change. The [development guide](../developers/development.md#testing) explains how to run a single suite and the [folder inventory](#1-folders) covers the rest of the repository.
+
+| Area | Start here | Check the behavior |
+| --- | --- | --- |
+| Settings | [Catalog](../../backend/app/core/setting_specs.py), [lookup](../../backend/app/core/runtime_config.py), [validation](../../backend/app/core/settings_validation.py), [service](../../backend/app/core/settings_service.py) | [Engine settings](../../tests/agent_engine/test_settings_engine.py), [form](../../frontend/tests/settingsForm.test.tsx), [pages](../../frontend/tests/settings.test.tsx) |
+| Model input | [Context budget and snapshots](../../backend/app/agent_engine/context.py), [block rendering](../../backend/app/agent_engine/render.py) | [Memory and trust](../../tests/agent_engine/test_context_rag.py), [window sizes](../../tests/agent_engine/test_context_window.py) |
+| Tool execution | [Gateway](../../backend/app/runtime/tool_gateway.py), [approval manager](../../backend/app/agent_engine/approval/manager.py) | [Execution order](../../tests/unit/test_tool_gateway_pipeline.py), [approval and resume](../../tests/agent_engine/test_hitl.py) |
+| Browser sign-in | [ChatGPT](../../backend/app/api/chatgpt_plan.py), [CLI plans](../../backend/app/api/plan_login.py), [return handling](../../frontend/src/lib/signInReturn.ts), [account buttons](../../frontend/src/components/control-plane/AccountButtons.tsx) | [Browser flow](../../tests/agent_engine/test_plan_browser.py), [ChatGPT](../../frontend/tests/chatgpt-plan.test.tsx), [CLI cards](../../frontend/tests/cli-plans.test.tsx) |
+| Limits | [Provider data](../../backend/app/llm_config/provider_limits.py), [display text](../../frontend/src/components/control-plane/usage/providerLimitsText.ts), [card](../../frontend/src/components/control-plane/ProviderLimitsCard.tsx), [Nucleo indicator](../../frontend/src/components/nucleo/LimitsChip.tsx) | [Provider limits](../../frontend/tests/providerLimits.test.tsx) |
+| Nucleo | [Event reducer](../../frontend/src/lib/nucleo/engine.ts), [command dock](../../frontend/src/components/nucleo/CommandDock.tsx), [attachment events](../../frontend/src/components/nucleo/useCommandAttachments.ts), [file intake](../../frontend/src/lib/nucleo/attachmentIntake.ts) | [Engine events](../../frontend/tests/nucleoEngine.test.tsx), [interactions](../../frontend/tests/nucleo.test.tsx), [attachments](../../frontend/tests/attachments.test.tsx) |
+| Tools and skills | [Tools page](../../frontend/src/app/control-plane/tools/page.tsx), [skills page](../../frontend/src/app/control-plane/skills/page.tsx) | [Tools](../../frontend/tests/tools.test.tsx), [MCP](../../frontend/tests/mcpTools.test.tsx), [accounts and trash](../../frontend/tests/toolAccounts.test.tsx), [imports](../../frontend/tests/importedSkills.test.tsx) |
+| Shared controls | [UI primitives](../../frontend/src/components/ui/), [Control Plane styles](../../frontend/src/components/control-plane/control.module.css), [Nucleo styles](../../frontend/src/components/nucleo/nucleo.module.css) | [Keyboard](../../frontend/tests/keyboard.test.tsx), [accessibility](../../frontend/tests/a11y.test.tsx) |
+
+Three details matter when tracing these paths.
+
+- During validation, a candidate setting takes precedence over the stored value, then the environment and finally the caller's default. The candidate belongs to the current context.
+- A cached tool result still goes through policy and input checks. A new execution waits for any required approval before claiming the call and reserving funds.
+- The context builder reserves space for the snapshot before fitting recent observations. It keeps the latest call even when the remaining budget is exhausted.
 
 ## 1. Folders
 
@@ -19,7 +38,7 @@ A FastAPI application (Python 3.12). `main.py` mounts the routes, the security m
 
   See `AEHUB_ENGINE_V1.md`.
 - `app/contracts/`: the engine's models and errors, shared by the core and the engine (ADR-081).
-- `app/llm_config/`: providers, prices, roles and model chains, read by the settings and by the engine (ADR-081); `chatgpt_plan.py`, the owner's ChatGPT plan as a provider: sign-in, tokens, limits (ADR-092).
+- `app/llm_config/`: providers, prices, roles and model chains, read by the settings and by the engine (ADR-081); `chatgpt_plan.py`, the owner's ChatGPT plan (ADR-092). See [sign-in and limits](#find-code-and-tests) for the other plans and shared UI.
 - `app/runtime/`: the Tool Gateway (its audit records written off the event loop, ADR-094), the audit hash chain, a tool call without a model (`direct_tool.py`) (the old `aurora.py` facade was removed: callers use `AgentEngine.execute`).
 - `app/api/`: the HTTP and SSE routes. The exact list is in `tests/security/test_api_surface.py`, the reference in `docs/developers/api.md`. Among them: `access_devices.py`, the owner's other devices (ADR-089); `notifications.py`, the inbox and the `/api/v1` client routes, pinned by `docs/developers/client-api-v1.json`; `runs.py`, the Runs endpoints, with what they read in `run_views.py` (live, history, detail, timeline) and `run_stats.py` (the spend dashboard) (ADR-081).
 - `app/core/`:
@@ -108,27 +127,11 @@ The Tauri desktop app for Windows (NSIS installer) and Fedora (RPM), ADR-020: `s
 - **Tests and lint**: Vitest with coverage, Testing Library, jsdom, axe-core, ESLint, Prettier; `openapi-typescript` for the API types.
 
 ## 3. Code health
-In CI, on every push and pull request (`.github/workflows/ci.yml`, which calls `ci-linux.yml`, `ci-docker.yml` and `ci-windows.yml`, and the installer workflows `desktop-windows.yml`, `desktop-linux.yml` and `desktop-publish.yml`; the test checks are named `linux / test`, `docker / images`, `windows / launcher` and `windows / backend`):
-- **`linux / test`** (`build-and-test`, Linux):
-  - pip-audit, bandit, the pinned embedding model;
-  - `ruff check` with BLE001: an `except Exception` needs a reason and a log line;
-  - `mypy` in strict mode, with no error (ADR-084);
-  - the source headers and the frontend file sizes;
-  - pytest with at least 85% coverage, with PostgreSQL, Tesseract and a real MQTT broker; it includes the frontend coverage index, the API surface and the layering of the modules (ADR-081);
-  - the prompt-injection gate;
-  - the API schema, the generated frontend types and `docs/developers/api.md` match the backend;
-  - ESLint, Prettier, Vitest with at least 75% coverage, `npm audit`;
-  - both frontend builds, the frontend's weight and Lighthouse;
-  - the guide's screenshots;
-  - the browser smoke test (Playwright);
-  - Trivy and TruffleHog;
-  - the four offline gates: evals, retrieval, tool choice, performance.
-- **`docker / images`** (`docker-images`): the Compose file, both images, a migration from inside the backend image, the skills loaded in the image, no torch in it, the browser skill, code through the sandbox service, the frontend image started.
-- **`windows / backend`** (`backend-windows`): the backend tests and every test of `tests/desktop/` on Windows.
-- **`windows / launcher`** (`windows-launcher`): `start.ps1` in Windows PowerShell and PowerShell 7.
-- **`installer / windows`** and **`installer / linux`** (`desktop-windows.yml`, `desktop-linux.yml`): the Windows installer, and the Fedora RPM with the Ubuntu `.deb` in one job, built and smoke-tested on version tags, by hand, or on a pull request with the `desktop-build` label (`desktop-build-label.yml`).
-- **`tested`**: on a version tag, instead of the four test jobs, a check that they succeeded on that commit on main (`scripts/ci_tested.py`).
-- **`publish / manifest`** and **`publish / release`** (`desktop-publish.yml`): on a version tag, the signed `latest.json` for the updater and the GitHub Release.
+See [How CI is laid out](../developers/development.md#how-ci-is-laid-out) for triggers, jobs, installers and release checks. The [local checks](../../CONTRIBUTING.md#local-checks) table lists commands to run from the repository root.
+
+- [Linux](../../.github/workflows/ci-linux.yml) checks the pinned embedding model, audits, types, headers and file sizes. It runs pytest with PostgreSQL, Tesseract and MQTT (85% coverage threshold), Vitest (75%), the prompt injection gate, the generated API checks, both frontend builds, page weights, Lighthouse, guide screenshots, Playwright and the four offline gates.
+- [Docker](../../.github/workflows/ci-docker.yml) checks Compose, migrations inside the image, skill loading, the absence of torch, browser and sandbox execution, and frontend startup.
+- [Windows](../../.github/workflows/ci-windows.yml) exercises the backend and desktop suites and runs the launcher in Windows PowerShell and PowerShell 7.
 
 Other workflows:
 - `release.yml` cuts a release every day when something that ships changed and main is green (ADR-090);

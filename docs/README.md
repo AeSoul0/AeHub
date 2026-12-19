@@ -26,7 +26,7 @@ Start from what you want to do.
 | --- | --- |
 | [overview.md](architecture/overview.md) | Components, repository, memory and RAG, subagents, observability, security |
 | [AEHUB_ENGINE_V1.md](architecture/AEHUB_ENGINE_V1.md) | The A.U.R.O.R.A. engine in detail |
-| [inventory.md](architecture/inventory.md) | Every folder and dependency of the repository |
+| [inventory.md](architecture/inventory.md) | [Find code and tests by feature](architecture/inventory.md#find-code-and-tests), then browse folders and dependencies |
 | [design/hud-prototype.html](architecture/design/hud-prototype.html) | The visual reference of the Nucleo |
 
 ## Decisions, coverage and security

@@ -1,19 +1,8 @@
 # Development: contributing and testing
 
-How to change the schema, code quality, the tests and the agent evaluations. The rules for contributors are in [CONTRIBUTING.md](../../CONTRIBUTING.md).
+Start with the [code and test map](../architecture/inventory.md#find-code-and-tests). See [Contributing](../../CONTRIBUTING.md#how-a-change-is-made) for the review process and [local checks](../../CONTRIBUTING.md#local-checks) for the command list.
 
 ## Contributing
-
-ÆHub is a personal project; changes go through pull requests on `main`, one per piece of work, squash-merged by hand when CI is green and the owner says so.
-
-```mermaid
-flowchart LR
-    C[Change] --> T[Local checks:<br/>pytest, ruff, mypy, bandit,<br/>vitest, lint, build]
-    T --> P[Pull request]
-    P --> CI{CI: linux / test,<br/>docker / images, windows / backend,<br/>windows / launcher}
-    CI -- red --> C
-    CI -- green --> O[Owner's OK] --> M[Squash merge]
-```
 
 ### Changing the schema
 
@@ -37,38 +26,15 @@ All three commands use `POSTGRES_URL`. In CI, `tests/database/test_migrations.py
 
 ### Code quality
 
-Backend:
-
-```bash
-cd backend
-ruff check .
-mypy                   # strict: app/, main.py and desktop.py (ADR-084)
-```
-
 Ruff runs with `BLE001` (R1): a blind `except Exception` needs a reason in its `noqa` comment and, unless it re-raises or reports the error, a log line.
 
 mypy runs in strict mode with no error allowed. Every function is annotated, every generic has its arguments, and no `Any` is returned as a precise type. A new library without types needs its stubs in `requirements-dev.txt`, or, when none exist, its name in the override in `pyproject.toml`.
 
-Frontend:
+In `frontend/`, run `npm run format` to apply Prettier to source and tests. CI uses `npm run format:check` to check the same files without changing them.
 
-```bash
-cd frontend
-npm run lint
-npm run format         # Prettier on src/ and tests/
-npm run format:check   # what CI runs: fails on a file not in Prettier's style
-```
-
-Every frontend source and test file is in Prettier's style (`.prettierrc`), and CI checks it (Z2).
-
-No frontend source file (`.ts`, `.tsx`, `.css` under `frontend/src/`) is longer than 400 lines, and no backend Python module (under `backend/`) longer than 800, checked in CI (Z2, ADR-081):
-
-```bash
-python scripts/check_file_sizes.py
-```
+[File size checks](../../scripts/check_file_sizes.py) limit handwritten frontend source to 400 lines per file and backend Python to 800. Both exception lists are empty. Keep related components, hooks and styles together. When moving a Python implementation, keep existing imports working as in [runtime_config.py](../../backend/app/core/runtime_config.py).
 
 The pages build on the shared components of `frontend/src/components/ui/` (Z2): `Card`, `Button` (variants go, danger, ok, link), `Badge` (tones ok, warn, bad, live), `Field`, `Check`, `Toggle` and `Dialog`. Their styles are in the `ui` cascade layer, so a page's own class on the same element always wins over them, whatever the order the CSS loads in. A section that reads from the backend shows the same three states everywhere, from `LoadState.tsx`: `Loading` (announced to screen readers), `Empty`, and `LoadError` with «Riprova» that reads again.
-
-Every file is now within the limit; the script's list of files allowed to be longer (`LARGER`) is empty and must stay so. A file that grows past 400 lines is split into components, hooks or style modules next to it, as the Nucleo is (`components/nucleo/`). In the backend, `BACKEND_LARGER` lists the one module still longer than 800 lines (`mcp_bridge.py`), which may shrink but not grow; a module that grows past the limit is split into modules next to it, re-exporting what moved, as `orchestrator.py` is (`app/agents/command/`) and `security.py` is (`principal.py`, `identity_service.py`, `policy_engine.py` in `app/core/`).
 
 The styles are CSS modules split by area. The Control Plane has `control.module.css` for what every page shares (page, heading, sections, rows, notes, tables), and `shell`, `runs`, `forms` and `lists` modules for the frame, the runs, the editors and the specific lists. The Nucleo has `nucleo.module.css` for its layout and `top`, `dock`, `stream` and `runs` modules. A class name is hashed per file, so a selector that ties two classes together (`.run .btn`) keeps both classes in the same module.
 
@@ -82,12 +48,14 @@ python scripts/check_headers.py
 
 ## Testing
 
-Run the backend tests and the evaluation gate locally:
+Run a focused suite from the repository root. For example, a change to the sign-in flow can touch both sides of the browser handoff.
 
 ```bash
-cd backend && python -m pytest ../tests -q && cd ..
-make eval
+(cd backend && python -m pytest ../tests/agent_engine/test_plan_browser.py -q)
+(cd frontend && npm test -- tests/cli-plans.test.tsx tests/chatgpt-plan.test.tsx)
 ```
+
+Reuse [backend fixtures](../../tests/support/) for the database, gateway and approvals. The [desktop harness](../../tests/desktop/desktop_harness.py) owns the prerequisites for native and browser tests. In Vitest, start with the fixtures for [runs](../../frontend/tests/runFixtures.ts), [settings](../../frontend/tests/settingsFixtures.ts) or [tools](../../frontend/tests/toolFixtures.ts). Keep expectations next to the scenario they describe.
 
 ### Unit and integration tests
 
@@ -103,11 +71,7 @@ CI runs them twice:
 * **On Linux** (check `linux / test`, job `build-and-test`), with PostgreSQL, Redis and an MQTT broker. Here a missing database is an error.
 * **On Windows** (check `windows / backend`, job `backend-windows`, N9), the system of the user's PC, for its paths, line ends and clock. That runner has no Linux service containers, so the tests that need a database skip there. `AEHUB_TEST_NO_POSTGRES=1` tells the migration tests that the database is missing on purpose.
 
-The frontend has component and hook tests (Vitest, Testing Library, jsdom) in `frontend/tests/`:
-
-```bash
-cd frontend && npm test && npm run lint
-```
+The [frontend tests](../../frontend/tests/) exercise components and hooks with Vitest, Testing Library and jsdom. See [local checks](../../CONTRIBUTING.md#local-checks) for the full backend and frontend commands.
 
 ### Agent evaluations
 
@@ -174,7 +138,7 @@ Dependabot opens one grouped pull request per ecosystem and week (`.github/depen
 
 ### How CI is laid out
 
-`ci.yml` («ÆHub CI and release gate») is the only workflow that starts on a push, a pull request or by hand. It holds the triggers, the cancellation of superseded runs, the release order and every condition; the jobs' steps live in workflows it calls (`workflow_call`), which never start on their own:
+[ci.yml](../../.github/workflows/ci.yml) runs for pushes to `main`, pull requests targeting `main`, version tags and manual runs. It controls cancellation and release order and calls the following reusable workflows.
 
 | File | Job (check) | What |
 |---|---|---|
