@@ -55,7 +55,11 @@ Run a focused suite from the repository root. For example, a change to the sign-
 (cd frontend && npm test -- tests/cli-plans.test.tsx tests/chatgpt-plan.test.tsx)
 ```
 
-Reuse [backend fixtures](../../tests/support/) for the database, gateway and approvals. The [desktop harness](../../tests/desktop/desktop_harness.py) owns the prerequisites for native and browser tests. In Vitest, start with the fixtures for [runs](../../frontend/tests/runFixtures.ts), [settings](../../frontend/tests/settingsFixtures.ts) or [tools](../../frontend/tests/toolFixtures.ts). Keep expectations next to the scenario they describe.
+Keep expectations next to the scenario they describe. Share setup through the fixtures below.
+
+- **Backend** — Use [memory_database](../../tests/support/db_test_data.py) for isolated tables and the [gateway](../../tests/support/gateway_test_data.py) and [approval](../../tests/support/approval_test_data.py) helpers for tool calls and decisions.
+- **Desktop** — Use the [bundle helpers](../../tests/support/bundle_test_data.py) to check imports in an isolated interpreter. The [desktop harness](../../tests/desktop/desktop_harness.py) handles prerequisites for native and browser tests.
+- **Frontend** — Start with [runs](../../frontend/tests/runFixtures.ts), [settings](../../frontend/tests/settingsFixtures.ts), [tools](../../frontend/tests/toolFixtures.ts) or [voice and delayed replies](../../frontend/tests/voiceFixtures.tsx).
 
 ### Unit and integration tests
 

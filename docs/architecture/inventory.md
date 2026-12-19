@@ -8,16 +8,18 @@ Start with the behavior you want to change. The [development guide](../developer
 | --- | --- | --- |
 | Settings | [Catalog](../../backend/app/core/setting_specs.py), [lookup](../../backend/app/core/runtime_config.py), [validation](../../backend/app/core/settings_validation.py), [service](../../backend/app/core/settings_service.py) | [Engine settings](../../tests/agent_engine/test_settings_engine.py), [form](../../frontend/tests/settingsForm.test.tsx), [pages](../../frontend/tests/settings.test.tsx) |
 | Model input | [Context budget and snapshots](../../backend/app/agent_engine/context.py), [block rendering](../../backend/app/agent_engine/render.py) | [Memory and trust](../../tests/agent_engine/test_context_rag.py), [window sizes](../../tests/agent_engine/test_context_window.py) |
-| Tool execution | [Gateway](../../backend/app/runtime/tool_gateway.py), [approval manager](../../backend/app/agent_engine/approval/manager.py) | [Execution order](../../tests/unit/test_tool_gateway_pipeline.py), [approval and resume](../../tests/agent_engine/test_hitl.py) |
+| Run lifecycle | [Execution inputs and state](../../backend/app/agent_engine/runtime_execution.py), [loop](../../backend/app/agent_engine/runtime.py), [start and restart](../../backend/app/agent_engine/runtime_start.py), [proposals](../../backend/app/agent_engine/runtime_proposals.py) | [Runtime](../../tests/agent_engine/test_runtime.py), [layers](../../tests/unit/test_layering.py), [installed modules](../../tests/desktop/test_desktop_backend_layout.py) |
+| Tool execution | [Gateway](../../backend/app/runtime/tool_gateway.py), [approval manager](../../backend/app/agent_engine/approval/manager.py) | [Execution order](../../tests/unit/test_tool_gateway_pipeline.py), [concurrent calls](../../tests/agent_engine/test_idempotency_claim.py), [approval scope](../../tests/agent_engine/test_approval.py), [approval and resume](../../tests/agent_engine/test_hitl.py) |
 | Browser sign-in | [ChatGPT](../../backend/app/api/chatgpt_plan.py), [CLI plans](../../backend/app/api/plan_login.py), [return handling](../../frontend/src/lib/signInReturn.ts), [account buttons](../../frontend/src/components/control-plane/AccountButtons.tsx) | [Browser flow](../../tests/agent_engine/test_plan_browser.py), [ChatGPT](../../frontend/tests/chatgpt-plan.test.tsx), [CLI cards](../../frontend/tests/cli-plans.test.tsx) |
-| Limits | [Provider data](../../backend/app/llm_config/provider_limits.py), [display text](../../frontend/src/components/control-plane/usage/providerLimitsText.ts), [card](../../frontend/src/components/control-plane/ProviderLimitsCard.tsx), [Nucleo indicator](../../frontend/src/components/nucleo/LimitsChip.tsx) | [Provider limits](../../frontend/tests/providerLimits.test.tsx) |
+| Limits | [Provider data](../../backend/app/llm_config/provider_limits.py), [time windows](../../frontend/src/components/control-plane/usage/limitWindow.ts), [display text](../../frontend/src/components/control-plane/usage/providerLimitsText.ts), [card](../../frontend/src/components/control-plane/ProviderLimitsCard.tsx), [Nucleo indicator](../../frontend/src/components/nucleo/LimitsChip.tsx) | [Provider limits](../../frontend/tests/providerLimits.test.tsx) |
 | Nucleo | [Event reducer](../../frontend/src/lib/nucleo/engine.ts), [command dock](../../frontend/src/components/nucleo/CommandDock.tsx), [attachment events](../../frontend/src/components/nucleo/useCommandAttachments.ts), [file intake](../../frontend/src/lib/nucleo/attachmentIntake.ts) | [Engine events](../../frontend/tests/nucleoEngine.test.tsx), [interactions](../../frontend/tests/nucleo.test.tsx), [attachments](../../frontend/tests/attachments.test.tsx) |
 | Tools and skills | [Tools page](../../frontend/src/app/control-plane/tools/page.tsx), [skills page](../../frontend/src/app/control-plane/skills/page.tsx) | [Tools](../../frontend/tests/tools.test.tsx), [MCP](../../frontend/tests/mcpTools.test.tsx), [accounts and trash](../../frontend/tests/toolAccounts.test.tsx), [imports](../../frontend/tests/importedSkills.test.tsx) |
 | Shared controls | [UI primitives](../../frontend/src/components/ui/), [tables](../../frontend/src/components/control-plane/DataTable.tsx), [Control Plane styles](../../frontend/src/components/control-plane/control.module.css), [Nucleo styles](../../frontend/src/components/nucleo/nucleo.module.css) | [Keyboard](../../frontend/tests/keyboard.test.tsx), [accessibility](../../frontend/tests/a11y.test.tsx) |
 
-Three details matter when tracing these paths.
+When tracing a request, keep these rules in mind.
 
 - During validation, a candidate setting takes precedence over the stored value, then the environment and finally the caller's default. The candidate belongs to the current context.
+- Each run separates fixed inputs from mutable loop state. On restart, the worker gets its identity from the caller even when the previous context came from storage.
 - A cached tool result still goes through policy and input checks. A new execution waits for any required approval before claiming the call and reserving funds.
 - The context builder reserves space for the snapshot before fitting recent observations. It keeps the latest call even when the remaining budget is exhausted.
 
@@ -27,10 +29,10 @@ Three details matter when tracing these paths.
 A FastAPI application (Python 3.12). `main.py` mounts the routes, the security middleware and, in the desktop app, the static frontend. `desktop.py` is the desktop app's sidecar: PostgreSQL and the API on `127.0.0.1`.
 
 - `app/agent_engine/`: the A.U.R.O.R.A. engine.
-  - the loop, the Critic, routing by role and the circuit breakers;
-  - the Context Manager, budget and limits, delegation;
-  - the Pydantic AI adapter (`adapters/`), the durable state (`state/`) and approvals (`approval/`);
-  - the loop is in `runtime.py`; its parts are in `runtime_start.py`, `runtime_loop.py`, `runtime_turns.py` (the worker's turns of an attempt), `runtime_proposals.py` (the tool calls of a turn), `runtime_tools.py`, `runtime_limits.py`, `runtime_resume.py`, `runtime_state.py`, `runtime_subagents.py`, `runtime_critic.py` and `runtime_host.py` (ADR-081);
+  - `runtime.py` coordinates a run. Under ADR-081, `runtime_host.py` defines the interface and `runtime_execution.py` holds inputs, loop state and completion.
+  - Follow `runtime_start.py` into `runtime_loop.py` and `runtime_turns.py` for retries, turns and drafts. See `runtime_proposals.py` and `runtime_tools.py` for tool calls.
+  - `runtime_resume.py` handles pending approvals. `runtime_state.py`, `runtime_limits.py`, `runtime_subagents.py` and `runtime_critic.py` cover persistence, budgets, delegation and review.
+  - The engine also handles role routing, circuit breakers and context management. See `adapters/` for Pydantic AI, `state/` for durable state and `approval/` for decisions.
   - `classes.py`, `render.py` and `timings.py`: leaves shared by the loop and the Context Manager;
   - `reply/`: the answer as the user gets it: `streaming.py`, the draft while the model writes (ADR-040); `spoken.py` and `voice_version.py`, the spoken version (ADR-049, ADR-079); `style.py`, the writing rules (ADR-087);
   - `planning/`: `plan_view.py`, the plan as the model reads it; `plan_estimate.py`, the estimate of a long task (ADR-054);
