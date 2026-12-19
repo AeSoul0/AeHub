@@ -11,9 +11,9 @@ import asyncio
 import logging
 from typing import Any, Dict, List, Optional, Tuple
 
+from app.agent_engine.runtime_execution import _RunLoop
 from app.agent_engine.runtime_host import RuntimeHost
 from app.agent_engine.runtime_limits import _active_seconds
-from app.agent_engine.runtime_loop import _RunLoop
 from app.agent_engine.state.manager import AgentStateManager
 from app.contracts.models import AgentRunStatus, Observation
 from app.core.clock import utc_now

@@ -8,14 +8,14 @@ run with the rest of the turn.
 
 from __future__ import annotations
 
-from typing import Any, List, Optional
+from typing import List, Optional
 
 from app.agent_engine.control import RunLimits, run_interruptible
+from app.agent_engine.runtime_execution import _Ended, _Execution, _RunLoop
 from app.agent_engine.runtime_host import RuntimeHost
-from app.agent_engine.runtime_loop import _Ended, _RunLoop
 from app.contracts.errors import ApprovalRequiredError, RunInterrupted
 from app.contracts.models import ToolProposal
-from app.core.security import Principal, SubagentCapabilitySet
+from app.core.security import SubagentCapabilitySet
 
 
 class ProposalsMixin(RuntimeHost):
@@ -24,15 +24,11 @@ class ProposalsMixin(RuntimeHost):
     async def _run_proposals(
         self,
         loop: _RunLoop,
+        run: _Execution,
+        proposals: List[ToolProposal],
         *,
-        cancellation_token: Optional[Any],
         capability_set: Optional[SubagentCapabilitySet],
         limits: RunLimits,
-        principal: Principal,
-        proposals: List[ToolProposal],
-        run_id: str,
-        session_id: str,
-        workspace_id: str,
         resuming: bool = False,
     ) -> Optional[_Ended]:
         """
@@ -41,6 +37,10 @@ class ProposalsMixin(RuntimeHost):
         each. A call that needs an approval parks the run with the rest of
         the turn. Returns _Ended when the run ends here.
         """
+        run_id, session_id, workspace_id = run.run_id, run.session_id, run.workspace_id
+        principal = run.principal
+        # The pending batch finishes under its original approval before regular turns resume.
+        cancellation_token = None if resuming else run.cancellation_token
         context = loop.worker_context
         for index, proposal in enumerate(proposals):
             if not isinstance(proposal, ToolProposal):

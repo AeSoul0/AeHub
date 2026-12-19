@@ -21,7 +21,7 @@ from app.core.clock import utc_now
 from app.core.security import SubagentCapabilitySet
 
 if TYPE_CHECKING:
-    from app.agent_engine.runtime_loop import _RunLoop
+    from app.agent_engine.runtime_execution import _RunLoop
 
 logger = logging.getLogger(__name__)
 

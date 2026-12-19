@@ -16,11 +16,12 @@ from typing import Any, Dict, List, Optional
 from app.agent_engine.control import RunLimits, run_interruptible
 from app.agent_engine.reply.steering import has_unread, read_steers
 from app.agent_engine.reply.streaming import current_draft
+from app.agent_engine.runtime_execution import _Ended, _Execution, _RunLoop
 from app.agent_engine.runtime_host import RuntimeHost
 from app.agent_engine.runtime_limits import _active_seconds
-from app.agent_engine.runtime_loop import PLAN_TOOLS, _draft_state, _Ended, _mark_draft, _RunLoop, _turn_limit
+from app.agent_engine.runtime_loop import PLAN_TOOLS, _draft_state, _mark_draft, _turn_limit
 from app.contracts.errors import RunCancelledError, RunInterrupted, TaskTimeoutError
-from app.core.security import Principal, SubagentCapabilitySet
+from app.core.security import SubagentCapabilitySet
 
 logger = logging.getLogger(__name__)
 
@@ -31,20 +32,12 @@ class TurnsMixin(RuntimeHost):
     async def _run_attempt(
         self,
         loop: _RunLoop,
+        run: _Execution,
         *,
-        cancellation_token: Optional[Any],
         capability_set: Optional[SubagentCapabilitySet],
         limits: RunLimits,
-        max_tool_calls: int,
-        max_total_tool_calls: int,
-        max_turns: int,
         model_tools: List[Dict[str, Any]],
-        principal: Principal,
-        run_id: str,
-        session_id: str,
         timeout: Optional[float],
-        worker: Any,
-        workspace_id: str,
     ) -> Optional[_Ended]:
         """
         One attempt: stop on cancellation or timeout, then the worker's turns,
@@ -53,6 +46,8 @@ class TurnsMixin(RuntimeHost):
         ends the attempt.
         Returns _Ended when the run ends here.
         """
+        run_id, session_id, workspace_id = run.run_id, run.session_id, run.workspace_id
+        principal, worker, cancellation_token = run.principal, run.worker, run.cancellation_token
         if cancellation_token is not None and getattr(cancellation_token, "is_cancelled", False):
             return _Ended(
                 self._stop_run(loop, RunCancelledError(getattr(cancellation_token, "reason", None) or "Run cancelled."))
@@ -68,19 +63,10 @@ class TurnsMixin(RuntimeHost):
         loop.worker_completed = False
         loop.worker_result = None
 
-        while loop.turn < _turn_limit(loop.worker_context, max_turns):
+        while loop.turn < _turn_limit(loop.worker_context, run.max_turns):
             loop.turn += 1
 
-            loop.worker_context.update(
-                {
-                    "run_id": run_id,
-                    "session_id": session_id,
-                    "workspace_id": workspace_id,
-                    "principal_id": principal.id,
-                    "principal_role": principal.role.value,
-                    "tools": model_tools,
-                }
-            )
+            loop.worker_context.update(run.identity(), tools=model_tools)
 
             # Messages the user wrote meanwhile (roadmap point 5).
             await read_steers(run_id, loop.worker_context)
@@ -162,7 +148,7 @@ class TurnsMixin(RuntimeHost):
 
             proposals = step_result.get("tool_proposals", [])
 
-            if not proposals and has_unread(run_id) and loop.turn < _turn_limit(loop.worker_context, max_turns):
+            if not proposals and has_unread(run_id) and loop.turn < _turn_limit(loop.worker_context, run.max_turns):
                 # A message came while the answer was written: the answer
                 # is written again with it.
                 draft = current_draft()
@@ -181,30 +167,21 @@ class TurnsMixin(RuntimeHost):
             # The plan's own calls (N7) count for no limit: only the work does.
             work = [proposal for proposal in proposals if proposal.tool_name not in PLAN_TOOLS]
 
-            if len(work) > max_tool_calls:
+            if len(work) > run.max_tool_calls:
                 self._fail(loop, "Exceeded max tool calls per worker turn.")
                 break
 
             tool_calls_used = int(loop.agent_run.usage.get("tool_calls", 0))
 
-            if tool_calls_used + len(work) > max_total_tool_calls:
+            if tool_calls_used + len(work) > run.max_total_tool_calls:
                 self._fail(loop, "Exceeded max tool calls per run.")
                 break
 
             loop.agent_run.usage["tool_calls"] = tool_calls_used + len(work)
 
             ended: Optional[_Ended] = await self._run_proposals(
-                loop,
-                cancellation_token=cancellation_token,
-                capability_set=capability_set,
-                limits=limits,
-                principal=principal,
-                proposals=proposals,
-                run_id=run_id,
-                session_id=session_id,
-                workspace_id=workspace_id,
+                loop, run, proposals, capability_set=capability_set, limits=limits
             )
-
             if ended is not None:
                 return ended
 

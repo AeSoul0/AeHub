@@ -12,8 +12,8 @@ from typing import Any, Dict, List, Optional
 from app.agent_engine.approval.manager import ApprovalManager
 from app.agent_engine.events import EventDispatcher
 from app.agent_engine.planning.plan_estimate import PLAN_TOOL, not_confirmed
+from app.agent_engine.runtime_execution import _Ended, _Execution, _RunLoop
 from app.agent_engine.runtime_host import RuntimeHost
-from app.agent_engine.runtime_loop import _Ended, _RunLoop
 from app.agent_engine.state.manager import AgentStateManager
 from app.contracts.models import AgentRunStatus, ToolProposal
 from app.core.security import Principal
@@ -121,9 +121,7 @@ class ResumeMixin(RuntimeHost):
 
         return {"status": "WAITING_APPROVAL", "run_id": agent_run.run_id, "approval_id": approval_id}
 
-    async def _resume_pending_tool_call(
-        self, loop: _RunLoop, principal: Principal, session_id: str, workspace_id: str, run_id: str
-    ) -> Optional[_Ended]:
+    async def _resume_pending_tool_call(self, loop: _RunLoop, run: _Execution) -> Optional[_Ended]:
         """
         Resolve the call parked by a WAITING_APPROVAL run.
 
@@ -138,6 +136,7 @@ class ResumeMixin(RuntimeHost):
         Returns a result to hand back to the caller, or None when the run
         should continue with the next Worker turn.
         """
+        run_id, session_id, workspace_id = run.run_id, run.session_id, run.workspace_id
         agent_run, worker_context = loop.agent_run, loop.worker_context
         pending = worker_context.get("pending_tool_call")
 
@@ -149,7 +148,7 @@ class ResumeMixin(RuntimeHost):
         status = await ApprovalManager.check_approval_status(
             session_id=session_id,
             workspace_id=workspace_id,
-            principal_id=principal.id,
+            principal_id=run.principal.id,
             run_id=run_id,
             tool_name=pending["tool_name"],
             arguments=pending["arguments"],
@@ -197,14 +196,5 @@ class ResumeMixin(RuntimeHost):
         worker_context["pending_tool_call"] = None
         worker_context["queued_tool_calls"] = []
         return await self._run_proposals(
-            loop,
-            cancellation_token=None,
-            capability_set=capability_set,
-            limits=limits,
-            principal=principal,
-            proposals=proposals,
-            run_id=run_id,
-            session_id=session_id,
-            workspace_id=workspace_id,
-            resuming=True,
+            loop, run, proposals, capability_set=capability_set, limits=limits, resuming=True
         )

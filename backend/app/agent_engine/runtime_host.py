@@ -13,9 +13,12 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any, Callable, Dict
 
 if TYPE_CHECKING:
-    from typing import Awaitable, Optional
+    from typing import Optional
 
-    from app.agent_engine.runtime_loop import _Ended
+    from app.agent_engine.control import RunLimits
+    from app.agent_engine.runtime_execution import _Ended, _Execution, _RunLoop
+    from app.contracts.models import ToolProposal
+    from app.core.security import SubagentCapabilitySet
 
 
 class RuntimeHost:
@@ -47,8 +50,19 @@ class RuntimeHost:
         _retry_context: Callable[..., Any]
         _emit_state: Callable[..., Any]
         _park: Callable[..., Any]
-        _run_proposals: Callable[..., Awaitable[Optional[_Ended]]]
-        _resume_pending_tool_call: Callable[..., Awaitable[Optional[_Ended]]]
+
+        async def _run_proposals(
+            self,
+            loop: _RunLoop,
+            run: _Execution,
+            proposals: list[ToolProposal],
+            *,
+            capability_set: Optional[SubagentCapabilitySet],
+            limits: RunLimits,
+            resuming: bool = False,
+        ) -> Optional[_Ended]: ...
+
+        async def _resume_pending_tool_call(self, loop: _RunLoop, run: _Execution) -> Optional[_Ended]: ...
 
 
 __all__ = ["RuntimeHost"]
