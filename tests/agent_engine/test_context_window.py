@@ -34,12 +34,6 @@ from app.memory import store as memory_store
 from app.memory.store import MemoryStore
 
 
-@pytest.fixture
-def memory_on(monkeypatch):
-    monkeypatch.setenv("AEHUB_MEMORY_ENABLED", "1")
-    monkeypatch.setenv("AEHUB_EMBEDDER", "hash")
-
-
 @pytest.fixture(autouse=True)
 def no_overrides(monkeypatch):
     for name in ("AEHUB_MODEL_CONTEXT", "AEHUB_MODEL_ROLES", "AEHUB_CONTEXT_COMPACT_AT", "AEHUB_CONTEXT_BUDGET"):

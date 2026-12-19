@@ -148,12 +148,6 @@ async def _run(
     )
 
 
-@pytest.fixture
-def memory_on(monkeypatch):
-    monkeypatch.setenv("AEHUB_MEMORY_ENABLED", "1")
-    monkeypatch.setenv("AEHUB_EMBEDDER", "hash")
-
-
 # EXIT TEST 1: LONG RUN STAYS INSIDE THE BUDGET AND KEEPS ITS GOAL
 
 

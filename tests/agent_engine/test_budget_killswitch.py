@@ -32,6 +32,8 @@ from app.domain.models.runtime_state import AgentRun as DbAgentRun
 from app.llm_config.pricing import FALLBACK_PRICE, usage_from_response
 from app.skills.base import BaseSkill, RiskLevel, SkillMetadata, ToolMetadata
 
+pytestmark = pytest.mark.usefixtures("clean_registry")
+
 SESSION_ID = "session-m4"
 WORKSPACE_ID = "workspace-m4"
 KILL_SWITCH_DEADLINE_SECONDS = 3.0
@@ -114,14 +116,6 @@ def priced(monkeypatch):
     )
     monkeypatch.setenv("AEHUB_RUN_MAX_COST", "100")
     monkeypatch.setenv("AEHUB_MONTHLY_BUDGET", "1000")
-
-
-@pytest.fixture(autouse=True)
-def clean_registry():
-    yield
-    run_registry.resume()
-    for live in run_registry.active():
-        run_registry.unregister(live.run_id)
 
 
 @pytest.fixture

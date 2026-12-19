@@ -19,6 +19,7 @@ from typing import Any, List
 from unittest.mock import AsyncMock
 
 import pytest
+from db_test_data import run_row
 
 from app.agent_engine.application import AgentEngine
 from app.agent_engine.checker import AgentChecker
@@ -40,7 +41,6 @@ from app.agent_engine.runtime import AgentRuntime
 from app.agents import orchestrator
 from app.agents.command import respond, speech
 from app.core.security import Principal, RoleEnum
-from app.domain.models.runtime_state import AgentRun as DbAgentRun
 
 OWNER = Principal(id="owner", role=RoleEnum.ADMIN, workspace_id="workspace-z2b")
 SESSION_ID = "session-z2b"
@@ -138,11 +138,6 @@ def test_the_worker_and_the_critic_are_told():
 
 
 # A RUN
-
-
-def run_row(db_session_factory, run_id: str) -> DbAgentRun:
-    with db_session_factory() as db:
-        return db.query(DbAgentRun).filter(DbAgentRun.id == run_id).one()
 
 
 async def test_a_run_keeps_the_full_answer_and_hands_over_the_spoken_one(

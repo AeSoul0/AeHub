@@ -217,6 +217,33 @@ def fake_model() -> SimpleNamespace:
     )
 
 
+
+# Only suites that opt in get these overrides. Other tests exercise the real
+# resource profile and the memory defaults from tests/conftest.py.
+@pytest.fixture
+def enough_memory(monkeypatch):
+    from app.agent_engine import runtime
+    from app.agent_engine.resources import PROFILES, TaskClass
+
+    monkeypatch.setattr(runtime.ResourceManager, "allocate", classmethod(lambda cls, description: PROFILES[TaskClass.STANDARD]))
+
+
+@pytest.fixture
+def clean_registry():
+    from app.agent_engine.control import run_registry
+
+    yield
+    run_registry.resume()
+    for live in run_registry.active():
+        run_registry.unregister(live.run_id)
+
+
+@pytest.fixture
+def memory_on(monkeypatch):
+    monkeypatch.setenv("AEHUB_MEMORY_ENABLED", "1")
+    monkeypatch.setenv("AEHUB_EMBEDDER", "hash")
+
+
 # INFRASTRUCTURE
 
 

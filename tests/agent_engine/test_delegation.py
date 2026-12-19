@@ -17,20 +17,21 @@ from typing import Any, Dict, List
 
 import pytest
 from agent_test_data import NoteSkill, scripted_engine, tool_names
+from db_test_data import run_row
 
 from app.agent_engine import events as events_module
-from app.agent_engine import runtime as runtime_module
 from app.agent_engine.application import AgentEngine
 from app.agent_engine.command import Command
-from app.agent_engine.control import RunLimits, run_registry
+from app.agent_engine.control import RunLimits
 from app.agent_engine.delegation import UNCAPPED_SUBAGENT_BUDGET, DelegationScope
-from app.agent_engine.resources import PROFILES, TaskClass
 from app.agent_engine.routing import Role, command_role, triage_role
 from app.agent_engine.runtime import AgentRuntime
 from app.api.runs import limits_view, run_detail
 from app.core.security import Principal, RoleEnum
 from app.domain.models.runtime_state import AgentRun as DbAgentRun
 from app.skills.orchestration_skill import OrchestrationSkill
+
+pytestmark = pytest.mark.usefixtures("enough_memory", "clean_registry")
 
 SESSION_ID = "session-f8"
 WORKSPACE_ID = "workspace-f8"
@@ -41,13 +42,6 @@ def skills(agent_infrastructure) -> NoteSkill:
     notes = NoteSkill()
     agent_infrastructure.use_skills(OrchestrationSkill(), notes)
     return notes
-
-
-@pytest.fixture(autouse=True)
-def enough_memory(monkeypatch):
-    monkeypatch.setattr(
-        runtime_module.ResourceManager, "allocate", classmethod(lambda cls, description: PROFILES[TaskClass.STANDARD])
-    )
 
 
 @pytest.fixture(autouse=True)
@@ -66,23 +60,13 @@ def priced(monkeypatch):
     )
 
 
-@pytest.fixture(autouse=True)
-def clean_registry():
-    yield
-    run_registry.resume()
-    for live in run_registry.active():
-        run_registry.unregister(live.run_id)
-
-
 @pytest.fixture
 def admin() -> Principal:
     return Principal(id="admin-f8", role=RoleEnum.ADMIN, workspace_id=WORKSPACE_ID)
 
 
 def _snapshot(db_session_factory, run_id: str) -> Dict[str, Any]:
-    with db_session_factory() as db:
-        row = db.query(DbAgentRun).filter(DbAgentRun.id == run_id).one()
-        return json.loads(row.input_data)
+    return json.loads(run_row(db_session_factory, run_id).input_data)
 
 
 def _children(db_session_factory, parent_run_id: str) -> List[Dict[str, Any]]:

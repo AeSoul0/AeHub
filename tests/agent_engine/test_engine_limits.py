@@ -21,18 +21,18 @@ from typing import Any, Dict, List
 
 import pytest
 from agent_test_data import scripted_engine, tool_names
+from db_test_data import run_row
 
 from app.agent_engine import events as events_module
-from app.agent_engine import runtime as runtime_module
 from app.agent_engine.application import AgentEngine
 from app.agent_engine.approval.manager import ApprovalManager
-from app.agent_engine.control import run_registry
-from app.agent_engine.resources import PROFILES, TaskClass
 from app.contracts.errors import TaskTimeoutError
 from app.core.clock import utc_now
 from app.core.security import Principal, RoleEnum
 from app.domain.models.runtime_state import AgentRun as DbAgentRun
 from app.skills.base import BaseSkill, RiskLevel, SkillMetadata, ToolMetadata
+
+pytestmark = pytest.mark.usefixtures("enough_memory", "clean_registry")
 
 SESSION_ID = "session-m9"
 WORKSPACE_ID = "workspace-m9"
@@ -156,35 +156,14 @@ def work(agent_infrastructure) -> WorkSkill:
     return skill
 
 
-@pytest.fixture(autouse=True)
-def enough_memory(monkeypatch):
-    # ResourceManager checks the free RAM of the machine running the tests.
-    monkeypatch.setattr(
-        runtime_module.ResourceManager, "allocate", classmethod(lambda cls, description: PROFILES[TaskClass.STANDARD])
-    )
-
-
-@pytest.fixture(autouse=True)
-def clean_registry():
-    yield
-    run_registry.resume()
-    for live in run_registry.active():
-        run_registry.unregister(live.run_id)
-
-
 @pytest.fixture
 def admin() -> Principal:
     # HIGH tools need EXECUTE_SENSITIVE_TOOL, which USER does not have.
     return Principal(id="admin-m9", role=RoleEnum.ADMIN, workspace_id=WORKSPACE_ID)
 
 
-def _row(db_session_factory, run_id: str) -> DbAgentRun:
-    with db_session_factory() as db:
-        return db.query(DbAgentRun).filter(DbAgentRun.id == run_id).one()
-
-
 def _snapshot(db_session_factory, run_id: str) -> Dict[str, Any]:
-    return json.loads(_row(db_session_factory, run_id).input_data)
+    return json.loads(run_row(db_session_factory, run_id).input_data)
 
 
 async def _decide_and_resume(engine: AgentEngine, parked: Dict[str, Any], decision: str, principal: Principal) -> Any:
@@ -359,7 +338,7 @@ async def test_repeated_tool_failures_stop_the_run(work, admin, fake_model, db_s
 
     snapshot = _snapshot(db_session_factory, result.run_id)
     assert snapshot["usage"]["failed_tool_calls"] == 2
-    assert _row(db_session_factory, result.run_id).status.lower() == "failed"
+    assert run_row(db_session_factory, result.run_id).status.lower() == "failed"
 
 
 async def test_modified_files_limit_refuses_a_new_file(work, admin, fake_model, db_session_factory, monkeypatch):

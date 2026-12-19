@@ -74,270 +74,97 @@ def test_principal_instantiation():
     assert principal.workspace_id == "ws-99"
 
 
+def authorize(tool, *, principal=None, proposal=None, workspace="ws-1", budget=None, context=None):
+    """Start with an ordinary user in ws-1. Vary only the boundary under test."""
+    return PolicyEngine.authorize_tool(
+        principal or Principal(id="usr-1", role="user", workspace_id="ws-1"),
+        tool,
+        proposal or make_proposal(),
+        WorkspacePolicy(workspace_id=workspace),
+        budget or BudgetState(),
+        context or TaskExecutionContext(workspace_id="ws-1"),
+    )
+
+
+def delegated_context(workspace: str) -> TaskExecutionContext:
+    capabilities = SubagentCapabilitySet(
+        allowed_tools=["safe_tool"],
+        allowed_scopes=["workspace"],
+        max_budget=5,
+        max_runtime=30,
+        workspace=workspace,
+        permissions=[Permission.EXECUTE_SAFE_TOOL.value],
+    )
+    return TaskExecutionContext(is_subagent=True, subagent_capabilities=capabilities, workspace_id="ws-1")
+
+
 def test_user_can_execute_safe_tool():
-    principal = Principal(
-        id="usr-1",
-        role="user",
-        workspace_id="ws-1",
-    )
-
-    decision = PolicyEngine.authorize_tool(
-        principal,
-        make_tool(),
-        make_proposal(),
-        WorkspacePolicy(workspace_id="ws-1"),
-        BudgetState(remaining=10),
-        TaskExecutionContext(workspace_id="ws-1"),
-    )
-
+    decision = authorize(make_tool(), budget=BudgetState(remaining=10))
     assert decision.decision == "ALLOW"
 
 
 def test_user_cannot_execute_sensitive_tool():
-    principal = Principal(
-        id="usr-1",
-        role="user",
-        workspace_id="ws-1",
+    decision = authorize(
+        make_tool(name="dangerous", risk="HIGH"), proposal=make_proposal("dangerous"), budget=BudgetState(remaining=10)
     )
-
-    decision = PolicyEngine.authorize_tool(
-        principal,
-        make_tool(name="dangerous", risk="HIGH"),
-        make_proposal("dangerous"),
-        WorkspacePolicy(workspace_id="ws-1"),
-        BudgetState(remaining=10),
-        TaskExecutionContext(workspace_id="ws-1"),
-    )
-
     assert decision.decision == "DENY"
 
 
 def test_admin_sensitive_tool_requires_approval():
-    principal = Principal(
-        id="admin-1",
-        role="admin",
-        workspace_id="ws-1",
+    decision = authorize(
+        make_tool(name="dangerous", risk="HIGH", requires_approval=True),
+        principal=Principal(id="admin-1", role="admin", workspace_id="ws-1"),
+        proposal=make_proposal("dangerous"),
+        budget=BudgetState(remaining=10),
     )
-
-    decision = PolicyEngine.authorize_tool(
-        principal,
-        make_tool(
-            name="dangerous",
-            risk="HIGH",
-            requires_approval=True,
-        ),
-        make_proposal("dangerous"),
-        WorkspacePolicy(workspace_id="ws-1"),
-        BudgetState(remaining=10),
-        TaskExecutionContext(workspace_id="ws-1"),
-    )
-
     assert decision.decision == "REQUIRE_APPROVAL"
 
 
 def test_workspace_isolation_denies_cross_workspace_execution():
-    principal = Principal(
-        id="usr-1",
-        role="user",
-        workspace_id="ws-1",
-    )
-
-    decision = PolicyEngine.authorize_tool(
-        principal,
-        make_tool(),
-        make_proposal(),
-        WorkspacePolicy(workspace_id="ws-2"),
-        BudgetState(),
-        TaskExecutionContext(workspace_id="ws-1"),
-    )
-
+    decision = authorize(make_tool(), workspace="ws-2")
     assert decision.decision == "DENY"
 
 
 def test_tool_proposal_must_match_spec():
-    principal = Principal(
-        id="usr-1",
-        role="user",
-        workspace_id="ws-1",
-    )
-
-    decision = PolicyEngine.authorize_tool(
-        principal,
-        make_tool(name="safe_tool"),
-        make_proposal("other_tool"),
-        WorkspacePolicy(workspace_id="ws-1"),
-        BudgetState(),
-        TaskExecutionContext(workspace_id="ws-1"),
-    )
-
+    decision = authorize(make_tool(name="safe_tool"), proposal=make_proposal("other_tool"))
     assert decision.decision == "DENY"
 
 
 def test_budget_is_enforced_before_execution():
-    principal = Principal(
-        id="usr-1",
-        role="user",
-        workspace_id="ws-1",
-    )
-
-    decision = PolicyEngine.authorize_tool(
-        principal,
-        make_tool(max_cost=5),
-        make_proposal(),
-        WorkspacePolicy(workspace_id="ws-1"),
-        BudgetState(remaining=4),
-        TaskExecutionContext(workspace_id="ws-1"),
-    )
-
+    decision = authorize(make_tool(max_cost=5), budget=BudgetState(remaining=4))
     assert decision.decision == "DENY"
     assert "budget" in decision.reason.lower()
 
 
 def test_network_access_requires_permission():
-    principal = Principal(
-        id="usr-1",
-        role="user",
-        workspace_id="ws-1",
-    )
-
-    decision = PolicyEngine.authorize_tool(
-        principal,
-        make_tool(network=True),
-        make_proposal(),
-        WorkspacePolicy(workspace_id="ws-1"),
-        BudgetState(),
-        TaskExecutionContext(workspace_id="ws-1"),
-    )
-
+    decision = authorize(make_tool(network=True))
     assert decision.decision == "DENY"
     assert "NETWORK_ACCESS" in decision.reason
 
 
 def test_filesystem_access_requires_permission():
-    principal = Principal(
-        id="usr-1",
-        role="user",
-        workspace_id="ws-1",
-    )
-
-    decision = PolicyEngine.authorize_tool(
-        principal,
-        make_tool(filesystem=True),
-        make_proposal(),
-        WorkspacePolicy(workspace_id="ws-1"),
-        BudgetState(),
-        TaskExecutionContext(workspace_id="ws-1"),
-    )
-
+    decision = authorize(make_tool(filesystem=True))
     assert decision.decision == "DENY"
     assert "FILESYSTEM_ACCESS" in decision.reason
 
 
 def test_subagent_capabilities_are_enforced():
-    principal = Principal(
-        id="usr-1",
-        role="user",
-        workspace_id="ws-1",
-    )
-
-    capabilities = SubagentCapabilitySet(
-        allowed_tools=["safe_tool"],
-        allowed_scopes=["workspace"],
-        max_budget=5,
-        max_runtime=30,
-        workspace="ws-1",
-        permissions=[
-            Permission.EXECUTE_SAFE_TOOL.value,
-        ],
-    )
-
-    context = TaskExecutionContext(
-        is_subagent=True,
-        subagent_capabilities=capabilities,
-        workspace_id="ws-1",
-    )
-
-    decision = PolicyEngine.authorize_tool(
-        principal,
-        make_tool(),
-        make_proposal(),
-        WorkspacePolicy(workspace_id="ws-1"),
-        BudgetState(remaining=5),
-        context,
-    )
-
+    decision = authorize(make_tool(), budget=BudgetState(remaining=5), context=delegated_context("ws-1"))
     assert decision.decision == "ALLOW"
 
 
 def test_subagent_cannot_escape_delegated_tools():
-    principal = Principal(
-        id="usr-1",
-        role="user",
-        workspace_id="ws-1",
-    )
-
-    capabilities = SubagentCapabilitySet(
-        allowed_tools=["safe_tool"],
-        allowed_scopes=["workspace"],
-        max_budget=5,
-        max_runtime=30,
-        workspace="ws-1",
-        permissions=[
-            Permission.EXECUTE_SAFE_TOOL.value,
-        ],
-    )
-
-    context = TaskExecutionContext(
-        is_subagent=True,
-        subagent_capabilities=capabilities,
-        workspace_id="ws-1",
-    )
-
-    decision = PolicyEngine.authorize_tool(
-        principal,
+    decision = authorize(
         make_tool(name="other_tool"),
-        make_proposal("other_tool"),
-        WorkspacePolicy(workspace_id="ws-1"),
-        BudgetState(remaining=5),
-        context,
+        proposal=make_proposal("other_tool"),
+        budget=BudgetState(remaining=5),
+        context=delegated_context("ws-1"),
     )
-
     assert decision.decision == "DENY"
 
 
 def test_subagent_workspace_mismatch_is_denied():
-    principal = Principal(
-        id="usr-1",
-        role="user",
-        workspace_id="ws-1",
-    )
-
-    capabilities = SubagentCapabilitySet(
-        allowed_tools=["safe_tool"],
-        allowed_scopes=["workspace"],
-        max_budget=5,
-        max_runtime=30,
-        workspace="ws-2",
-        permissions=[
-            Permission.EXECUTE_SAFE_TOOL.value,
-        ],
-    )
-
-    context = TaskExecutionContext(
-        is_subagent=True,
-        subagent_capabilities=capabilities,
-        workspace_id="ws-1",
-    )
-
-    decision = PolicyEngine.authorize_tool(
-        principal,
-        make_tool(),
-        make_proposal(),
-        WorkspacePolicy(workspace_id="ws-1"),
-        BudgetState(remaining=5),
-        context,
-    )
-
+    decision = authorize(make_tool(), budget=BudgetState(remaining=5), context=delegated_context("ws-2"))
     assert decision.decision == "DENY"
 
 
@@ -375,9 +202,7 @@ def test_capability_intersection_narrows_tools_budget_runtime_and_permissions():
     assert effective.allowed_scopes == ["workspace"]
     assert effective.max_budget == 5
     assert effective.max_runtime == 30
-    assert effective.permissions == [
-        Permission.EXECUTE_SAFE_TOOL.value
-    ]
+    assert effective.permissions == [Permission.EXECUTE_SAFE_TOOL.value]
     assert effective.workspace == "ws-1"
 
 
