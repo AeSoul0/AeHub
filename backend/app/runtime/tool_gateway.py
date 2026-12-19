@@ -16,7 +16,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import time
-from typing import Any, Callable, Dict, Optional, TypedDict
+from typing import Any, Callable, Dict, NotRequired, Optional, TypedDict, Unpack
 
 from pydantic import BaseModel, Field
 
@@ -73,6 +73,14 @@ class _ApprovalContext(TypedDict):
     arguments: Dict[str, Any]
 
 
+class _AuditOutcome(TypedDict):
+    success: bool
+    error: Optional[str]
+    decision: str
+    execution_result: NotRequired[str]
+    duration: NotRequired[Optional[str]]
+
+
 # How long a call waits for the same call that another caller is running
 # (ADR-064) before giving up.
 IDEMPOTENT_WAIT_SECONDS = 60.0
@@ -102,12 +110,14 @@ class ToolGateway:
         return canonical_sha256(payload)
 
     @staticmethod
-    async def _audit_and_fail(invocation: ToolInvocation, error_message: str, decision: str = "DENY") -> ToolResult:
+    async def _audit_and_fail(
+        invocation: ToolInvocation, error_message: str, decision: str = "DENY", duration: Optional[str] = None
+    ) -> ToolResult:
         """
         Record a rejected invocation and return a normalized failure.
         """
         audit_id = await ToolGateway._log_audit_async(
-            invocation=invocation, success=False, error=error_message, decision=decision
+            invocation=invocation, success=False, error=error_message, decision=decision, duration=duration
         )
 
         return ToolResult(success=False, output=None, error=error_message, audit_id=audit_id)
@@ -160,31 +170,9 @@ class ToolGateway:
             return None
 
     @staticmethod
-    async def _log_audit_async(
-        invocation: ToolInvocation,
-        success: bool,
-        error: Optional[str],
-        decision: str = "ALLOW",
-        execution_result: Optional[str] = None,
-        duration: Optional[str] = None,
-    ) -> Optional[str]:
-        """
-        `_log_audit` in a worker thread: the write is a synchronous database
-        transaction under the chain's lock, and on the event loop it would
-        stall every other run, the voice and the API while it waits for the
-        database. The coroutine still waits for it, so the order of the
-        records and fail-closed audit are unchanged. A cancellation while it
-        waits does not stop the write: the thread finishes it.
-        """
-        return await asyncio.to_thread(
-            ToolGateway._log_audit,
-            invocation=invocation,
-            success=success,
-            error=error,
-            decision=decision,
-            execution_result=execution_result,
-            duration=duration,
-        )
+    async def _log_audit_async(invocation: ToolInvocation, **outcome: Unpack[_AuditOutcome]) -> Optional[str]:
+        """Wait for each write in order. A cancelled caller leaves the worker thread to finish the transaction."""
+        return await asyncio.to_thread(ToolGateway._log_audit, invocation=invocation, **outcome)
 
     @staticmethod
     async def execute(
@@ -348,6 +336,11 @@ class ToolGateway:
         return None
 
     @staticmethod
+    def _release(idem_key: Optional[str]) -> None:
+        if idem_key is not None:
+            IdempotencyManager.release(idem_key)
+
+    @staticmethod
     async def _reserve(invocation: ToolInvocation, idem_key: Optional[str]) -> Optional[ToolResult]:
         """Persist intent before debiting the budget. Either failure releases the claim."""
         intent_audit_id = await ToolGateway._log_audit_async(
@@ -355,19 +348,15 @@ class ToolGateway:
         )
 
         if not intent_audit_id:
-            if idem_key is not None:
-                IdempotencyManager.release(idem_key)
+            ToolGateway._release(idem_key)
             return ToolResult(
                 success=False, output=None, error="Audit log unavailable: tool execution blocked.", audit_id=None
             )
 
-        if invocation.spec.max_cost > 0:
-            consumed = BudgetManager.consume(invocation.principal.id, invocation.spec.max_cost)
-
-            if not consumed:
-                if idem_key is not None:
-                    IdempotencyManager.release(idem_key)
-                return await ToolGateway._audit_and_fail(invocation, "Budget became unavailable before execution.")
+        cost = invocation.spec.max_cost
+        if cost > 0 and not BudgetManager.consume(invocation.principal.id, cost):
+            ToolGateway._release(idem_key)
+            return await ToolGateway._audit_and_fail(invocation, "Budget became unavailable before execution.")
         return None
 
     @staticmethod
@@ -425,8 +414,7 @@ class ToolGateway:
 
         except asyncio.CancelledError:
             # Kill switch: the run was cancelled while this tool ran.
-            if idem_key is not None:
-                IdempotencyManager.release(idem_key)
+            ToolGateway._release(idem_key)
             duration = ToolGateway._duration(start_time)
 
             await ToolGateway._log_audit_async(
@@ -440,17 +428,10 @@ class ToolGateway:
             raise
 
         except Exception as exc:  # noqa: BLE001 - any tool error fails the call, audited
-            if idem_key is not None:
-                IdempotencyManager.release(idem_key)
+            ToolGateway._release(idem_key)
             duration = ToolGateway._duration(start_time)
 
-            error_message = redact_secrets(str(exc))[0]
-
-            audit_id = await ToolGateway._log_audit_async(
-                invocation=invocation, success=False, error=error_message, decision="ERROR", duration=duration
-            )
-
-            return ToolResult(success=False, output=None, error=error_message, audit_id=audit_id)
+            return await ToolGateway._audit_and_fail(invocation, redact_secrets(str(exc))[0], "ERROR", duration)
 
 
 __all__ = ["ToolGateway", "ToolInvocation", "ToolResult"]
