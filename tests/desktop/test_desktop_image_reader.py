@@ -31,7 +31,6 @@ from pathlib import Path
 from typing import Any, Dict, List
 
 import desktop_harness as harness
-import pytest
 from desktop_browser import launch_page, screenshot
 
 PNG = base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRroAAAAASUVORK5CYII=")
@@ -90,7 +89,7 @@ def test_the_route_and_an_image_named_for_a_model_that_cannot_read_it(tmp_path):
     with MistralServer() as model:
         engine = _engine(tmp_path, model)
         with harness.running_engine(engine), engine.client() as client:
-            harness.configure_models(lambda path, body: client.put(path, json=body).json(), lambda path: client.post(path).json())
+            harness.onboard_client(client)
 
             def route(text: str = "what is in this picture?", role: str = "") -> Dict[str, Any]:
                 answer = client.post("/api/orchestrator/route", json={"text": text, "role": role})
@@ -138,9 +137,7 @@ def test_the_route_and_an_image_named_for_a_model_that_cannot_read_it(tmp_path):
 
 @harness.requires_engine()
 @harness.requires_browser()
-@pytest.mark.parametrize(
-    ("language", "size"), [("it", (360, 740)), ("en", (1280, 860))], ids=["italian-narrow", "english"]
-)
+@harness.window_sizes()
 def test_the_nucleo_warns_before_an_image_goes_to_a_model_that_cannot_read_it(tmp_path, language, size):
     from playwright.sync_api import expect, sync_playwright
 
@@ -155,13 +152,8 @@ def test_the_nucleo_warns_before_an_image_goes_to_a_model_that_cannot_read_it(tm
             errors: List[str] = []
             browser, context, page = launch_page(playwright, language, size, errors, init_script=harness.AGENT_ON, set_language=False)
 
-            def put(path: str, body: Dict[str, Any]) -> Any:
-                return context.request.put(f"{engine.origin}{path}", data=body).json()
-
             try:
-                page.goto(engine.launch_url)
-                page.wait_for_url(f"{engine.origin}/control-plane**")
-                harness.configure_models(put, lambda path: context.request.post(f"{engine.origin}{path}").json())
+                put = harness.onboard_page(page, engine)
                 put("/api/settings", {"values": {"AEHUB_UI_LANGUAGE": language}})
                 put("/api/settings", _roles(f"mistral:{BLIND}"))
 

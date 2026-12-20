@@ -116,10 +116,7 @@ def test_opening_and_closing_for_days_keeps_everything(tmp_path):
             assert len(engine.keyring["AEHUB_DESKTOP_DB_PASSWORD"]) >= 32
 
             with engine.client() as client:
-                harness.configure_models(
-                    lambda path, body: client.put(path, json=body).json(),
-                    lambda path: client.post(path).json(),
-                )
+                harness.onboard_client(client)
                 _remember(client, "The spare key is under the blue pot.")
                 run = harness.approved_run(client)
                 assert run["status"] == "completed", run
@@ -183,10 +180,7 @@ def test_the_pages_data_and_a_command_answer_quickly(tmp_path):
         engine = harness.Engine(tmp_path, model, _frontend(tmp_path))
 
         with harness.running_engine(engine), engine.client() as client:
-            harness.configure_models(
-                lambda path, body: client.put(path, json=body).json(),
-                lambda path: client.post(path).json(),
-            )
+            harness.onboard_client(client)
             # Warm up: the first call of each route loads its code.
             for path in PAGE_DATA:
                 assert client.get(path).status_code == 200, path
@@ -247,12 +241,7 @@ def test_browser_every_page_opens_quickly_and_a_command_gets_its_answer(tmp_path
             page.on("pageerror", lambda error: errors.append(str(error)))
 
             try:
-                page.goto(engine.launch_url)
-                page.wait_for_url(f"{engine.origin}/control-plane**")
-                harness.configure_models(
-                    lambda path, body: context.request.put(f"{engine.origin}{path}", data=body).json(),
-                    lambda path: context.request.post(f"{engine.origin}{path}").json(),
-                )
+                harness.onboard_page(page, engine)
 
                 slow: Dict[str, float] = {}
                 for path in PAGES:

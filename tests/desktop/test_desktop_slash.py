@@ -22,7 +22,6 @@ from __future__ import annotations
 from typing import Dict, List
 
 import desktop_harness as harness
-import pytest
 from desktop_browser import launch_page, screenshot
 
 TEXT: Dict[str, Dict[str, str]] = {
@@ -63,7 +62,7 @@ TEXT: Dict[str, Dict[str, str]] = {
 
 @harness.requires_engine()
 @harness.requires_browser()
-@pytest.mark.parametrize(("language", "size"), [("it", (360, 800)), ("en", (1280, 900))], ids=["italian-narrow", "english"])
+@harness.window_sizes(tall=True)
 def test_slash_commands_run_with_no_model(tmp_path, language, size):
     from playwright.sync_api import expect, sync_playwright
 
@@ -82,9 +81,7 @@ def test_slash_commands_run_with_no_model(tmp_path, language, size):
                 page.goto(engine.launch_url)
                 page.wait_for_url(f"{engine.origin}/control-plane**")
                 # No model: no role, no key. Only the language is set.
-                assert context.request.put(
-                    f"{engine.origin}/api/settings", data={"values": {"AEHUB_UI_LANGUAGE": language}}
-                ).ok
+                harness.set_language(context, engine, language)
                 state = context.request.get(f"{engine.origin}/api/instant/commands").json()
                 assert state["model_problem"], "with no model configured the menu must say why"
 

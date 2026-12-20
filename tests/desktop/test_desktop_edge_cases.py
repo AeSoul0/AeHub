@@ -48,13 +48,6 @@ def _frontend(root: Path) -> Path:
     return frontend
 
 
-def _setup(client: httpx.Client) -> None:
-    harness.configure_models(
-        lambda path, body: client.put(path, json=body).json(),
-        lambda path: client.post(path).json(),
-    )
-
-
 def _refused(engine: harness.Engine) -> Dict[str, Any]:
     """Start an engine that must refuse: its one JSON line, exit code 1."""
     process = engine.launch()
@@ -92,7 +85,7 @@ def test_the_window_closed_while_aurora_is_thinking(tmp_path):
         engine = harness.Engine(tmp_path, model, _frontend(tmp_path))
         with harness.running_engine(engine):
             with engine.client() as client:
-                _setup(client)
+                harness.onboard_client(client)
                 # The model takes two minutes: the command is still waiting on it.
                 model.delay = 120
                 asked = threading.Thread(target=_ask_quietly, args=(client,), daemon=True)
@@ -123,7 +116,7 @@ def test_the_database_stopping_under_a_running_app(tmp_path):
         engine = harness.Engine(tmp_path, model, _frontend(tmp_path))
         with harness.running_engine(engine):
             with engine.client() as client:
-                _setup(client)
+                harness.onboard_client(client)
                 assert client.post("/api/memory", json={"content": "Kept through a database crash."}).status_code == 201
 
                 # Postgres dies (a crash, an antivirus, the owner in Task Manager).
@@ -224,8 +217,8 @@ def test_two_installations_side_by_side(tmp_path):
         with harness.running_engine(first), harness.running_engine(second):
             assert first.origin != second.origin
             with first.client() as anna, second.client() as luca:
-                _setup(anna)
-                _setup(luca)
+                harness.onboard_client(anna)
+                harness.onboard_client(luca)
                 assert anna.post("/api/memory", json={"content": "Anna's note."}).status_code == 201
                 assert luca.post("/api/memory", json={"content": "Luca's note."}).status_code == 201
                 assert [m["content"] for m in anna.get("/api/memory").json()["memories"]] == ["Anna's note."]
@@ -237,7 +230,7 @@ def test_text_in_any_script_survives_a_restart(tmp_path):
     with harness.FakeModelServer() as model:
         engine = harness.Engine(tmp_path / "Utente d'Æ", model, _frontend(tmp_path))
         with harness.running_engine(engine), engine.client() as client:
-            _setup(client)
+            harness.onboard_client(client)
             assert client.post("/api/memory", json={"content": text}).status_code == 201
         with harness.running_engine(engine), engine.client() as client:
             memories = [item["content"] for item in client.get("/api/memory").json()["memories"]]

@@ -28,7 +28,6 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any, Dict, List
 
 import desktop_harness as harness
-import pytest
 from desktop_browser import launch_page, screenshot
 
 
@@ -116,8 +115,7 @@ def test_the_engine_reads_the_table_by_itself_and_a_bad_update_keeps_the_last_co
         env = {"AEHUB_PRICE_UPDATES": "on", "AEHUB_PRICE_CATALOG_URL": table.url}
         engine = harness.Engine(tmp_path, model, harness.EXPORT, env=env)
         with harness.running_engine(engine), engine.client() as client:
-            put = lambda path, body: client.put(path, json=body).json()  # noqa: E731 - a short adapter
-            harness.configure_models(put, lambda path: client.post(path).json())
+            put = harness.onboard_client(client)
             _roles(put)
 
             # At start, without being asked.
@@ -199,9 +197,7 @@ TEXT = {
 
 @harness.requires_engine()
 @harness.requires_browser()
-@pytest.mark.parametrize(
-    ("language", "size"), [("it", (360, 740)), ("en", (1280, 860))], ids=["italian-narrow", "english"]
-)
+@harness.window_sizes()
 def test_settings_shows_the_price_in_use_and_where_it_comes_from(tmp_path, language, size):
     from playwright.sync_api import expect, sync_playwright
 
@@ -213,17 +209,10 @@ def test_settings_shows_the_price_in_use_and_where_it_comes_from(tmp_path, langu
             errors: List[str] = []
             browser, context, page = launch_page(playwright, language, size, errors)
 
-            def put(path: str, body: Dict[str, Any]) -> Any:
-                return context.request.put(f"{engine.origin}{path}", data=body).json()
-
             try:
-                page.goto(engine.launch_url)
-                page.wait_for_url(f"{engine.origin}/control-plane**")
-                harness.configure_models(put, lambda path: context.request.post(f"{engine.origin}{path}").json())
+                put = harness.onboard_page(page, engine)
                 _roles(put)
-                assert context.request.put(
-                    f"{engine.origin}/api/settings", data={"values": {"AEHUB_UI_LANGUAGE": language}}
-                ).ok
+                harness.set_language(context, engine, language)
                 harness.wait_for(
                     lambda: context.request.get(f"{engine.origin}/api/settings/prices").json()["state"] == "ok" or None,
                     60,

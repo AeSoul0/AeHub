@@ -172,7 +172,7 @@ def _on_disk(folder: Path) -> List[str]:
 
 @harness.requires_engine()
 @harness.requires_browser()
-@pytest.mark.parametrize(("language", "size"), [("it", (360, 800)), ("en", (1280, 900))], ids=["italian-narrow", "english"])
+@harness.window_sizes(tall=True)
 def test_browse_download_cancel_use_and_delete_piper_voices(tmp_path, hugging_face, language, size):
     from playwright.sync_api import expect, sync_playwright
 
@@ -196,20 +196,13 @@ def test_browse_download_cancel_use_and_delete_piper_voices(tmp_path, hugging_fa
             dialogs: List[str] = []
             browser, context, page = launch_page(playwright, language, size, errors, dialogs=dialogs)
 
-            def put(path: str, body: Dict[str, Any]) -> Any:
-                return context.request.put(f"{engine.origin}{path}", data=body).json()
-
             def setting(name: str) -> str:
                 view = context.request.get(f"{engine.origin}/api/settings").json()
                 return next(item["value"] for item in view["settings"] if item["name"] == name)
 
             try:
-                page.goto(engine.launch_url)
-                page.wait_for_url(f"{engine.origin}/control-plane**")
-                harness.configure_models(put, lambda path: context.request.post(f"{engine.origin}{path}").json())
-                assert context.request.put(
-                    f"{engine.origin}/api/settings", data={"values": {"AEHUB_UI_LANGUAGE": language}}
-                ).ok
+                harness.onboard_page(page, engine)
+                harness.set_language(context, engine, language)
 
                 page.goto(f"{engine.origin}/control-plane/voice/")
                 card = page.get_by_role("region", name=say["title"])

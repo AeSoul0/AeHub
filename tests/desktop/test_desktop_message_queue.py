@@ -31,7 +31,6 @@ from concurrent.futures import ThreadPoolExecutor
 from typing import Any, Dict, List
 
 import desktop_harness as harness
-import pytest
 from desktop_browser import launch_page, screenshot
 
 WINDOWS = sys.platform == "win32"
@@ -75,7 +74,7 @@ def test_a_note_reaches_the_running_command_and_its_answer_follows_it(tmp_path):
     with WordsModel() as model:
         engine = harness.Engine(tmp_path, model, harness.EXPORT)
         with harness.running_engine(engine), engine.client() as client:
-            harness.configure_models(lambda path, body: client.put(path, json=body).json(), lambda path: client.post(path).json())
+            harness.onboard_client(client)
 
             # Malformed notes are refused before anything else.
             def steer(command_id: str, text: str, note_id: str = "note-1") -> Any:
@@ -139,9 +138,7 @@ TEXT = {
 
 @harness.requires_engine()
 @harness.requires_browser()
-@pytest.mark.parametrize(
-    ("language", "size"), [("it", (360, 740)), ("en", (1280, 860))], ids=["italian-narrow", "english"]
-)
+@harness.window_sizes()
 def test_the_queue_survives_a_reload_paused_and_steer_reaches_the_answer(tmp_path, language, size):
     from playwright.sync_api import expect, sync_playwright
 
@@ -153,17 +150,9 @@ def test_the_queue_survives_a_reload_paused_and_steer_reaches_the_answer(tmp_pat
             errors: List[str] = []
             browser, context, page = launch_page(playwright, language, size, errors, init_script=harness.AGENT_ON)
 
-            def put(path: str, body: Dict[str, Any]) -> Any:
-                return context.request.put(f"{engine.origin}{path}", data=body).json()
-
             try:
-                page.goto(engine.launch_url)
-                page.wait_for_url(f"{engine.origin}/control-plane**")
-                harness.configure_models(put, lambda path: context.request.post(f"{engine.origin}{path}").json())
-                language_set = context.request.put(
-                    f"{engine.origin}/api/settings", data={"values": {"AEHUB_UI_LANGUAGE": language}}
-                )
-                assert language_set.ok, language_set.text()
+                harness.onboard_page(page, engine)
+                harness.set_language(context, engine, language)
 
                 # --- Queue (the default) -----------------------------------
                 page.goto(f"{engine.origin}/")

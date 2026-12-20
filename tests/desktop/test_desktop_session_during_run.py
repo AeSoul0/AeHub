@@ -160,12 +160,7 @@ def test_the_control_plane_during_a_run_and_back_to_the_answer(tmp_path, order):
             )
 
             try:
-                page.goto(engine.launch_url)
-                page.wait_for_url(f"{engine.origin}/control-plane**")
-                harness.configure_models(
-                    lambda path, body: context.request.put(f"{engine.origin}{path}", data=body).json(),
-                    lambda path: context.request.post(f"{engine.origin}{path}").json(),
-                )
+                harness.onboard_page(page, engine)
 
                 page.goto(f"{engine.origin}/")
                 expect(page.get_by_test_id("engine-state").locator("[data-state='live']")).to_be_visible(timeout=30_000)

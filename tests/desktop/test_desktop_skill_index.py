@@ -106,10 +106,7 @@ def test_hundreds_of_skills_none_unseen(tmp_path):
         (tmp_path / "out" / "index.html").write_text("<!doctype html><title>ÆHub</title>", encoding="utf-8")
 
         with harness.running_engine(engine), engine.client() as client:
-            harness.configure_models(
-                lambda path, body: client.put(path, json=body).json(),
-                lambda path: client.post(path).json(),
-            )
+            harness.onboard_client(client)
             _import_all(client)
             listed = client.get("/api/skills").json()["skills"]
             assert len(listed) == COUNT and all(skill["enabled"] for skill in listed)

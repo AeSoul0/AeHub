@@ -46,12 +46,7 @@ def test_the_header_follows_the_real_engine(tmp_path, how):
                 context.add_init_script(harness.AGENT_ON)
                 page = context.new_page()
                 try:
-                    page.goto(engine.launch_url)
-                    page.wait_for_url(f"{engine.origin}/control-plane**")
-                    harness.configure_models(
-                        lambda path, body: context.request.put(f"{engine.origin}{path}", data=body).json(),
-                        lambda path: context.request.post(f"{engine.origin}{path}").json(),
-                    )
+                    harness.onboard_page(page, engine)
                     page.goto(f"{engine.origin}/")
                     state = page.get_by_test_id("engine-state")
                     expect(state).to_have_text("Engine", timeout=30_000)

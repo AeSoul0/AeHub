@@ -19,7 +19,6 @@ from __future__ import annotations
 from typing import Any, Dict, List
 
 import desktop_harness as harness
-import pytest
 from desktop_browser import launch_page, screenshot
 
 TEXT: Dict[str, Dict[str, Any]] = {
@@ -76,7 +75,7 @@ TEXT: Dict[str, Dict[str, Any]] = {
 
 @harness.requires_engine()
 @harness.requires_browser()
-@pytest.mark.parametrize(("language", "size"), [("it", (360, 800)), ("en", (1280, 900))], ids=["italian-narrow", "english"])
+@harness.window_sizes(tall=True)
 def test_settings_in_everyday_words(tmp_path, language, size):
     from playwright.sync_api import expect, sync_playwright
 
@@ -95,9 +94,7 @@ def test_settings_in_everyday_words(tmp_path, language, size):
             try:
                 page.goto(engine.launch_url)
                 page.wait_for_url(f"{engine.origin}/control-plane**")
-                assert context.request.put(
-                    f"{engine.origin}/api/settings", data={"values": {"AEHUB_UI_LANGUAGE": language}}
-                ).ok
+                harness.set_language(context, engine, language)
 
                 page.goto(f"{engine.origin}/control-plane/settings")
                 headings = page.locator("main h2")

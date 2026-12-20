@@ -32,7 +32,6 @@ import json
 from typing import Any, Dict, List
 
 import desktop_harness as harness
-import pytest
 from desktop_browser import launch_page, screenshot
 
 
@@ -82,9 +81,7 @@ TEXT = {
 
 @harness.requires_engine()
 @harness.requires_browser()
-@pytest.mark.parametrize(
-    ("language", "size"), [("it", (360, 740)), ("en", (1280, 860))], ids=["italian-narrow", "english"]
-)
+@harness.window_sizes()
 def test_chat_by_default_the_proposal_and_the_switch(tmp_path, language, size):
     from playwright.sync_api import expect, sync_playwright
 
@@ -97,16 +94,8 @@ def test_chat_by_default_the_proposal_and_the_switch(tmp_path, language, size):
             browser, context, page = launch_page(playwright, language, size, errors)
 
             try:
-                page.goto(engine.launch_url)
-                page.wait_for_url(f"{engine.origin}/control-plane**")
-                harness.configure_models(
-                    lambda path, body: context.request.put(f"{engine.origin}{path}", data=body).json(),
-                    lambda path: context.request.post(f"{engine.origin}{path}").json(),
-                )
-                language_set = context.request.put(
-                    f"{engine.origin}/api/settings", data={"values": {"AEHUB_UI_LANGUAGE": language}}
-                )
-                assert language_set.ok, language_set.text()
+                harness.onboard_page(page, engine)
+                harness.set_language(context, engine, language)
 
                 page.goto(f"{engine.origin}/")
                 expect(page.get_by_test_id("engine-state").locator("[data-state='live']")).to_have_count(

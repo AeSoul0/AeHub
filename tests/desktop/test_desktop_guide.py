@@ -91,7 +91,7 @@ def test_no_page_is_too_long_for_windows_under_the_install_folder():
 
 @harness.requires_engine()
 @harness.requires_browser()
-@pytest.mark.parametrize(("language", "size"), [("it", (360, 800)), ("en", (1280, 900))], ids=["italian-narrow", "english"])
+@harness.window_sizes(tall=True)
 def test_the_guide_page_in_the_app(tmp_path, resources, language, size):
     from playwright.sync_api import expect, sync_playwright
 
@@ -114,9 +114,7 @@ def test_the_guide_page_in_the_app(tmp_path, resources, language, size):
             try:
                 page.goto(engine.launch_url)
                 page.wait_for_url(f"{engine.origin}/control-plane**")
-                assert context.request.put(
-                    f"{engine.origin}/api/settings", data={"values": {"AEHUB_UI_LANGUAGE": language}}
-                ).ok
+                harness.set_language(context, engine, language)
                 # The engine answers 127.0.0.1: the guide is served.
                 index = context.request.get(f"{engine.origin}/api/manual").json()
                 assert index["available"] is True and len(index["pages"]) > 50

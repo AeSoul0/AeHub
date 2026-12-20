@@ -12,7 +12,6 @@ from __future__ import annotations
 from typing import List
 
 import desktop_harness as harness
-import pytest
 from desktop_browser import launch_page, screenshot
 
 TEXT = {
@@ -43,9 +42,7 @@ AMBER = """() => {
 
 @harness.requires_engine()
 @harness.requires_browser()
-@pytest.mark.parametrize(
-    ("language", "size"), [("it", (360, 740)), ("en", (1280, 860))], ids=["italian-narrow", "english"]
-)
+@harness.window_sizes()
 def test_the_connections_card_offers_plain_connect_buttons(tmp_path, language, size):
     from playwright.sync_api import expect, sync_playwright
 
@@ -59,10 +56,7 @@ def test_the_connections_card_offers_plain_connect_buttons(tmp_path, language, s
             try:
                 page.goto(engine.launch_url)
                 page.wait_for_url(f"{engine.origin}/control-plane**")
-                language_set = context.request.put(
-                    f"{engine.origin}/api/settings", data={"values": {"AEHUB_UI_LANGUAGE": language}}
-                )
-                assert language_set.ok, language_set.text()
+                harness.set_language(context, engine, language)
 
                 page.goto(f"{engine.origin}/control-plane/tools/")
                 connect = page.get_by_role("button", name=say["connect"], exact=True)

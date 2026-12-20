@@ -89,13 +89,7 @@ def test_asked_for_agents_aurora_uses_them_or_says_why_not(tmp_path):
                 context.add_init_script(harness.AGENT_ON)
                 page = context.new_page()
                 try:
-                    page.goto(engine.launch_url)
-                    page.wait_for_url(f"{engine.origin}/control-plane**")
-
-                    def put(path: str, body: dict[str, Any]) -> Any:
-                        return context.request.put(f"{engine.origin}{path}", data=body).json()
-
-                    harness.configure_models(put, lambda path: context.request.post(f"{engine.origin}{path}").json())
+                    put = harness.onboard_page(page, engine)
                     page.goto(f"{engine.origin}/")
                     command = page.get_by_role("textbox", name="Command")
                     expect(command).to_be_editable(timeout=30_000)

@@ -356,12 +356,7 @@ def test_a_large_attachment_shows_its_upload_and_reaches_the_model(browser, tmp_
             context.add_init_script(harness.AGENT_ON)
             page = context.new_page()
             try:
-                page.goto(engine.launch_url)
-                page.wait_for_url(f"{engine.origin}/control-plane**")
-                harness.configure_models(
-                    lambda path, body: context.request.put(f"{engine.origin}{path}", data=body).json(),
-                    lambda path: context.request.post(f"{engine.origin}{path}").json(),
-                )
+                harness.onboard_page(page, engine)
                 page.goto(f"{engine.origin}/")
                 expect(page.get_by_role("textbox", name="Command")).to_be_editable(timeout=30_000)
 

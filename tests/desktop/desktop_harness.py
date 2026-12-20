@@ -92,6 +92,14 @@ def requires_engine() -> pytest.MarkDecorator:
     return pytest.mark.skipif(not AVAILABLE, reason=require_or_skip_reason())
 
 
+def window_sizes(*, tall: bool = False) -> pytest.MarkDecorator:
+    """Exercise Italian on a narrow screen and English on a desktop."""
+    sizes = [(360, 800), (1280, 900)] if tall else [(360, 740), (1280, 860)]
+    return pytest.mark.parametrize(
+        ("language", "size"), [("it", sizes[0]), ("en", sizes[1])], ids=["italian-narrow", "english"]
+    )
+
+
 def requires_browser() -> pytest.MarkDecorator:
     return pytest.mark.skipif(not browser_ready(), reason=BROWSER_REASON)
 
@@ -451,7 +459,10 @@ def running_sidecar(tmp_path: Path, frontend: Path) -> Iterator[SimpleNamespace]
 # WHAT A PERSON DOES
 
 
-def configure_models(put: Callable[[str, Dict[str, Any]], Any], post: Callable[[str], Any]) -> None:
+PutSettings = Callable[[str, Dict[str, Any]], Any]
+
+
+def configure_models(put: PutSettings, post: Callable[[str], Any]) -> None:
     """
     Onboarding as the setup page sends it: local models, prices, budget.
     """
@@ -472,6 +483,39 @@ def configure_models(put: Callable[[str, Dict[str, Any]], Any], post: Callable[[
     )
     assert configured["ready"] is True, configured["issues"]
     assert post("/api/settings/onboarding")["onboarding"]["completed"] is True
+
+
+def onboard_client(client: httpx.Client) -> PutSettings:
+    """Finish setup through the API and keep the same session for later changes."""
+
+    def put(path: str, body: Dict[str, Any]) -> Any:
+        return client.put(path, json=body).json()
+
+    configure_models(put, lambda path: client.post(path).json())
+    return put
+
+
+def onboard_page(page: Any, engine: Engine) -> PutSettings:
+    """Use the browser session created by the single-use desktop launch URL."""
+    page.goto(engine.launch_url)
+    page.wait_for_url(f"{engine.origin}/control-plane**")
+    return configure_browser(page.context, engine.origin)
+
+
+def configure_browser(context: Any, origin: str) -> PutSettings:
+    """Set up models in an already authenticated browser context."""
+    request = context.request
+
+    def put(path: str, body: Dict[str, Any]) -> Any:
+        return request.put(f"{origin}{path}", data=body).json()
+
+    configure_models(put, lambda path: request.post(f"{origin}{path}").json())
+    return put
+
+
+def set_language(context: Any, engine: Engine, language: str) -> None:
+    response = context.request.put(f"{engine.origin}/api/settings", data={"values": {"AEHUB_UI_LANGUAGE": language}})
+    assert response.ok, response.text()
 
 
 def finished(client: httpx.Client, run_id: str) -> Optional[Dict[str, Any]]:

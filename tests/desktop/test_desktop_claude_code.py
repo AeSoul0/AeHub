@@ -198,10 +198,7 @@ def test_a_run_on_the_claude_plan(tmp_path):
         engine = harness.Engine(tmp_path / "app", model, harness.EXPORT, env=plan_env(program))
         with harness.running_engine(engine), engine.client() as client:
 
-            def put(path: str, body: Dict[str, Any]) -> Any:
-                return client.put(path, json=body).json()
-
-            harness.configure_models(put, lambda path: client.post(path).json())
+            put = harness.onboard_client(client)
             status = client.get("/api/models/claude-code", params={"refresh": "true"}).json()
             assert status["check"] == {
                 "installed": True,
@@ -282,13 +279,7 @@ def test_signing_in_from_settings(tmp_path):
             context.add_init_script(harness.AGENT_ON)
             page = context.new_page()
             try:
-                page.goto(engine.launch_url)
-                page.wait_for_url(f"{engine.origin}/control-plane**")
-
-                def put(path: str, body: Dict[str, Any]) -> Any:
-                    return context.request.put(f"{engine.origin}{path}", data=body).json()
-
-                harness.configure_models(put, lambda path: context.request.post(f"{engine.origin}{path}").json())
+                put = harness.onboard_page(page, engine)
                 page.goto(f"{engine.origin}/control-plane/settings")
                 card = page.get_by_role("region", name="Claude plan (Claude Code)")
                 expect(card.get_by_text("Claude Code 2.1.346 is installed, but not signed in")).to_be_visible(
@@ -342,13 +333,7 @@ def test_claude_code_missing(tmp_path):
             context.add_init_script(harness.AGENT_ON)
             page = context.new_page()
             try:
-                page.goto(engine.launch_url)
-                page.wait_for_url(f"{engine.origin}/control-plane**")
-
-                def put(path: str, body: Dict[str, Any]) -> Any:
-                    return context.request.put(f"{engine.origin}{path}", data=body).json()
-
-                harness.configure_models(put, lambda path: context.request.post(f"{engine.origin}{path}").json())
+                put = harness.onboard_page(page, engine)
                 put("/api/settings", {"values": {"AEHUB_UI_LANGUAGE": "it"}})
                 configured = use_plan(put)
                 assert "claude_code_missing" in {issue["code"] for issue in configured["issues"]}
@@ -389,10 +374,7 @@ def test_a_run_on_mistral(tmp_path):
         )
         with harness.running_engine(engine), engine.client() as client:
 
-            def put(path: str, body: Dict[str, Any]) -> Any:
-                return client.put(path, json=body).json()
-
-            harness.configure_models(put, lambda path: client.post(path).json())
+            put = harness.onboard_client(client)
             configured = use_plan(put, first=f"mistral:{harness.WORKER}")
             assert configured["ready"] is True, configured["issues"]
             assert configured["providers"]["mistral"]["key"] is True

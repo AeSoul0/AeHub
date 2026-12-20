@@ -80,10 +80,7 @@ def test_install_to_first_approved_run(tmp_path):
         keyring = json.loads((tmp_path / "launcher" / "keyring.json").read_text())
         assert keyring["OPENROUTER_API_KEY"] == "sk-or-desktop-test"
 
-        harness.configure_models(
-            lambda path, body: client.put(path, json=body).json(),
-            lambda path: client.post(path).json(),
-        )
+        harness.onboard_client(client)
 
         # --- 4. first run: HIGH call waits for the owner -----------------
         asked = client.post(
@@ -141,10 +138,7 @@ def test_browser_smoke(tmp_path):
             expect(page.get_by_text("APPROVALS").first).to_be_visible()
 
             # 2. Models and budget, as the setup page saves them.
-            harness.configure_models(
-                lambda path, body: context.request.put(f"{app.origin}{path}", data=body).json(),
-                lambda path: context.request.post(f"{app.origin}{path}").json(),
-            )
+            harness.configure_browser(context, app.origin)
 
             # 3. A typed command in the Nucleo, the home page (F1), once its
             # live stream is open.
@@ -238,10 +232,7 @@ def test_browser_smoke_every_page_fits(tmp_path):
         try:
             page.goto(app.launch_url)
             page.wait_for_url(f"{app.origin}/control-plane**")
-            harness.configure_models(
-                lambda path, body: context.request.put(f"{app.origin}{path}", data=body).json(),
-                lambda path: context.request.post(f"{app.origin}{path}").json(),
-            )
+            harness.configure_browser(context, app.origin)
 
             page.goto(f"{app.origin}/")
             expect(page.get_by_test_id("engine-state").locator("[data-state='live']")).to_be_visible(timeout=30_000)

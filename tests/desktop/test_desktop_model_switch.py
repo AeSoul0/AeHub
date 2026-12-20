@@ -25,10 +25,9 @@ the engine needs PostgreSQL with pgvector, like the experience suite.
 from __future__ import annotations
 
 import json
-from typing import Any, Callable, Dict, List
+from typing import Any, Dict, List
 
 import desktop_harness as harness
-import pytest
 from desktop_browser import launch_page, screenshot
 
 OTHER = "desk-other"
@@ -59,9 +58,8 @@ class TalkingModel(harness.FakeModelServer):
         ]
 
 
-def _chains(put: Callable[[str, Dict[str, Any]], Any], post: Callable[[str], Any]) -> None:
-    """Onboarding, then two models in every implementer's chain."""
-    harness.configure_models(put, post)
+def _chains(put: harness.PutSettings) -> None:
+    """Use two models in every implementer's chain after onboarding."""
     roles: Dict[str, List[str]] = {
         role: [f"local:{harness.WORKER}", f"local:{OTHER}"] for role in ("architect", "research", "fast_worker", "triage")
     }
@@ -89,7 +87,7 @@ def test_the_chosen_model_answers_and_a_smaller_one_gets_the_conversation_cut_to
     with TalkingModel() as model:
         engine = harness.Engine(tmp_path, model, harness.EXPORT)
         with harness.running_engine(engine), engine.client() as client:
-            _chains(lambda path, body: client.put(path, json=body).json(), lambda path: client.post(path).json())
+            _chains(harness.onboard_client(client))
 
             def ask(text: str, chosen: str = "") -> Any:
                 return client.post(
@@ -172,9 +170,7 @@ TEXT = {
 
 @harness.requires_engine()
 @harness.requires_browser()
-@pytest.mark.parametrize(
-    ("language", "size"), [("it", (360, 740)), ("en", (1280, 860))], ids=["italian-narrow", "english"]
-)
+@harness.window_sizes()
 def test_the_model_is_chosen_in_the_nucleo_and_the_conversation_shows_where_it_changed(tmp_path, language, size):
     from playwright.sync_api import expect, sync_playwright
 
@@ -186,17 +182,9 @@ def test_the_model_is_chosen_in_the_nucleo_and_the_conversation_shows_where_it_c
             errors: List[str] = []
             browser, context, page = launch_page(playwright, language, size, errors, init_script=harness.AGENT_ON)
 
-            def put(path: str, body: Dict[str, Any]) -> Any:
-                return context.request.put(f"{engine.origin}{path}", data=body).json()
-
             try:
-                page.goto(engine.launch_url)
-                page.wait_for_url(f"{engine.origin}/control-plane**")
-                _chains(put, lambda path: context.request.post(f"{engine.origin}{path}").json())
-                language_set = context.request.put(
-                    f"{engine.origin}/api/settings", data={"values": {"AEHUB_UI_LANGUAGE": language}}
-                )
-                assert language_set.ok, language_set.text()
+                _chains(harness.onboard_page(page, engine))
+                harness.set_language(context, engine, language)
 
                 page.goto(f"{engine.origin}/")
                 expect(page.get_by_test_id("engine-state").locator("[data-state='live']")).to_have_count(1, timeout=30_000)
