@@ -29,10 +29,93 @@ from app.core.clock import utc_now
 from app.core.security import ROLE_PERMISSIONS, Principal, SubagentCapabilitySet, workspace_policy
 
 
+def _validate_request(
+    principal: Optional[Principal], workspace_id: str, budget: float, session_id: str, child_run_id: str
+) -> Principal:
+    if principal is None:
+        raise PermissionError("Authenticated Principal is required for subagent execution.")
+    if not isinstance(principal, Principal):
+        raise PermissionError("Subagent Principal is invalid.")
+    if principal.workspace_id != workspace_id:
+        raise PermissionError("Principal workspace does not match subagent workspace.")
+    if budget <= 0:
+        raise ValueError("Subagent budget must be greater than zero.")
+    if not workspace_id:
+        raise ValueError("workspace_id is required.")
+    if not session_id:
+        raise ValueError("session_id is required.")
+    if not child_run_id:
+        raise ValueError("child_run_id is required.")
+    return principal
+
+
+def _runtime_seconds(task: Dict[str, Any], deadline: Optional[datetime]) -> float:
+    try:
+        profile = ResourceManager.allocate(task.get("description", str(task)))
+    except Exception as exc:
+        raise RuntimeError(f"Unable to allocate resources for subagent execution: {exc}") from exc
+
+    seconds: float = profile.max_runtime
+    if deadline is not None:
+        seconds = min(seconds, max(0.0, (deadline - utc_now()).total_seconds()))
+    if seconds <= 0:
+        raise TaskTimeoutError("Subagent deadline does not permit execution.")
+    return seconds
+
+
+def _child_capabilities(
+    principal: Principal, budget: float, seconds: float, allowed_tools: Optional[List[str]], permissions: List[str]
+) -> SubagentCapabilitySet:
+    def capabilities(tools: List[str], grants: List[str]) -> SubagentCapabilitySet:
+        return SubagentCapabilitySet(
+            allowed_tools=tools,
+            allowed_scopes=[],
+            max_budget=budget,
+            max_runtime=int(seconds),
+            workspace=principal.workspace_id,
+            permissions=grants,
+        )
+
+    role_permissions = [permission.value for permission in ROLE_PERMISSIONS.get(principal.role, [])]
+    return SubagentCapabilitySet.intersect(
+        parent=capabilities(["*"], role_permissions),
+        delegated=capabilities(list(allowed_tools or ["*"]), list(permissions)),
+        policy=workspace_policy(principal.workspace_id),
+    )
+
+
 class SubagentsMixin(RuntimeHost):
     """
     Native subagent creation for AgentRuntime.
     """
+
+    def _inherit_task(
+        self, task: Dict[str, Any], parent_run_id: Optional[str], session_id: str, principal: Principal, budget: float
+    ) -> tuple[Dict[str, Any], float, bool]:
+        """Inherit the parent's remaining budget, voice channel and untrusted provenance."""
+        cap = RunLimits.from_env().max_run_cost
+        spent = 0.0
+        untrusted = False
+        if parent_run_id:
+            parent = AgentStateManager.load_agent_run(
+                parent_run_id, session_id=session_id, workspace_id=principal.workspace_id, principal_id=principal.id
+            )
+            if parent is None or parent.principal_id != principal.id:
+                raise PermissionError("Parent run does not belong to the authenticated Principal.")
+            context = (parent.current_state or {}).get("worker_context") or {}
+            untrusted = bool(context.get("untrusted_context"))
+            if self._input_channel(context) == "voice":
+                task = {**task, "input_channel": "voice"}
+            cap = self._run_limits(context).max_run_cost
+            if cap > 0:
+                spent = float(parent.usage.get("cost", 0.0))
+
+        # A zero run cap leaves the requested budget unchanged.
+        remaining = cap - spent if cap > 0 else math.inf
+        child_budget = min(budget, remaining)
+        if child_budget <= 0:
+            raise BudgetExceededError("The parent run has no budget left for a subagent.")
+        return task, child_budget, untrusted
 
     async def spawn_agent(
         self,
@@ -51,108 +134,11 @@ class SubagentsMixin(RuntimeHost):
         workspace_id: str = "",
         principal: Optional[Principal] = None,
     ) -> Dict[str, Any]:
-        """
-        Run a native subagent with an explicitly bounded capability set.
-
-        The child inherits the authenticated Principal and workspace rather
-        than an implicit system identity, and can only narrow them:
-        - tools: `allowed_tools` (default all) ∩ workspace policy, and every
-          call still goes through the PolicyEngine and the ToolGateway;
-        - permissions: the requested ones ∩ the Principal's role;
-        - budget: at most what the parent run has left;
-        - provenance: a child of a tainted parent starts tainted, so its HIGH
-          calls need approval too.
-
-        `worker_provider` and `checker` come from the engine routing, so the
-        Critic stays independent from the worker.
-        """
-        if principal is None:
-            raise PermissionError("Authenticated Principal is required for subagent execution.")
-
-        if not isinstance(principal, Principal):
-            raise PermissionError("Subagent Principal is invalid.")
-
-        if principal.workspace_id != workspace_id:
-            raise PermissionError("Principal workspace does not match subagent workspace.")
-
-        if budget <= 0:
-            raise ValueError("Subagent budget must be greater than zero.")
-
-        if not workspace_id:
-            raise ValueError("workspace_id is required.")
-
-        if not session_id:
-            raise ValueError("session_id is required.")
-
-        if not child_run_id:
-            raise ValueError("child_run_id is required.")
-
-        limits = RunLimits.from_env()
-        # A run cost cap of 0 is no cap: the subagent gets what it asks for.
-        parent_remaining = limits.max_run_cost if limits.max_run_cost > 0 else math.inf
-        inherit_untrusted = False
-
-        if parent_run_id:
-            parent_run = AgentStateManager.load_agent_run(
-                parent_run_id, session_id=session_id, workspace_id=workspace_id, principal_id=principal.id
-            )
-
-            if parent_run is None or parent_run.principal_id != principal.id:
-                raise PermissionError("Parent run does not belong to the authenticated Principal.")
-
-            parent_context = (parent_run.current_state or {}).get("worker_context") or {}
-
-            inherit_untrusted = bool(parent_context.get("untrusted_context"))
-
-            # A subagent of a spoken task is a spoken task too: its HIGH
-            # actions also wait for a human (ADR-021).
-            if self._input_channel(parent_context) == "voice":
-                task = {**task, "input_channel": "voice"}
-
-            parent_cap = self._run_limits(parent_context).max_run_cost
-            parent_remaining = parent_cap - float(parent_run.usage.get("cost", 0.0)) if parent_cap > 0 else math.inf
-
-        child_budget = min(budget, parent_remaining)
-
-        if child_budget <= 0:
-            raise BudgetExceededError("The parent run has no budget left for a subagent.")
-
-        try:
-            resource_profile = ResourceManager.allocate(task.get("description", str(task)))
-        except Exception as exc:
-            raise RuntimeError(f"Unable to allocate resources for subagent execution: {exc}") from exc
-
-        runtime_seconds: float = resource_profile.max_runtime
-
-        if deadline is not None:
-            remaining = (deadline - utc_now()).total_seconds()
-
-            runtime_seconds = min(runtime_seconds, max(0.0, remaining))
-
-        if runtime_seconds <= 0:
-            raise TaskTimeoutError("Subagent deadline does not permit execution.")
-
-        role_permissions = [permission.value for permission in ROLE_PERMISSIONS.get(principal.role, [])]
-
-        capability_set = SubagentCapabilitySet.intersect(
-            parent=SubagentCapabilitySet(
-                allowed_tools=["*"],
-                allowed_scopes=[],
-                max_budget=child_budget,
-                max_runtime=int(runtime_seconds),
-                workspace=workspace_id,
-                permissions=role_permissions,
-            ),
-            delegated=SubagentCapabilitySet(
-                allowed_tools=list(allowed_tools or ["*"]),
-                allowed_scopes=[],
-                max_budget=child_budget,
-                max_runtime=int(runtime_seconds),
-                workspace=workspace_id,
-                permissions=list(permissions),
-            ),
-            policy=workspace_policy(workspace_id),
-        )
+        """Run a child under the authenticated principal with an independently routed worker and Critic."""
+        principal = _validate_request(principal, workspace_id, budget, session_id, child_run_id)
+        task, child_budget, inherit_untrusted = self._inherit_task(task, parent_run_id, session_id, principal, budget)
+        runtime_seconds = _runtime_seconds(task, deadline)
+        capability_set = _child_capabilities(principal, child_budget, runtime_seconds, allowed_tools, permissions)
 
         # The role is kept with the task, so the run tree shows it and a
         # resumed subagent goes back to the same worker (F8).
@@ -170,15 +156,15 @@ class SubagentsMixin(RuntimeHost):
             capabilities=capability_set,
         )
 
-        # The Nucleo draws each subagent as a moon of its parent run (F1).
-        EventDispatcher().dispatch(
-            "subagent.spawned",
-            run_id=child_run_id,
-            parent_run_id=parent_run_id,
-            session_id=session_id,
-            workspace_id=workspace_id,
-            role=role,
-        )
+        # Both events identify the same child in the Nucleo run tree.
+        event: Dict[str, Any] = {
+            "run_id": child_run_id,
+            "parent_run_id": parent_run_id,
+            "session_id": session_id,
+            "workspace_id": workspace_id,
+            "role": role,
+        }
+        EventDispatcher().dispatch("subagent.spawned", **event)
 
         from app.agent_engine.reply.streaming import streaming_answer
 
@@ -200,16 +186,8 @@ class SubagentsMixin(RuntimeHost):
                 parent_run_id=parent_run_id,
             )
 
-        EventDispatcher().dispatch(
-            "subagent.completed",
-            run_id=child_run_id,
-            parent_run_id=parent_run_id,
-            session_id=session_id,
-            workspace_id=workspace_id,
-            role=role,
-            # A finished subagent returns its answer; a stopped one a status.
-            details={"status": (result.get("status") or "COMPLETED" if isinstance(result, dict) else "COMPLETED")},
-        )
+        status = result.get("status") if isinstance(result, dict) else None
+        EventDispatcher().dispatch("subagent.completed", **event, details={"status": status or "COMPLETED"})
 
         return {
             "parent_run_id": parent_run_id,
