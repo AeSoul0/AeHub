@@ -11,7 +11,7 @@ import { mergePrices, type SettingField } from "@/lib/api/settings";
 import { chooseLanguage } from "@/lib/i18n";
 import { issueText } from "@/lib/nucleo/models";
 
-import { field, view } from "./settingsFixtures";
+import { field, view, routingIssue } from "./settingsFixtures";
 
 beforeEach(() => chooseLanguage("it"));
 
@@ -176,13 +176,7 @@ describe("Settings panels", () => {
                         setting: null,
                         params: {},
                     },
-                    {
-                        code: "routing_invalid",
-                        severity: "error",
-                        message: "Model roles are not valid: Critic equals Worker.",
-                        setting: null,
-                        params: { error: "Critic equals Worker." },
-                    },
+                    routingIssue(),
                 ]}
             />
         );

@@ -6,6 +6,7 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import { beforeEach, describe, expect, it } from "vitest";
 
 import VoicePage from "@/app/control-plane/voice/page";
+import type { Schemas } from "@/lib/api/types";
 import { chooseLanguage } from "@/lib/i18n";
 import type { SettingField, SettingsView } from "@/lib/api/settings";
 import {
@@ -18,27 +19,30 @@ import {
 } from "@/lib/nucleo/voice";
 
 import { stubFetch } from "./helpers";
-import { configuredSettings } from "./settingsFixtures";
+import { configuredSettings, piperStatus } from "./settingsFixtures";
 
 // These tests read the Italian interface; interface.test.tsx covers the English default.
 beforeEach(() => chooseLanguage("it"));
 
 const VOICE_ID = "Xb7hH8MSUJpSbSDYk0k2";
 
-// The Piper voice browser on the page (ADR-111): an empty catalogue.
-const PIPER_EMPTY = {
-    "GET /api/voice/piper/voices": () => ({
-        body: {
-            voices: [],
-            languages: [],
-            fetched_at: 1,
-            offline: false,
-            error: null,
-            selected: "it_IT-paola-medium",
-        },
-    }),
-    "GET /api/voice/piper/install": () => ({ body: { state: "idle" } }),
-};
+type PiperEntries = Partial<Pick<Schemas["PiperCatalog"], "voices" | "languages">>;
+
+function piperRoutes({ voices = [], languages = [] }: PiperEntries = {}) {
+    return {
+        "GET /api/voice/piper/voices": () => ({
+            body: {
+                voices,
+                languages,
+                fetched_at: 1,
+                offline: false,
+                error: null,
+                selected: "it_IT-paola-medium",
+            },
+        }),
+        "GET /api/voice/piper/install": () => ({ body: { state: "idle" } }),
+    };
+}
 
 function voiceField(name: string, value: string, options: string[] = []): SettingField {
     return {
@@ -110,18 +114,13 @@ function settingsView(
 }
 
 function status(overrides: Partial<VoiceStatus["tts"]> = {}): VoiceStatus {
+    const base = piperStatus();
     return {
-        enabled: true,
-        missing: [],
-        stt: { model: "base", language: "it" },
+        ...base,
         tts: {
-            engine: "piper",
-            piper_voice: "it_IT-paola-medium",
-            elevenlabs_voice: "",
-            elevenlabs_key: false,
+            ...base.tts,
             spacexai_key: false,
             spacexai_usd_per_million_chars: 15,
-            max_cloud_chars: 2500,
             ...overrides,
         },
         downloaded: {
@@ -168,21 +167,25 @@ describe("voice helpers", () => {
     });
 });
 
+function renderVoiceSettings(saved: Record<string, string>, catalog?: PiperEntries) {
+    let current = settingsView();
+    const fetch = stubFetch({
+        "GET /api/settings": () => ({ body: current }),
+        "PUT /api/settings": () => {
+            current = settingsView(saved);
+            return { body: current };
+        },
+        ...piperRoutes(catalog),
+        "GET /api/voice": () => ({ body: status() }),
+        "GET /api/desktop": () => ({ body: { desktop: false, keyring: false } }),
+    });
+    render(<VoicePage />);
+    return fetch;
+}
+
 describe("VoicePage", () => {
     it("saves the recognition model and shows the models on disk", async () => {
-        let current = settingsView();
-        const fetch = stubFetch({
-            "GET /api/settings": () => ({ body: current }),
-            "PUT /api/settings": () => {
-                current = settingsView({ AEHUB_STT_MODEL: "small" });
-                return { body: current };
-            },
-            ...PIPER_EMPTY,
-            "GET /api/voice": () => ({ body: status() }),
-            "GET /api/desktop": () => ({ body: { desktop: false, keyring: false } }),
-        });
-
-        render(<VoicePage />);
+        const fetch = renderVoiceSettings({ AEHUB_STT_MODEL: "small" });
 
         const model = await screen.findByRole("combobox", { name: "Modello" });
         expect(screen.getByText("attiva")).toBeInTheDocument();
@@ -209,7 +212,7 @@ describe("VoicePage", () => {
         let up = false;
         stubFetch({
             "GET /api/settings": () => ({ body: settingsView() }),
-            ...PIPER_EMPTY,
+            ...piperRoutes(),
             "GET /api/voice": () =>
                 up
                     ? { body: status() }
@@ -252,7 +255,7 @@ describe("VoicePage", () => {
                 });
                 return { body: current };
             },
-            ...PIPER_EMPTY,
+            ...piperRoutes(),
             "GET /api/voice": () => ({ body: status({ elevenlabs_key: true }) }),
             "GET /api/desktop": () => ({ body: { desktop: true, keyring: true } }),
             "GET /api/voice/elevenlabs/voices": () => ({
@@ -310,7 +313,7 @@ describe("VoicePage", () => {
                 });
                 return { body: current };
             },
-            ...PIPER_EMPTY,
+            ...piperRoutes(),
             "GET /api/voice": () => ({
                 body: status({ spacexai_key: false, spacexai_usd_per_million_chars: 15 }),
             }),
@@ -388,33 +391,10 @@ describe("VoicePage", () => {
     });
 
     it("chooses a wake word and its sensitivity; aurora says where its model goes", async () => {
-        let current = settingsView();
-        const fetch = stubFetch({
-            "GET /api/settings": () => ({ body: current }),
-            "PUT /api/settings": () => {
-                current = settingsView({
-                    AEHUB_WAKE_WORD: "aurora",
-                    AEHUB_WAKE_SENSITIVITY: "high",
-                });
-                return { body: current };
-            },
-            ...PIPER_EMPTY,
-            "GET /api/voice": () => ({
-                body: {
-                    ...status(),
-                    wake: {
-                        word: "off",
-                        label: "",
-                        threshold: 0.5,
-                        own_model_path: "/home/me/.cache/aehub/voice/wake/aurora.onnx",
-                        downloaded: { aurora: false },
-                    },
-                },
-            }),
-            "GET /api/desktop": () => ({ body: { desktop: false, keyring: false } }),
+        const fetch = renderVoiceSettings({
+            AEHUB_WAKE_WORD: "aurora",
+            AEHUB_WAKE_SENSITIVITY: "high",
         });
-
-        render(<VoicePage />);
 
         const word = await screen.findByRole("combobox", { name: "Parola" });
         expect(
@@ -455,7 +435,6 @@ describe("VoicePage", () => {
     });
 
     it("picks a voice in the Piper browser and saves it as the reply voice", async () => {
-        let current = settingsView();
         const lessac = {
             key: "en_US-lessac-high",
             name: "lessac",
@@ -469,27 +448,13 @@ describe("VoicePage", () => {
             bytes: 114 * 1024 * 1024,
             installed: true,
         };
-        const fetch = stubFetch({
-            "GET /api/settings": () => ({ body: current }),
-            "PUT /api/settings": () => {
-                current = settingsView({ AEHUB_TTS_VOICE: "en_US-lessac-high" });
-                return { body: current };
-            },
-            "GET /api/voice": () => ({ body: status() }),
-            "GET /api/desktop": () => ({ body: { desktop: false, keyring: false } }),
-            "GET /api/voice/piper/voices": () => ({
-                body: {
-                    voices: [lessac],
-                    languages: [{ family: "en", native: "English", english: "English", voices: 1 }],
-                    fetched_at: 1,
-                    offline: false,
-                    error: null,
-                    selected: "it_IT-paola-medium",
-                },
-            }),
-            "GET /api/voice/piper/install": () => ({ body: { state: "idle" } }),
-        });
-        render(<VoicePage />);
+        const fetch = renderVoiceSettings(
+            { AEHUB_TTS_VOICE: "en_US-lessac-high" },
+            {
+                voices: [lessac],
+                languages: [{ family: "en", native: "English", english: "English", voices: 1 }],
+            }
+        );
 
         expect(await screen.findByRole("link", { name: "Voci Piper" })).toBeInTheDocument();
         // The chosen voice's language has no voice here: every language is shown.

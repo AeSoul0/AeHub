@@ -18,7 +18,7 @@ import { applyInterface, chooseLanguage, useLanguage, type InterfaceState } from
 import { piperLanguage, previewText } from "@/lib/nucleo/voice";
 
 import { FakeEventSource, installEventSource, stubFetch } from "./helpers";
-import { configuredSettings } from "./settingsFixtures";
+import { configuredSettings, piperStatus } from "./settingsFixtures";
 
 vi.mock("next/link", () => import("./TestLink"));
 
@@ -294,19 +294,7 @@ describe("the voice keeps its own language", () => {
             "GET /api/voice/piper/voices": () => ({ status: 502, body: { detail: "offline" } }),
             "GET /api/voice/piper/install": () => ({ body: { state: "idle" } }),
             "GET /api/voice": () => ({
-                body: {
-                    enabled: true,
-                    missing: [],
-                    stt: { model: "base", language: "it" },
-                    tts: {
-                        engine: "piper",
-                        piper_voice: "it_IT-paola-medium",
-                        elevenlabs_voice: "",
-                        elevenlabs_key: false,
-                        max_cloud_chars: 2500,
-                    },
-                    downloaded: { whisper: [], piper: [] },
-                },
+                body: piperStatus(),
             }),
             "GET /api/desktop": () => ({ body: { desktop: false, keyring: false } }),
         });

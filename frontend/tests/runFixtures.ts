@@ -4,6 +4,7 @@
  */
 import { vi } from "vitest";
 
+import type { RunDetail } from "@/components/control-plane/runDetailTypes";
 import type { EngineEvent } from "@/lib/nucleo/engine";
 import type { LiveView } from "@/lib/nucleo/runTypes";
 
@@ -33,6 +34,43 @@ export const LIMITS = {
     max_subagents: 3,
     monthly_budget: 30,
 };
+
+export function runDetail(overrides: Partial<RunDetail> = {}): RunDetail {
+    return {
+        estimate: null,
+        run_id: "run-1",
+        parent_run_id: null,
+        session_id: "s1",
+        principal_id: "u1",
+        role: "agent",
+        status: "running",
+        created_at: "2026-10-23T11:00:00",
+        updated_at: "2026-10-23T11:01:00",
+        task: { description: "Riassumi la pagina." },
+        attempts: 1,
+        turn: 2,
+        result: null,
+        error: null,
+        errors: [],
+        usage: {
+            cost: 0.01,
+            model_calls: 1,
+            tool_calls: 0,
+            total_tokens: 400,
+            active_seconds: 2,
+        },
+        untrusted_context: false,
+        exposed_tools: null,
+        pending_tool_call: null,
+        queued_tool_calls: [],
+        last_feedback: null,
+        observations: [],
+        audit: [],
+        plan: [],
+        subagents: [],
+        ...overrides,
+    };
+}
 
 export function liveView(extra: Partial<LiveView> = {}): LiveView {
     return { halted: false, halt_reason: null, limits: LIMITS, runs: [], ...extra };

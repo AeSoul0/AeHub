@@ -1,10 +1,36 @@
 /**
  * @file frontend/tests/settingsFixtures.ts
- * @description Editable fields, provider catalog and roles shared by settings scenarios.
+ * @description Editable fields, provider catalog and roles shared by settings and voice scenarios.
  */
 import type { SettingField, SettingsView } from "@/lib/api/settings";
 
 import { providers } from "./helpers";
+
+export function routingIssue(): SettingsView["issues"][number] {
+    return {
+        code: "routing_invalid",
+        severity: "error",
+        message: "Model roles are not valid: Critic equals Worker.",
+        setting: null,
+        params: { error: "Critic equals Worker." },
+    };
+}
+
+export function piperStatus() {
+    return {
+        enabled: true,
+        missing: [],
+        stt: { model: "base", language: "it" },
+        tts: {
+            engine: "piper" as const,
+            piper_voice: "it_IT-paola-medium",
+            elevenlabs_voice: "",
+            elevenlabs_key: false,
+            max_cloud_chars: 2500,
+        },
+        downloaded: { whisper: [], piper: [] },
+    };
+}
 
 export function field(overrides: Partial<SettingField> = {}): SettingField {
     return {

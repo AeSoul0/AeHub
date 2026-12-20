@@ -11,7 +11,7 @@ import { ApiError, putJson } from "@/lib/api/client";
 import { chooseLanguage } from "@/lib/i18n";
 
 import { stubFetch } from "./helpers";
-import { view, CATALOG } from "./settingsFixtures";
+import { view, CATALOG, routingIssue } from "./settingsFixtures";
 
 beforeEach(() => chooseLanguage("it"));
 
@@ -137,15 +137,7 @@ describe("First-run setup", () => {
     it("walks to the check, refuses while runs are blocked, then finishes", async () => {
         let current = view({
             ready: false,
-            issues: [
-                {
-                    code: "routing_invalid",
-                    severity: "error",
-                    message: "Model roles are not valid: Critic equals Worker.",
-                    setting: null,
-                    params: { error: "Critic equals Worker." },
-                },
-            ],
+            issues: [routingIssue()],
         });
 
         const fetch = stubFetch({
