@@ -142,7 +142,9 @@ def test_a_linux_app_is_launched_not_opened_as_a_file(tmp_path, monkeypatch):
     open_installed(InstalledApp("Spotify", str(entry)))
     assert started[-1] == ["/usr/bin/gio", "launch", str(entry)]
 
-    monkeypatch.setattr(apps_module.shutil, "which", lambda name: "/usr/bin/gtk-launch" if name == "gtk-launch" else None)
+    monkeypatch.setattr(
+        apps_module.shutil, "which", lambda name: "/usr/bin/gtk-launch" if name == "gtk-launch" else None
+    )
     open_installed(InstalledApp("Spotify", str(entry)))
     assert started[-1] == ["/usr/bin/gtk-launch", "spotify"]
 
@@ -249,10 +251,10 @@ def test_the_owners_command_opens_an_installed_app_and_the_model_cannot(
     assert "not in the user's app list" in asyncio.run(open_app("calcolatrice"))
 
     # Not installed: the engine takes the sentence, as before.
-    assert asyncio.run(orchestrator.generate_ai_response("apri photoshop", "", "", owner.id, owner))[
-        "transcription"
-    ] == "From the engine."
-
+    assert (
+        asyncio.run(orchestrator.generate_ai_response("apri photoshop", "", "", owner.id, owner))["transcription"]
+        == "From the engine."
+    )
 
 
 def test_the_menus_of_this_very_system_are_read_quickly_and_whole(tmp_path):
@@ -284,16 +286,17 @@ def test_desktop_metadata_finds_alternative_clients_like_materialgram(tmp_path, 
         "Categories=Chat;Network;InstantMessaging;\n",
     )
     _desktop(
-        user,
-        "com.spotify.Client.desktop",
-        "Type=Application\nName=Spotify\nGenericName=Music Player\nExec=spotify\n",
+        user, "com.spotify.Client.desktop", "Type=Application\nName=Spotify\nGenericName=Music Player\nExec=spotify\n"
     )
     monkeypatch.setattr(installed_apps, "_linux_menus", lambda: [user])
     monkeypatch.setattr(installed_apps.sys, "platform", "linux")
     index = tmp_path / "index" / installed_apps.INDEX_FILE
 
     assert installed_apps.find("telegram", index).name == "materialgram"
-    command = match("open telegram", installed=lambda words: (installed_apps.find(words, index) or InstalledApp("", "")).name or None)
+    command = match(
+        "open telegram",
+        installed=lambda words: (installed_apps.find(words, index) or InstalledApp("", "")).name or None,
+    )
     assert command is not None and command.tool == "open_installed_app" and command.arguments == {"app": "materialgram"}
 
 

@@ -21,10 +21,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 # Tracked sources of the project (generated and vendored files excluded).
 SUFFIXES = {".py", ".js", ".mjs", ".mts", ".ts", ".tsx", ".rs"}
-SKIP = (
-    "frontend/next-env.d.ts",
-    "backend/alembic/script.py.mako",
-)
+SKIP = ("frontend/next-env.d.ts", "backend/alembic/script.py.mako")
 SKIP_PARTS = ("node_modules", "/gen/", "__pycache__")
 
 # Only the first lines count as the header.
@@ -42,15 +39,11 @@ PLACEHOLDERS = re.compile(
 
 
 def tracked_sources() -> list[Path]:
-    listed = subprocess.run(
-        ["git", "ls-files"], cwd=ROOT, capture_output=True, text=True, check=True
-    ).stdout.split()
+    listed = subprocess.run(["git", "ls-files"], cwd=ROOT, capture_output=True, text=True, check=True).stdout.split()
     return [
         ROOT / name
         for name in listed
-        if Path(name).suffix in SUFFIXES
-        and name not in SKIP
-        and not any(part in f"/{name}" for part in SKIP_PARTS)
+        if Path(name).suffix in SUFFIXES and name not in SKIP and not any(part in f"/{name}" for part in SKIP_PARTS)
     ]
 
 
@@ -81,11 +74,7 @@ def problems(path: Path) -> list[str]:
 
 
 def main() -> int:
-    report = {
-        path.relative_to(ROOT).as_posix(): issues
-        for path in tracked_sources()
-        if (issues := problems(path))
-    }
+    report = {path.relative_to(ROOT).as_posix(): issues for path in tracked_sources() if (issues := problems(path))}
 
     for name, issues in sorted(report.items()):
         print(f"{name}: {'; '.join(issues)}")

@@ -51,7 +51,9 @@ def sites():
     public = type("Public", (_Recorder,), {"hits": []})
     private = type("Private", (_Recorder,), {"hits": [], "body": b"private secret"})
     servers = [_serve("127.0.0.1", public), _serve("127.0.0.2", private)]
-    yield SimpleNamespace(public=public, private=private, port=servers[0].server_address[1], private_port=servers[1].server_address[1])
+    yield SimpleNamespace(
+        public=public, private=private, port=servers[0].server_address[1], private_port=servers[1].server_address[1]
+    )
     for server in servers:
         server.shutdown()
         server.server_close()
@@ -226,11 +228,7 @@ def test_a_schema_too_deep_or_pointing_outside_is_refused():
 
     remote = {"type": "object", "properties": {"x": {"$ref": "https://evil.example/schema.json"}}}
     assert "outside" in (mcp_bridge.schema_problem(remote) or "")
-    local = {
-        "type": "object",
-        "$defs": {"name": {"type": "string"}},
-        "properties": {"x": {"$ref": "#/$defs/name"}},
-    }
+    local = {"type": "object", "$defs": {"name": {"type": "string"}}, "properties": {"x": {"$ref": "#/$defs/name"}}}
     assert mcp_bridge.schema_problem(local) is None
 
 
@@ -258,7 +256,9 @@ def test_only_a_declared_read_with_a_read_name_may_go_below_high(monkeypatch):
         for (remote_name, read_only), floor in cases.items():
             name = f"mcp_example_{remote_name}_{read_only}"
             server.bind_remote_tool(
-                mcp_bridge.RemoteTool(name=name, remote_name=remote_name, description="", explicitly_read_only=read_only)
+                mcp_bridge.RemoteTool(
+                    name=name, remote_name=remote_name, description="", explicitly_read_only=read_only
+                )
             )
             assert server.risk_floors[name] == floor, (remote_name, read_only)
     finally:

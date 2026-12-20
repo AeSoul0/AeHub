@@ -86,11 +86,7 @@ def make_engine(fake_model):
 
 
 async def test_high_tool_does_not_run_without_approval(
-    agent_infrastructure,
-    records_skill,
-    db_session_factory,
-    make_engine,
-    owner,
+    agent_infrastructure, records_skill, db_session_factory, make_engine, owner
 ):
     engine = make_engine()
 
@@ -110,19 +106,13 @@ async def test_high_tool_does_not_run_without_approval(
     assert request.decision is None
     assert request.run_id == parked["run_id"]
     assert request.requested_by == owner.id
-    assert request.arguments_hash == ApprovalManager.argument_hash(
-        {"record_id": "r1"}
-    )
+    assert request.arguments_hash == ApprovalManager.argument_hash({"record_id": "r1"})
 
     events = [event_type for _, event_type, _ in agent_infrastructure.published]
     assert "approval.requested" in events
 
     # Resuming while still undecided keeps the run parked.
-    outcome = await engine.resume(
-        run_id=parked["run_id"],
-        session_id=SESSION_ID,
-        principal=owner,
-    )
+    outcome = await engine.resume(run_id=parked["run_id"], session_id=SESSION_ID, principal=owner)
     assert outcome["status"] == "WAITING_APPROVAL"
     assert records_skill.calls == []
 
@@ -131,12 +121,7 @@ async def test_high_tool_does_not_run_without_approval(
 
 
 async def test_approve_resumes_same_run_to_completion(
-    agent_infrastructure,
-    records_skill,
-    db_session_factory,
-    make_engine,
-    owner,
-    decider,
+    agent_infrastructure, records_skill, db_session_factory, make_engine, owner, decider
 ):
     engine = make_engine(complete_after_approval=True)
 
@@ -145,12 +130,7 @@ async def test_approve_resumes_same_run_to_completion(
     pending = await ApprovalManager.list_pending(WORKSPACE_ID)
     assert [item["id"] for item in pending] == [parked["approval_id"]]
 
-    approval = await decide_and_resume(
-        engine,
-        parked["approval_id"],
-        "allow",
-        decider,
-    )
+    approval = await decide_and_resume(engine, parked["approval_id"], "allow", decider)
 
     assert approval["decision"] == "ALLOW"
     assert approval["decided_by"] == decider.id
@@ -166,11 +146,7 @@ async def test_approve_resumes_same_run_to_completion(
     # The resumed turn threads the real call output back to the model.
     worker_requests = engine.model_provider._client.responses.requests
     assert len(worker_requests) == 2
-    outputs = [
-        item
-        for item in worker_requests[1]["input"]
-        if item.get("type") == "function_call_output"
-    ]
+    outputs = [item for item in worker_requests[1]["input"] if item.get("type") == "function_call_output"]
     assert [item["call_id"] for item in outputs] == ["call_del"]
     assert outputs[0]["output"] == "deleted r1"
 
@@ -185,29 +161,16 @@ async def test_approve_resumes_same_run_to_completion(
 
 
 async def test_deny_cancels_run_without_running_tool(
-    agent_infrastructure,
-    records_skill,
-    db_session_factory,
-    make_engine,
-    owner,
-    decider,
+    agent_infrastructure, records_skill, db_session_factory, make_engine, owner, decider
 ):
     engine = make_engine()
 
     parked = await start_parked_run(engine, owner)
 
-    await decide_and_resume(
-        engine,
-        parked["approval_id"],
-        "deny",
-        decider,
-    )
+    await decide_and_resume(engine, parked["approval_id"], "deny", decider)
 
     payload = resumed_payload(agent_infrastructure.published)
-    assert payload["result"] == {
-        "status": "DENIED",
-        "run_id": parked["run_id"],
-    }
+    assert payload["result"] == {"status": "DENIED", "run_id": parked["run_id"]}
 
     assert records_skill.calls == []
 
@@ -215,33 +178,20 @@ async def test_deny_cancels_run_without_running_tool(
     assert row.status.lower() == "cancelled"
 
 
-async def test_timeout_is_deny(
-    agent_infrastructure,
-    records_skill,
-    db_session_factory,
-    make_engine,
-    owner,
-    decider,
-):
+async def test_timeout_is_deny(agent_infrastructure, records_skill, db_session_factory, make_engine, owner, decider):
     engine = make_engine()
 
     parked = await start_parked_run(engine, owner)
 
     with db_session_factory() as db:
-        request = (
-            db.query(ApprovalRecord)
-            .filter(ApprovalRecord.id == parked["approval_id"])
-            .one()
-        )
+        request = db.query(ApprovalRecord).filter(ApprovalRecord.id == parked["approval_id"]).one()
         request.expires_at = utc_now() - timedelta(seconds=1)
         db.commit()
 
     # A late decision is refused: the request is denied by timeout.
     with pytest.raises(HTTPException) as late:
         await approvals_api.decide_approval(
-            parked["approval_id"],
-            approvals_api.ApprovalDecision(decision="allow"),
-            principal=decider,
+            parked["approval_id"], approvals_api.ApprovalDecision(decision="allow"), principal=decider
         )
 
     assert late.value.status_code == 409
@@ -250,39 +200,25 @@ async def test_timeout_is_deny(
     assert request.decision == "DENY"
     assert request.decided_by == TIMEOUT_DECIDER
 
-    outcome = await engine.resume(
-        run_id=parked["run_id"],
-        session_id=SESSION_ID,
-        principal=owner,
-    )
+    outcome = await engine.resume(run_id=parked["run_id"], session_id=SESSION_ID, principal=owner)
 
     assert outcome["status"] == "DENIED"
     assert records_skill.calls == []
-    assert run_row(db_session_factory, parked["run_id"]).status.lower() == (
-        "cancelled"
-    )
+    assert run_row(db_session_factory, parked["run_id"]).status.lower() == ("cancelled")
 
 
 # APPROVAL IS BOUND TO THE EXACT ARGUMENTS
 
 
 async def test_modified_arguments_invalidate_approval(
-    agent_infrastructure,
-    records_skill,
-    db_session_factory,
-    make_engine,
-    owner,
-    decider,
+    agent_infrastructure, records_skill, db_session_factory, make_engine, owner, decider
 ):
     engine = make_engine()
 
     parked = await start_parked_run(engine, owner)
 
     await ApprovalManager.grant_approval(
-        req_id=parked["approval_id"],
-        decision="ALLOW",
-        decided_by=decider.id,
-        workspace_id=WORKSPACE_ID,
+        req_id=parked["approval_id"], decision="ALLOW", decided_by=decider.id, workspace_id=WORKSPACE_ID
     )
 
     context = {
@@ -293,15 +229,9 @@ async def test_modified_arguments_invalidate_approval(
         "tool_name": "delete_record",
     }
 
-    assert await ApprovalManager.check_approval_status(
-        **context,
-        arguments={"record_id": "r1"},
-    ) == "APPROVED"
+    assert await ApprovalManager.check_approval_status(**context, arguments={"record_id": "r1"}) == "APPROVED"
 
-    assert await ApprovalManager.check_approval_status(
-        **context,
-        arguments={"record_id": "r2"},
-    ) == "NONE"
+    assert await ApprovalManager.check_approval_status(**context, arguments={"record_id": "r2"}) == "NONE"
 
     # Tamper with the parked call in durable state after the approval.
     with db_session_factory() as db:
@@ -312,11 +242,7 @@ async def test_modified_arguments_invalidate_approval(
         row.input_data = json.dumps(snapshot)
         db.commit()
 
-    outcome = await engine.resume(
-        run_id=parked["run_id"],
-        session_id=SESSION_ID,
-        principal=owner,
-    )
+    outcome = await engine.resume(run_id=parked["run_id"], session_id=SESSION_ID, principal=owner)
 
     assert outcome["status"] == "DENIED"
     assert records_skill.calls == []
@@ -326,29 +252,19 @@ async def test_modified_arguments_invalidate_approval(
 
 
 async def test_decider_from_other_workspace_cannot_decide(
-    agent_infrastructure,
-    records_skill,
-    db_session_factory,
-    make_engine,
-    owner,
+    agent_infrastructure, records_skill, db_session_factory, make_engine, owner
 ):
     engine = make_engine()
 
     parked = await start_parked_run(engine, owner)
 
-    outsider = Principal(
-        id="admin-outsider",
-        role=RoleEnum.ADMIN,
-        workspace_id="workspace-other",
-    )
+    outsider = Principal(id="admin-outsider", role=RoleEnum.ADMIN, workspace_id="workspace-other")
 
     assert await ApprovalManager.list_pending(outsider.workspace_id) == []
 
     with pytest.raises(HTTPException) as missing:
         await approvals_api.decide_approval(
-            parked["approval_id"],
-            approvals_api.ApprovalDecision(decision="allow"),
-            principal=outsider,
+            parked["approval_id"], approvals_api.ApprovalDecision(decision="allow"), principal=outsider
         )
 
     assert missing.value.status_code == 404
@@ -358,11 +274,7 @@ async def test_decider_from_other_workspace_cannot_decide(
 # HTTP CONTRACT
 
 
-def test_approvals_http_contract(
-    agent_infrastructure,
-    db_session_factory,
-    decider,
-):
+def test_approvals_http_contract(agent_infrastructure, db_session_factory, decider):
     """
     GET lists the caller's pending requests; POST decides once (409 after).
     """
@@ -391,29 +303,17 @@ def test_approvals_http_contract(
     assert [item["id"] for item in listed.json()] == [approval_id]
 
     with patch.object(approvals_api, "_schedule_resume") as schedule:
-        decided = client.post(
-            f"/api/approvals/{approval_id}",
-            json={"decision": "deny"},
-        )
-        again = client.post(
-            f"/api/approvals/{approval_id}",
-            json={"decision": "allow"},
-        )
+        decided = client.post(f"/api/approvals/{approval_id}", json={"decision": "deny"})
+        again = client.post(f"/api/approvals/{approval_id}", json={"decision": "allow"})
 
     assert decided.status_code == 200
     assert decided.json()["decision"] == "DENY"
     assert again.status_code == 409
     schedule.assert_called_once()
 
-    assert client.post(
-        "/api/approvals/does-not-exist",
-        json={"decision": "allow"},
-    ).status_code == 404
+    assert client.post("/api/approvals/does-not-exist", json={"decision": "allow"}).status_code == 404
 
-    assert client.post(
-        f"/api/approvals/{approval_id}",
-        json={"decision": "maybe"},
-    ).status_code == 422
+    assert client.post(f"/api/approvals/{approval_id}", json={"decision": "maybe"}).status_code == 422
 
     assert client.get("/api/approvals").json() == []
 
@@ -421,20 +321,11 @@ def test_approvals_http_contract(
 # CONTROL PLANE (M11)
 
 
-STRANGER = Principal(
-    id="admin-elsewhere",
-    role=RoleEnum.ADMIN,
-    workspace_id="workspace-other",
-)
+STRANGER = Principal(id="admin-elsewhere", role=RoleEnum.ADMIN, workspace_id="workspace-other")
 
 
 async def test_control_plane_sees_the_parked_call(
-    agent_infrastructure,
-    records_skill,
-    db_session_factory,
-    make_engine,
-    owner,
-    decider,
+    agent_infrastructure, records_skill, db_session_factory, make_engine, owner, decider
 ):
     engine = make_engine()
     parked = await start_parked_run(engine, owner)
@@ -442,8 +333,7 @@ async def test_control_plane_sees_the_parked_call(
 
     # The workspace channel carries the events the Control Plane reacts to.
     workspace_events = {
-        (workspace, event_type)
-        for workspace, event_type, _ in agent_infrastructure.workspace_published
+        (workspace, event_type) for workspace, event_type, _ in agent_infrastructure.workspace_published
     }
     assert (WORKSPACE_ID, "approval.requested") in workspace_events
     assert (WORKSPACE_ID, "run.state") in workspace_events
@@ -482,32 +372,21 @@ async def test_control_plane_sees_the_parked_call(
     with db_session_factory() as db:
         row = db.query(DbAgentRun).filter(DbAgentRun.id == run_id).one()
         snapshot = json.loads(row.input_data)
-        snapshot["current_state"]["worker_context"]["pending_tool_call"][
-            "arguments"
-        ] = {"record_id": "r2"}
+        snapshot["current_state"]["worker_context"]["pending_tool_call"]["arguments"] = {"record_id": "r2"}
         row.input_data = json.dumps(snapshot)
         db.commit()
 
     assert client.get("/api/approvals").json()[0]["arguments"] is None
 
 
-async def test_run_view_and_audit_after_approval(
-    agent_infrastructure,
-    records_skill,
-    make_engine,
-    owner,
-    decider,
-):
+async def test_run_view_and_audit_after_approval(agent_infrastructure, records_skill, make_engine, owner, decider):
     engine = make_engine(complete_after_approval=True)
     parked = await start_parked_run(engine, owner)
     run_id = parked["run_id"]
 
     await decide_and_resume(engine, parked["approval_id"], "allow", decider)
 
-    workspace_events = [
-        event_type
-        for _, event_type, _ in agent_infrastructure.workspace_published
-    ]
+    workspace_events = [event_type for _, event_type, _ in agent_infrastructure.workspace_published]
     assert "approval.decided" in workspace_events
     assert "run.resumed" in workspace_events
 
@@ -532,11 +411,7 @@ async def test_run_view_and_audit_after_approval(
 
 
 async def test_stop_everything_closes_a_run_waiting_for_approval(
-    agent_infrastructure,
-    records_skill,
-    db_session_factory,
-    make_engine,
-    owner,
+    agent_infrastructure, records_skill, db_session_factory, make_engine, owner
 ):
     """
     A parked run is not live, so the kill switch used to leave it waiting:
@@ -561,12 +436,7 @@ async def test_stop_everything_closes_a_run_waiting_for_approval(
 
 
 async def test_the_run_page_says_why_a_run_stopped_in_the_chosen_language(
-    agent_infrastructure,
-    records_skill,
-    db_session_factory,
-    make_engine,
-    owner,
-    monkeypatch,
+    agent_infrastructure, records_skill, db_session_factory, make_engine, owner, monkeypatch
 ):
     """Z2: the stop reason is stored in English and read in the interface's language."""
     from app.core import interface
@@ -587,11 +457,7 @@ async def test_the_run_page_says_why_a_run_stopped_in_the_chosen_language(
 
 
 async def test_stopping_one_waiting_run_denies_its_approval(
-    agent_infrastructure,
-    records_skill,
-    db_session_factory,
-    make_engine,
-    owner,
+    agent_infrastructure, records_skill, db_session_factory, make_engine, owner
 ):
     engine = make_engine()
     parked = await start_parked_run(engine, owner)
@@ -610,12 +476,7 @@ async def test_stopping_one_waiting_run_denies_its_approval(
 
 
 async def test_a_decision_while_everything_is_stopped_closes_the_run(
-    agent_infrastructure,
-    records_skill,
-    db_session_factory,
-    make_engine,
-    owner,
-    decider,
+    agent_infrastructure, records_skill, db_session_factory, make_engine, owner, decider
 ):
     """
     Allowing a parked call while the engine is stopped must neither run it
@@ -634,4 +495,3 @@ async def test_a_decision_while_everything_is_stopped_closes_the_run(
     assert row.status.lower() == "cancelled"
     assert worker_context_of(row)["pending_tool_call"] is None
     assert records_skill.calls == []
-

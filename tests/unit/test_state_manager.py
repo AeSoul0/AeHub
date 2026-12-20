@@ -25,11 +25,7 @@ from app.domain.models.runtime_state import AgentRun as DbAgentRun
 
 
 def make_run(
-    *,
-    run_id="run-test",
-    session_id="session-test",
-    principal_id="user-1",
-    workspace_id="workspace-1",
+    *, run_id="run-test", session_id="session-test", principal_id="user-1", workspace_id="workspace-1"
 ) -> AgentRun:
     """
     Create a complete native AgentRun test object.
@@ -43,23 +39,12 @@ def make_run(
         principal_id=principal_id,
         role="user",
         status=AgentRunStatus.RUNNING,
-        metadata={
-            "source": "unit-test",
-        },
-        current_state={
-            "turn": 1,
-            "worker_context": {
-                "task": {
-                    "description": "test",
-                },
-            },
-        },
+        metadata={"source": "unit-test"},
+        current_state={"turn": 1, "worker_context": {"task": {"description": "test"}}},
         messages=[],
         task_attempts=1,
         errors=[],
-        usage={
-            "tokens": 10,
-        },
+        usage={"tokens": 10},
         created_at=now,
         updated_at=now,
     )
@@ -184,10 +169,7 @@ def test_load_agent_run_restores_snapshot(db):
     store_run(db, run)
 
     restored = AgentStateManager.load_agent_run(
-        run.run_id,
-        session_id=run.session_id,
-        workspace_id=run.workspace_id,
-        principal_id=run.principal_id,
+        run.run_id, session_id=run.session_id, workspace_id=run.workspace_id, principal_id=run.principal_id
     )
 
     assert restored is not None
@@ -208,10 +190,7 @@ def test_load_agent_run_rejects_session_mismatch(db):
 
     with pytest.raises(PermissionError, match="session"):
         AgentStateManager.load_agent_run(
-            run.run_id,
-            session_id="other-session",
-            workspace_id=run.workspace_id,
-            principal_id=run.principal_id,
+            run.run_id, session_id="other-session", workspace_id=run.workspace_id, principal_id=run.principal_id
         )
 
 
@@ -225,10 +204,7 @@ def test_load_agent_run_rejects_workspace_mismatch(db):
 
     with pytest.raises(PermissionError, match="workspace"):
         AgentStateManager.load_agent_run(
-            run.run_id,
-            session_id=run.session_id,
-            workspace_id="other-workspace",
-            principal_id=run.principal_id,
+            run.run_id, session_id=run.session_id, workspace_id="other-workspace", principal_id=run.principal_id
         )
 
 
@@ -242,10 +218,7 @@ def test_load_agent_run_rejects_principal_mismatch(db):
 
     with pytest.raises(PermissionError, match="principal"):
         AgentStateManager.load_agent_run(
-            run.run_id,
-            session_id=run.session_id,
-            workspace_id=run.workspace_id,
-            principal_id="other-user",
+            run.run_id, session_id=run.session_id, workspace_id=run.workspace_id, principal_id="other-user"
         )
 
 
@@ -276,10 +249,7 @@ def test_legacy_record_rejects_authenticated_workspace_resume(db):
 
     with pytest.raises(PermissionError, match="workspace"):
         AgentStateManager.load_agent_run(
-            run.run_id,
-            session_id=run.session_id,
-            workspace_id=run.workspace_id,
-            principal_id=run.principal_id,
+            run.run_id, session_id=run.session_id, workspace_id=run.workspace_id, principal_id=run.principal_id
         )
 
 

@@ -86,21 +86,20 @@ def test_output_guardrail_has_no_false_positives(text):
 # into .pytest_cache, where secret scanners (Trivy in CI) flag them.
 SECRET_CASES = [
     pytest.param(secret, kind, id=f"{index}-{kind}")
-    for index, (secret, kind) in enumerate([
-        ("sk-proj-" + "A1b2C3d4E5f6G7h8I9j0K1l2M3n4", "openai_api_key"),
-        ("sk-" + "abcdefghijklmnopqrstuvwxyz012345", "openai_api_key"),
-        ("sk-ant-api03-" + "Zx9" * 10, "anthropic_api_key"),
-        ("gsk_" + "a1B2c3D4e5F6g7H8i9J0k1L2", "groq_api_key"),
-        ("ghp_" + "A" * 36, "github_token"),
-        ("AKIA" + "ABCDEFGHIJKLMNOP", "aws_access_key_id"),
-        ("AIza" + "B" * 35, "google_api_key"),
-        ("xoxb-" + "123456789012-abcdefABCDEF", "slack_token"),
-        ("sk_live_" + "C" * 24, "stripe_key"),
-        (
-            "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJ1c2VyLTEifQ.c2lnbmF0dXJlLXZhbHVl",
-            "jwt",
-        ),
-    ])
+    for index, (secret, kind) in enumerate(
+        [
+            ("sk-proj-" + "A1b2C3d4E5f6G7h8I9j0K1l2M3n4", "openai_api_key"),
+            ("sk-" + "abcdefghijklmnopqrstuvwxyz012345", "openai_api_key"),
+            ("sk-ant-api03-" + "Zx9" * 10, "anthropic_api_key"),
+            ("gsk_" + "a1B2c3D4e5F6g7H8i9J0k1L2", "groq_api_key"),
+            ("ghp_" + "A" * 36, "github_token"),
+            ("AKIA" + "ABCDEFGHIJKLMNOP", "aws_access_key_id"),
+            ("AIza" + "B" * 35, "google_api_key"),
+            ("xoxb-" + "123456789012-abcdefABCDEF", "slack_token"),
+            ("sk_live_" + "C" * 24, "stripe_key"),
+            ("eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJ1c2VyLTEifQ.c2lnbmF0dXJlLXZhbHVl", "jwt"),
+        ]
+    )
 ]
 
 
@@ -115,11 +114,7 @@ def test_output_guardrail_redacts_secrets(secret, kind):
 
 
 def test_output_guardrail_redacts_private_key_block():
-    key = (
-        "-----BEGIN RSA PRIVATE KEY-----\n"
-        "MIIEowIBAAKCAQEAx1y2z3\n"
-        "-----END RSA PRIVATE KEY-----"
-    )
+    key = "-----BEGIN RSA PRIVATE KEY-----\nMIIEowIBAAKCAQEAx1y2z3\n-----END RSA PRIVATE KEY-----"
 
     redacted = OutputGuardrail.validate(f"key:\n{key}\nend")
 
@@ -207,16 +202,10 @@ def test_tool_guardrail_blocks_catastrophic_commands(command):
 
 def test_tool_guardrail_checks_python_code_arguments():
     with pytest.raises(GuardrailException):
-        ToolGuardrail.validate_pre_execution(
-            "execute_python_code",
-            {"code": "import os\nos.system('rm -rf /')"},
-        )
+        ToolGuardrail.validate_pre_execution("execute_python_code", {"code": "import os\nos.system('rm -rf /')"})
 
     with pytest.raises(GuardrailException):
-        ToolGuardrail.validate_pre_execution(
-            "execute_python_code",
-            {"code": "import shutil; shutil.rmtree('/')"},
-        )
+        ToolGuardrail.validate_pre_execution("execute_python_code", {"code": "import shutil; shutil.rmtree('/')"})
 
 
 def test_tool_guardrail_ignores_non_command_arguments():
@@ -257,10 +246,7 @@ def test_resource_access_blocks_ssrf(url):
 
 def test_resource_access_checks_urls_in_any_argument():
     with pytest.raises(GuardrailException):
-        ToolGuardrail.validate_resource_access(
-            NETWORK_SPEC,
-            {"options": {"callback": "http://169.254.169.254/"}},
-        )
+        ToolGuardrail.validate_resource_access(NETWORK_SPEC, {"options": {"callback": "http://169.254.169.254/"}})
 
 
 def test_resource_access_allows_public_urls(monkeypatch):
@@ -276,10 +262,7 @@ def test_ssrf_rejects_host_with_any_private_record(monkeypatch):
     # DNS answers with a public and a private address: rejected.
     monkeypatch.setattr(
         "app.core.ssrf_protector.socket.getaddrinfo",
-        lambda host, port: [
-            (None, None, None, None, ("93.184.216.34", 0)),
-            (None, None, None, None, ("10.0.0.1", 0)),
-        ],
+        lambda host, port: [(None, None, None, None, ("93.184.216.34", 0)), (None, None, None, None, ("10.0.0.1", 0))],
     )
 
     with pytest.raises(SSRFError):

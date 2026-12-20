@@ -76,12 +76,9 @@ async def test_a_picked_file_is_read_from_its_path(folder):
     assert attachments[1]["media_type"] == "image/png"
 
 
-@pytest.mark.parametrize("path,code", [
-    ("{root}/.env", 403),
-    ("/etc/hostname", 403),
-    ("{root}/tool.exe", 422),
-    ("{root}/missing.md", 404),
-])
+@pytest.mark.parametrize(
+    "path,code", [("{root}/.env", 403), ("/etc/hostname", 403), ("{root}/tool.exe", 422), ("{root}/missing.md", 404)]
+)
 async def test_a_picked_file_keeps_the_guardrails(folder, path, code):
     with pytest.raises(HTTPException) as error:
         await read_attachments([], (), ADMIN, [path.format(root=folder)])

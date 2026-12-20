@@ -200,9 +200,7 @@ def test_check_now_is_never_answered_with_silence():
     offer = rust_function(MAIN.read_text(encoding="utf-8"), "offer_update")
     none = offer[offer.index("Ok(None) =>") : offer.index("Err(error) =>")]
     failed = offer[
-        offer.index("Err(error) =>") : offer.index(
-            "if STOPPING.load(Ordering::SeqCst) {\n            return;"
-        )
+        offer.index("Err(error) =>") : offer.index("if STOPPING.load(Ordering::SeqCst) {\n            return;")
     ]
     # The signed manifest has no update for this system yet.
     assert "check == Check::Asked" in none and "No update for this system is ready yet" in none
@@ -296,9 +294,7 @@ def test_a_release_without_notes_keeps_the_bare_title(tmp_path):
 
     # No file, an empty one, one without bullet points: the dialog shows no notes.
     assert module.manifest("v1.0.3", tmp_path)["notes"] == "ÆHub v1.0.3"
-    assert (
-        module.manifest("v1.0.3", tmp_path, notes=tmp_path / "missing.md")["notes"] == "ÆHub v1.0.3"
-    )
+    assert module.manifest("v1.0.3", tmp_path, notes=tmp_path / "missing.md")["notes"] == "ÆHub v1.0.3"
     empty = tmp_path / "empty.md"
     empty.write_text("# ÆHub 1.0.3\n\nJust a paragraph.\n", encoding="utf-8")
     assert module.manifest("v1.0.3", tmp_path, notes=empty)["notes"] == "ÆHub v1.0.3"
@@ -312,7 +308,5 @@ def test_a_release_without_notes_keeps_the_bare_title(tmp_path):
 
 def test_the_release_passes_its_notes_to_the_manifest():
     workflow = PUBLISH.read_text(encoding="utf-8")
-    assert re.search(
-        r'release_manifest\.py .*--notes "docs/releases/\$\{GITHUB_REF_NAME#v\}\.md"', workflow
-    )
+    assert re.search(r'release_manifest\.py .*--notes "docs/releases/\$\{GITHUB_REF_NAME#v\}\.md"', workflow)
     assert (RELEASES / "README.md").is_file()

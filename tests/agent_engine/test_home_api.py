@@ -262,10 +262,7 @@ def test_a_wrong_device_file_keeps_the_page_working(home, tmp_path, monkeypatch)
 def test_a_command_is_the_tool_through_the_gateway(home, db_session_factory):
     client = _declare(LIGHT, LAMP)
 
-    response = client.post(
-        "/api/home/devices/living_light/command",
-        json={"action": "on", "brightness": 50},
-    )
+    response = client.post("/api/home/devices/living_light/command", json={"action": "on", "brightness": 50})
 
     assert response.status_code == 200, response.text
     assert home.messages == [("z2m/living_light/set", json.dumps({"state": "ON", "brightness": 127}))]
@@ -308,10 +305,7 @@ def test_unlocking_needs_the_confirmation(home, db_session_factory):
 def test_the_confirmation_is_the_approval_of_that_call(home, db_session_factory):
     client = _declare(DOOR)
 
-    response = client.post(
-        "/api/home/devices/front_door/command",
-        json={"action": "unlock", "confirm": True},
-    )
+    response = client.post("/api/home/devices/front_door/command", json={"action": "unlock", "confirm": True})
 
     assert response.status_code == 200, response.text
     assert home.messages == [("z2m/front_door/set", json.dumps({"state": "UNLOCK"}))]

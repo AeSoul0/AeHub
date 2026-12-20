@@ -54,20 +54,11 @@ def make_tool(
 
 
 def make_proposal(tool_name: str = "safe_tool") -> ToolProposal:
-    return ToolProposal(
-        tool_call_id="call-1",
-        tool_name=tool_name,
-        arguments={},
-        run_id="run-1",
-    )
+    return ToolProposal(tool_call_id="call-1", tool_name=tool_name, arguments={}, run_id="run-1")
 
 
 def test_principal_instantiation():
-    principal = Principal(
-        id="usr-123",
-        role="user",
-        workspace_id="ws-99",
-    )
+    principal = Principal(id="usr-123", role="user", workspace_id="ws-99")
 
     assert principal.id == "usr-123"
     assert principal.role.value == "user"
@@ -175,10 +166,7 @@ def test_capability_intersection_narrows_tools_budget_runtime_and_permissions():
         max_budget=20,
         max_runtime=120,
         workspace="ws-1",
-        permissions=[
-            Permission.EXECUTE_SAFE_TOOL.value,
-            Permission.READ_MEMORY.value,
-        ],
+        permissions=[Permission.EXECUTE_SAFE_TOOL.value, Permission.READ_MEMORY.value],
     )
 
     delegated = SubagentCapabilitySet(
@@ -187,16 +175,10 @@ def test_capability_intersection_narrows_tools_budget_runtime_and_permissions():
         max_budget=5,
         max_runtime=30,
         workspace="ws-1",
-        permissions=[
-            Permission.EXECUTE_SAFE_TOOL.value,
-        ],
+        permissions=[Permission.EXECUTE_SAFE_TOOL.value],
     )
 
-    effective = SubagentCapabilitySet.intersect(
-        parent,
-        delegated,
-        WorkspacePolicy(workspace_id="ws-1"),
-    )
+    effective = SubagentCapabilitySet.intersect(parent, delegated, WorkspacePolicy(workspace_id="ws-1"))
 
     assert effective.allowed_tools == ["safe_tool"]
     assert effective.allowed_scopes == ["workspace"]
@@ -226,11 +208,7 @@ def test_capability_intersection_rejects_cross_workspace_delegation():
     )
 
     with pytest.raises(ValueError, match="workspace"):
-        SubagentCapabilitySet.intersect(
-            parent,
-            delegated,
-            WorkspacePolicy(),
-        )
+        SubagentCapabilitySet.intersect(parent, delegated, WorkspacePolicy())
 
 
 def test_validate_expired_session_returns_none():

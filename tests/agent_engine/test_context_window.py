@@ -96,10 +96,7 @@ def test_the_budget_never_exceeds_what_the_smallest_model_can_read(monkeypatch):
     assert ContextBudget.from_env().total == DEFAULT_CONTEXT_BUDGET
 
     # A small local model in a chain: a run may fail over to it mid-way.
-    monkeypatch.setenv(
-        "AEHUB_MODEL_ROLES",
-        json.dumps({"architect": ["anthropic:claude-opus-5-5", "local:qwen3:8b"]}),
-    )
+    monkeypatch.setenv("AEHUB_MODEL_ROLES", json.dumps({"architect": ["anthropic:claude-opus-5-5", "local:qwen3:8b"]}))
     monkeypatch.setenv("AEHUB_MODEL_CONTEXT", json.dumps({"qwen3:8b": 16_384}))
     assert window_budget() == int(16_384 * WINDOW_SHARE)
     assert ContextBudget.from_env().total == int(16_384 * WINDOW_SHARE)
@@ -158,12 +155,7 @@ async def _run(runtime: AgentRuntime, worker, checker, session: str, principal: 
 
 @pytest.mark.parametrize(("input_tokens", "compacted"), [(int(DEFAULT_WINDOW * 0.7), True), (2_000, False)])
 async def test_a_run_past_the_threshold_compacts_its_session_when_it_ends(
-    agent_infrastructure,
-    db_session_factory,
-    fake_model,
-    memory_on,
-    input_tokens,
-    compacted,
+    agent_infrastructure, db_session_factory, fake_model, memory_on, input_tokens, compacted
 ):
     principal = Principal(id="user-087", role=RoleEnum.USER, workspace_id="workspace-087")
     session = f"session-087-{compacted}"
@@ -181,10 +173,7 @@ async def test_a_run_past_the_threshold_compacts_its_session_when_it_ends(
     with db_session_factory() as db:
         run_id = db.query(DbAgentRun).filter(DbAgentRun.session_id == session).one().id
     run = AgentStateManager.load_agent_run(
-        run_id,
-        session_id=session,
-        workspace_id=principal.workspace_id,
-        principal_id=principal.id,
+        run_id, session_id=session, workspace_id=principal.workspace_id, principal_id=principal.id
     )
     assert run.usage["peak_context_fill"] == pytest.approx(input_tokens / DEFAULT_WINDOW, abs=1e-3)
 
@@ -201,7 +190,9 @@ async def test_a_run_past_the_threshold_compacts_its_session_when_it_ends(
 def test_a_guessed_window_is_named_by_the_configuration_check(monkeypatch):
     from app.core.settings_service import check_configuration
 
-    monkeypatch.setenv("AEHUB_MODEL_ROLES", json.dumps({"architect": ["local:qwen3:8b"], "critic": ["anthropic:claude-opus-5-5"]}))
+    monkeypatch.setenv(
+        "AEHUB_MODEL_ROLES", json.dumps({"architect": ["local:qwen3:8b"], "critic": ["anthropic:claude-opus-5-5"]})
+    )
     [issue] = [issue for issue in check_configuration() if issue.code == "window_unknown"]
     assert issue.severity == "info" and issue.setting == "AEHUB_MODEL_CONTEXT"
     assert issue.params["models"] == "local:qwen3:8b"

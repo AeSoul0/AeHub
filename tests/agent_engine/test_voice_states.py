@@ -75,9 +75,7 @@ async def test_a_draft_says_its_state(published):
     await draft.set_state(REFINING)
     await draft.set_state("other")
     # One event per change, and nothing for a state that is not one.
-    assert [data for kind, data in published if kind == "answer.state"] == [
-        {"state": REFINING, "command_id": "c-1"}
-    ]
+    assert [data for kind, data in published if kind == "answer.state"] == [{"state": REFINING, "command_id": "c-1"}]
 
 
 def worker(role: Role) -> Any:
@@ -296,7 +294,9 @@ def quiet(monkeypatch):
 
 
 async def test_a_reply_said_live_is_not_said_again(monkeypatch, published, quiet):
-    monkeypatch.setattr(respond, "get_agent_engine", AsyncMock(return_value=engine("Sono ÆHub.", live_text="Sono ÆHub.")))
+    monkeypatch.setattr(
+        respond, "get_agent_engine", AsyncMock(return_value=engine("Sono ÆHub.", live_text="Sono ÆHub."))
+    )
     reply = await orchestrator.generate_ai_response(
         "chi sei?", "", "", "s", principal=OWNER, delivery="live", command_id="c-1"
     )

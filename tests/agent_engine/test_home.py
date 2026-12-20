@@ -240,10 +240,7 @@ async def test_light_by_voice_runs(home, admin, fake_model):
 async def test_unlocking_a_door_waits_for_approval(home, admin, fake_model, db_session_factory, channel):
     engine = _engine(
         fake_model,
-        [
-            fake_model.function_call("call_1", "home_unlock", {"device": "front_door"}),
-            fake_model.text("Porta aperta."),
-        ],
+        [fake_model.function_call("call_1", "home_unlock", {"device": "front_door"}), fake_model.text("Porta aperta.")],
     )
 
     await engine.run(session_id="s1", task="Apri la porta d'ingresso.", principal=admin, input_channel=channel)
@@ -271,8 +268,7 @@ async def test_message_reaches_a_real_broker(tmp_path, monkeypatch):
     workspace.mkdir()
     devices = tmp_path / "home.json"
     devices.write_text(
-        json.dumps({"devices": [{"id": "test_light", "type": "light", "topic": topic}]}),
-        encoding="utf-8",
+        json.dumps({"devices": [{"id": "test_light", "type": "light", "topic": topic}]}), encoding="utf-8"
     )
     monkeypatch.setenv("AEHUB_ALLOWED_DIRS", str(workspace))
     monkeypatch.setenv("AEHUB_HOME_DEVICES", str(devices))

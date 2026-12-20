@@ -48,13 +48,7 @@ NOT_FROM_THE_FRONTEND = {
     "/redoc": "FastAPI's API reference, for a developer.",
 }
 
-HELPER_METHODS = {
-    "getJson": "GET",
-    "postJson": "POST",
-    "postForm": "POST",
-    "putJson": "PUT",
-    "deleteJson": "DELETE",
-}
+HELPER_METHODS = {"getJson": "GET", "postJson": "POST", "postForm": "POST", "putJson": "PUT", "deleteJson": "DELETE"}
 
 # An address starts with /api/, or with a constant of the file (`${path}/events`).
 _START = r"(?:/api/|\$\{\w+\}/)"
@@ -127,10 +121,7 @@ def _normalize(address: str, constants: Dict[str, str]) -> str:
 
 
 def _pattern(route: str) -> re.Pattern:
-    parts = [
-        "[^/]+" if part.startswith("{") and part.endswith("}") else re.escape(part)
-        for part in route.split("/")
-    ]
+    parts = ["[^/]+" if part.startswith("{") and part.endswith("}") else re.escape(part) for part in route.split("/")]
     return re.compile("^" + "/".join(parts) + "$")
 
 
@@ -194,9 +185,7 @@ def test_the_frontend_calls_addresses():
 
 def test_every_address_the_frontend_calls_is_a_route():
     routes = _routes()
-    missing = sorted(
-        {f"{name}: {address}" for name, address, _ in _addresses() if _matching(address, routes) is None}
-    )
+    missing = sorted({f"{name}: {address}" for name, address, _ in _addresses() if _matching(address, routes) is None})
     assert not missing, f"The frontend calls addresses the backend does not serve: {missing}"
 
 
@@ -246,8 +235,7 @@ def test_every_route_has_a_caller_in_the_frontend_or_a_reason():
             unused += [f"{method} {route}" for method in sorted(methods - used)]
 
     assert not unused, (
-        "Routes the frontend never calls: give each a caller, or a reason in NOT_FROM_THE_FRONTEND: "
-        f"{unused}"
+        f"Routes the frontend never calls: give each a caller, or a reason in NOT_FROM_THE_FRONTEND: {unused}"
     )
 
 
@@ -257,4 +245,3 @@ def test_the_reasons_are_for_real_routes_the_frontend_does_not_call():
     for route in NOT_FROM_THE_FRONTEND:
         assert route in routes, f"{route} is not a route any more"
         assert not _callers(route, addresses), f"{route} has a caller now: remove its reason"
-

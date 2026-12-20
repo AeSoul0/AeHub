@@ -292,10 +292,7 @@ def test_settings_http_contract(agent_infrastructure, db_session_factory, monkey
         assert audit.principal_id == ADMIN.id
 
     # An invalid batch changes nothing.
-    refused = admin.put(
-        "/api/settings",
-        json={"values": {"AEHUB_RUN_MAX_COST": "1", "AEHUB_MONTHLY_BUDGET": "-5"}},
-    )
+    refused = admin.put("/api/settings", json={"values": {"AEHUB_RUN_MAX_COST": "1", "AEHUB_MONTHLY_BUDGET": "-5"}})
     assert refused.status_code == 422
     assert set(refused.json()["detail"]["errors"]) == {"AEHUB_MONTHLY_BUDGET"}
     assert RunLimits.from_env().max_run_cost == 0.75
@@ -384,10 +381,7 @@ class ScriptedOpenAI:
 
 
 async def test_onboarding_from_empty_database_to_first_completed_run(
-    agent_infrastructure,
-    db_session_factory,
-    fake_model,
-    monkeypatch,
+    agent_infrastructure, db_session_factory, fake_model, monkeypatch
 ):
     # The first run goes through the Critic too (a simple answer would skip it).
     monkeypatch.setenv("AEHUB_CRITIC_SIMPLE", "check")
@@ -406,8 +400,7 @@ async def test_onboarding_from_empty_database_to_first_completed_run(
 
     # 2. A Critic equal to the Worker is refused before it is saved.
     same = admin.put(
-        "/api/settings",
-        json={"values": {"OPENAI_MODEL": "onboard-worker", "AEHUB_CHECKER_MODEL": "onboard-worker"}},
+        "/api/settings", json={"values": {"OPENAI_MODEL": "onboard-worker", "AEHUB_CHECKER_MODEL": "onboard-worker"}}
     )
     assert same.status_code == 422
     assert "routing" in same.json()["detail"]["errors"]
@@ -423,10 +416,7 @@ async def test_onboarding_from_empty_database_to_first_completed_run(
                 "OPENAI_MODEL": "onboard-worker",
                 "AEHUB_CHECKER_MODEL": "onboard-critic",
                 "AEHUB_MODEL_PRICES": json.dumps(
-                    {
-                        "onboard-worker": {"input": 1.0, "output": 4.0},
-                        "onboard-critic": {"input": 0.5, "output": 2.0},
-                    }
+                    {"onboard-worker": {"input": 1.0, "output": 4.0}, "onboard-critic": {"input": 0.5, "output": 2.0}}
                 ),
                 "AEHUB_MONTHLY_BUDGET": "5",
                 "AEHUB_RUN_MAX_COST": "1",
@@ -458,17 +448,10 @@ async def test_onboarding_from_empty_database_to_first_completed_run(
 
     with patch("openai.AsyncOpenAI", fake_openai):
         engine = await get_agent_engine()
-        result = await engine.run(
-            session_id="session-onboarding",
-            task="How much is 2 + 2?",
-            principal=ADMIN,
-        )
+        result = await engine.run(session_id="session-onboarding", task="How much is 2 + 2?", principal=ADMIN)
 
     assert result.result == "2 + 2 = 4."
-    assert [request["model"] for request in fake_openai.requests] == [
-        "onboard-worker",
-        "onboard-critic",
-    ]
+    assert [request["model"] for request in fake_openai.requests] == ["onboard-worker", "onboard-critic"]
     assert set(fake_openai.api_keys) == {FAKE_OPENAI_KEY}
 
     with db_session_factory() as db:

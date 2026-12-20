@@ -159,10 +159,7 @@ def routing(**chains: List[str]) -> RoutingConfig:
     """
     return RoutingConfig(
         chains={
-            role: tuple(
-                ModelTarget.parse(entry)
-                for entry in chains.get(role.value, [f"local:unused-{role.value}"])
-            )
+            role: tuple(ModelTarget.parse(entry) for entry in chains.get(role.value, [f"local:unused-{role.value}"]))
             for role in Role
         }
     )
@@ -171,12 +168,9 @@ def routing(**chains: List[str]) -> RoutingConfig:
 # EXIT: FAILOVER MID-RUN WITHOUT RE-RUNNING TOOLS
 
 
-async def test_failover_mid_run_finishes_on_b_without_repeating_tools(
-    pinger, user, fake_model, db_session_factory
-):
+async def test_failover_mid_run_finishes_on_b_without_repeating_tools(pinger, user, fake_model, db_session_factory):
     provider_a = fake_model.adapter(
-        [fake_model.function_call("call_1", "ping", {"target": "a"}, usage=(2, 1))],
-        model_name="model-a",
+        [fake_model.function_call("call_1", "ping", {"target": "a"}, usage=(2, 1))], model_name="model-a"
     )
     flaky = FlakyResponses(provider_a._client.responses.scripted)
     provider_a._client.responses = flaky
@@ -184,28 +178,16 @@ async def test_failover_mid_run_finishes_on_b_without_repeating_tools(
     provider_b = chat_adapter("model-b", [chat_text("Pinged a.")])
     critic = fake_model.checker([fake_model.accept()])
 
-    providers = {
-        "openai:model-a": provider_a,
-        "openrouter:model-b": provider_b,
-        "local:fake-critic": critic,
-    }
+    providers = {"openai:model-a": provider_a, "openrouter:model-b": provider_b, "local:fake-critic": critic}
 
     router = ModelRouter(
-        routing(
-            architect=["openai:model-a", "openrouter:model-b"],
-            critic=["local:fake-critic"],
-        ),
-        factory=lambda target: providers.get(target.label)
-        or fake_model.adapter([], model_name=target.model),
+        routing(architect=["openai:model-a", "openrouter:model-b"], critic=["local:fake-critic"]),
+        factory=lambda target: providers.get(target.label) or fake_model.adapter([], model_name=target.model),
     )
 
     engine = AgentEngine(router=router, runtime=AgentRuntime())
 
-    result = await engine.run(
-        session_id=SESSION_ID,
-        task="Implement a ping of host a.",
-        principal=user,
-    )
+    result = await engine.run(session_id=SESSION_ID, task="Implement a ping of host a.", principal=user)
 
     assert result.result == "Pinged a."
 
@@ -218,11 +200,7 @@ async def test_failover_mid_run_finishes_on_b_without_repeating_tools(
     roles = [message["role"] for message in chat_request["messages"]]
     assert roles == ["system", "user", "assistant", "tool"]
     assert chat_request["messages"][2]["tool_calls"][0]["id"] == "call_1"
-    assert chat_request["messages"][3] == {
-        "role": "tool",
-        "tool_call_id": "call_1",
-        "content": "pong a",
-    }
+    assert chat_request["messages"][3] == {"role": "tool", "tool_call_id": "call_1", "content": "pong a"}
     assert chat_request["tools"][0]["function"]["name"] == "ping"
 
     with db_session_factory() as db:
@@ -241,9 +219,9 @@ async def test_run_fails_closed_when_every_provider_is_down(pinger, user, fake_m
 
     router = ModelRouter(
         routing(architect=["openai:model-a"], critic=["local:fake-critic"]),
-        factory=lambda target: provider_a
-        if target.model == "model-a"
-        else fake_model.adapter([], model_name=target.model),
+        factory=lambda target: (
+            provider_a if target.model == "model-a" else fake_model.adapter([], model_name=target.model)
+        ),
     )
 
     engine = AgentEngine(router=router, runtime=AgentRuntime())
@@ -292,10 +270,7 @@ async def test_open_breaker_skips_the_provider(fake_model, monkeypatch):
     provider_a._client.responses = down
     provider_b = chat_adapter("model-b", [chat_text("one"), chat_text("two")])
 
-    failover = FailoverProvider(
-        Role.FAST_WORKER,
-        [("openai:model-a", provider_a), ("openrouter:model-b", provider_b)],
-    )
+    failover = FailoverProvider(Role.FAST_WORKER, [("openai:model-a", provider_a), ("openrouter:model-b", provider_b)])
 
     first = await failover.generate({"task": {"description": "x"}})
     second = await failover.generate({"task": {"description": "x"}})
@@ -322,12 +297,7 @@ async def test_failover_raises_when_the_chain_is_exhausted(fake_model):
 
 def test_router_rejects_a_critic_shared_with_an_implementer():
     with pytest.raises(RoutingConfigError, match="Critic and fast_worker share"):
-        ModelRouter(
-            routing(
-                fast_worker=["openrouter:same-model"],
-                critic=["openrouter:other", "openai:same-model"],
-            )
-        )
+        ModelRouter(routing(fast_worker=["openrouter:same-model"], critic=["openrouter:other", "openai:same-model"]))
 
 
 def test_default_config_without_a_critic_model_is_rejected(monkeypatch):
@@ -342,30 +312,19 @@ def test_default_config_without_a_critic_model_is_rejected(monkeypatch):
 
 def test_injected_providers_must_differ(fake_model):
     with pytest.raises(RoutingConfigError, match="same model"):
-        AgentEngine(
-            model_provider=fake_model.adapter([]),
-            checker_provider=fake_model.adapter([]),
-        )
+        AgentEngine(model_provider=fake_model.adapter([]), checker_provider=fake_model.adapter([]))
 
 
 def test_routing_config_from_env(monkeypatch):
     monkeypatch.setenv(
         "AEHUB_MODEL_ROLES",
-        json.dumps(
-            {
-                "architect": ["openrouter:arch-1", "openai:arch-2"],
-                "critic": "local:critic-1",
-            }
-        ),
+        json.dumps({"architect": ["openrouter:arch-1", "openai:arch-2"], "critic": "local:critic-1"}),
     )
     monkeypatch.setenv("OPENAI_MODEL", "default-model")
 
     config = RoutingConfig.from_env()
 
-    assert [target.label for target in config.chain(Role.ARCHITECT)] == [
-        "openrouter:arch-1",
-        "openai:arch-2",
-    ]
+    assert [target.label for target in config.chain(Role.ARCHITECT)] == ["openrouter:arch-1", "openai:arch-2"]
     assert [target.label for target in config.chain(Role.CRITIC)] == ["local:critic-1"]
     assert [target.label for target in config.chain(Role.TRIAGE)] == ["openai:default-model"]
 
@@ -418,20 +377,11 @@ async def test_engine_routes_simple_tasks_to_the_triage_chain(pinger, user, fake
     critic = fake_model.checker([fake_model.accept()])
     architect = fake_model.adapter([], model_name="big-model")
 
-    providers = {
-        "local:cheap-model": triage,
-        "local:fake-critic": critic,
-        "openrouter:big-model": architect,
-    }
+    providers = {"local:cheap-model": triage, "local:fake-critic": critic, "openrouter:big-model": architect}
 
     router = ModelRouter(
-        routing(
-            triage=["local:cheap-model"],
-            architect=["openrouter:big-model"],
-            critic=["local:fake-critic"],
-        ),
-        factory=lambda target: providers.get(target.label)
-        or fake_model.adapter([], model_name=target.model),
+        routing(triage=["local:cheap-model"], architect=["openrouter:big-model"], critic=["local:fake-critic"]),
+        factory=lambda target: providers.get(target.label) or fake_model.adapter([], model_name=target.model),
     )
 
     engine = AgentEngine(router=router, runtime=AgentRuntime())

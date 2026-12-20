@@ -21,11 +21,7 @@ spec = importlib.util.spec_from_file_location("translate", ROOT / "scripts" / "t
 translate = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(translate)
 
-ENGLISH = {
-    "nucleo.TEXT.draft": "draft",
-    "nucleo.TEXT.expires": "Expires in {0} min",
-    "nucleo.TEXT.of": "{1} of {0}",
-}
+ENGLISH = {"nucleo.TEXT.draft": "draft", "nucleo.TEXT.expires": "Expires in {0} min", "nucleo.TEXT.of": "{1} of {0}"}
 FRENCH = {
     "nucleo.TEXT.draft": "brouillon",
     "nucleo.TEXT.expires": "Expire dans {0} min",

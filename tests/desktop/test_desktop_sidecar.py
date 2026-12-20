@@ -64,17 +64,13 @@ def test_install_to_first_approved_run(tmp_path):
 
         assert client.get("/api/desktop").json() == {"desktop": True, "keyring": True}
         foreign = client.put(
-            "/api/desktop/secrets",
-            json={"OPENROUTER_API_KEY": "sk-or-x"},
-            headers={"Origin": "http://localhost:9999"},
+            "/api/desktop/secrets", json={"OPENROUTER_API_KEY": "sk-or-x"}, headers={"Origin": "http://localhost:9999"}
         )
         assert foreign.status_code == 403
 
         # --- 3. onboarding ----------------------------------------------
         saved = client.put(
-            "/api/desktop/secrets",
-            json={"OPENROUTER_API_KEY": "sk-or-desktop-test"},
-            headers={"Origin": origin},
+            "/api/desktop/secrets", json={"OPENROUTER_API_KEY": "sk-or-desktop-test"}, headers={"Origin": origin}
         )
         assert saved.status_code == 200, saved.text
         keyring = json.loads((tmp_path / "launcher" / "keyring.json").read_text())
@@ -83,10 +79,7 @@ def test_install_to_first_approved_run(tmp_path):
         harness.onboard_client(client)
 
         # --- 4. first run: HIGH call waits for the owner -----------------
-        asked = client.post(
-            "/api/orchestrator/ask",
-            data={"text": "Run echo hello in the sandbox shell."},
-        )
+        asked = client.post("/api/orchestrator/ask", data={"text": "Run echo hello in the sandbox shell."})
         assert asked.status_code == 200, asked.text
 
         pending = harness.wait_for(lambda: client.get("/api/approvals").json(), 60, "the approval request")
@@ -110,7 +103,6 @@ def test_install_to_first_approved_run(tmp_path):
 
 
 # BROWSER SMOKE (M11 leftover, done in M15)
-
 
 
 @harness.requires_browser()
@@ -249,8 +241,7 @@ def test_browser_smoke_every_page_fits(tmp_path):
 
             for width, height in ((1280, 860), (375, 812)):
                 sized = browser.new_context(
-                    viewport={"width": width, "height": height},
-                    storage_state=context.storage_state(),
+                    viewport={"width": width, "height": height}, storage_state=context.storage_state()
                 )
 
                 for path in PAGES:
@@ -261,9 +252,11 @@ def test_browser_smoke_every_page_fits(tmp_path):
                     view.on("pageerror", lambda error, seen=seen: seen.append(f"script error: {error}"))
                     view.on(
                         "response",
-                        lambda response, seen=seen: response.status >= 400
-                        and not any(part in response.url for part in EXPECTED_FAILURES)
-                        and seen.append(f"{response.status} {response.url.replace(app.origin, '')}"),
+                        lambda response, seen=seen: (
+                            response.status >= 400
+                            and not any(part in response.url for part in EXPECTED_FAILURES)
+                            and seen.append(f"{response.status} {response.url.replace(app.origin, '')}")
+                        ),
                     )
                     view.goto(f"{app.origin}{path}")
                     view.wait_for_load_state("networkidle")
@@ -319,17 +312,14 @@ def test_browser_tools_page_fits_a_phone_in_every_docker_state(tmp_path):
             for language in ("en", "it"):
                 for state in DOCKER_STATES:
                     sized = browser.new_context(
-                        viewport={"width": 375, "height": 812},
-                        storage_state=context.storage_state(),
+                        viewport={"width": 375, "height": 812}, storage_state=context.storage_state()
                     )
 
                     def tools(route, _request, state=state, language=language):
                         body = route.fetch().json()
                         body["sandbox"]["state"] = state
                         body["sandbox"]["docker"] = state in ("service", "ready")
-                        body["sandbox"]["python_without_docker"].update(
-                            available=True, downloaded=False
-                        )
+                        body["sandbox"]["python_without_docker"].update(available=True, downloaded=False)
                         route.fulfill(json=body)
                         served.append(f"{language} {state}")
 
@@ -365,7 +355,6 @@ def test_browser_tools_page_fits_a_phone_in_every_docker_state(tmp_path):
     # Every state really reached the page, in both languages.
     assert sorted(set(served)) == sorted(f"{lang} {state}" for lang in ("en", "it") for state in DOCKER_STATES)
     assert problems == [], "\n".join(problems)
-
 
 
 DOCUMENT = b"# Field notes\n\nThe zebra gate code is 4417. It opens the north paddock.\n"
@@ -464,9 +453,7 @@ def test_browser_smoke_daily_use(tmp_path):
 
             # 5. The conversation is in the history.
             conversation.get_by_role("button", name="HISTORY").click()
-            expect(conversation.get_by_text("Run echo hello in the sandbox shell.").first).to_be_visible(
-                timeout=30_000
-            )
+            expect(conversation.get_by_text("Run echo hello in the sandbox shell.").first).to_be_visible(timeout=30_000)
             conversation.get_by_role("group", name="Conversation view").get_by_role("button").first.click()
 
             # 6. STOP EVERYTHING on a run waiting for approval, then resume.

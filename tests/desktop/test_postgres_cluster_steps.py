@@ -390,7 +390,6 @@ def test_a_stop_that_times_out_moves_on_to_an_immediate_one(cluster, binaries, m
     assert [call[call.index("-m") + 1] for call in binaries.ran("pg_ctl", "stop")] == ["fast", "immediate"]
 
 
-
 def test_the_programs_run_next_to_the_cluster_not_where_the_app_started(cluster, binaries, tmp_path, monkeypatch):
     """
     Run as an administrator on Windows, initdb restarts itself with a
@@ -411,7 +410,6 @@ def test_the_programs_run_next_to_the_cluster_not_where_the_app_started(cluster,
     initdb = binaries.calls.index(binaries.ran("initdb")[0])
     assert binaries.cwds[initdb] == str(cluster.data_dir.parent)
     assert list(elsewhere.iterdir()) == []
-
 
 
 def test_a_pid_file_naming_another_program_is_stale(tmp_path):
@@ -440,9 +438,7 @@ def test_a_pid_file_with_a_folder_outside_utf8_still_names_the_server(tmp_path, 
     cluster = EmbeddedPostgres(bin_dir=tmp_path / "bin", data_dir=tmp_path / "pgdata", password="pw")
     cluster.data_dir.mkdir()
     folder = "C:\\Users\\Utente d'\xc6\\AppData\\Local\\\xc6Hub\\data"
-    (cluster.data_dir / "postmaster.pid").write_bytes(
-        b"4242\n" + folder.encode("cp1252") + b"\n1765360000\n5432\n"
-    )
+    (cluster.data_dir / "postmaster.pid").write_bytes(b"4242\n" + folder.encode("cp1252") + b"\n1765360000\n5432\n")
 
     class Server:
         def __init__(self, pid: int) -> None:
@@ -451,12 +447,16 @@ def test_a_pid_file_with_a_folder_outside_utf8_still_names_the_server(tmp_path, 
         def name(self) -> str:
             return "postgres.exe"
 
-    monkeypatch.setitem(sys.modules, "psutil", types.SimpleNamespace(
-        Process=Server,
-        NoSuchProcess=ProcessLookupError,
-        ZombieProcess=ChildProcessError,
-        AccessDenied=PermissionError,
-    ))
+    monkeypatch.setitem(
+        sys.modules,
+        "psutil",
+        types.SimpleNamespace(
+            Process=Server,
+            NoSuchProcess=ProcessLookupError,
+            ZombieProcess=ChildProcessError,
+            AccessDenied=PermissionError,
+        ),
+    )
 
     assert cluster._pid_is_postgres() is True
 

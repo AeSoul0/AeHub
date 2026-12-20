@@ -59,7 +59,7 @@ SECRETS: Dict[str, str] = {
     "AEHUB_LOCAL_API_KEY": "local OpenAI-compatible server (optional)",
     "ELEVENLABS_API_KEY": "ElevenLabs cloud voice (optional, ADR-024)",
     "XAI_API_KEY": "SpaceXAI (xAI) cloud voice (optional, ADR-038)",
-    "AEHUB_MCP_TOKENS": "MCP servers that need a login, as host=token,host=token or {\"host\": \"token\"} (optional, ADR-033)",
+    "AEHUB_MCP_TOKENS": 'MCP servers that need a login, as host=token,host=token or {"host": "token"} (optional, ADR-033)',
     "GOOGLE_CLIENT_ID": "Google OAuth client for Calendar and Gmail (optional, ADR-046)",
     "GOOGLE_CLIENT_SECRET": "Google OAuth client secret (optional, ADR-046)",
     "GOOGLE_REFRESH_TOKEN": "connected Google account, as STRUMENTI → Google shows it once (optional, ADR-046)",
@@ -304,9 +304,7 @@ def remove_env_keys(path: Path, keys: List[str]) -> None:
     kept = [
         line
         for line in path.read_text(encoding="utf-8").splitlines()
-        if line.strip().startswith("#")
-        or "=" not in line
-        or line.split("=", 1)[0].strip() not in keys
+        if line.strip().startswith("#") or "=" not in line or line.split("=", 1)[0].strip() not in keys
     ]
     path.write_text("\n".join(kept) + ("\n" if kept else ""), encoding="utf-8")
 
@@ -409,7 +407,9 @@ def ensure_sandbox_token(path: Path = ROOT_ENV) -> bool:
 def ensure_redis_password(path: Path = ROOT_ENV) -> bool:
     # Redis asks for a password (ADR-063). Redis and the backend read it, so
     # it stays in .env like the database password.
-    return _ensure_env_secret(path, "REDIS_PASSWORD", "Created by the ÆHub launcher: password of the local Redis container.")
+    return _ensure_env_secret(
+        path, "REDIS_PASSWORD", "Created by the ÆHub launcher: password of the local Redis container."
+    )
 
 
 def has_model_key(store: SecretStore) -> bool:
@@ -424,11 +424,7 @@ def prompt(question: str, secret: bool = False) -> str:
 
 
 def setup(
-    store: SecretStore,
-    ask: Ask = prompt,
-    root_env: Path = ROOT_ENV,
-    backend_env: Path = BACKEND_ENV,
-    root: Path = ROOT,
+    store: SecretStore, ask: Ask = prompt, root_env: Path = ROOT_ENV, backend_env: Path = BACKEND_ENV, root: Path = ROOT
 ) -> None:
     print(f"Keyring: {store.name}")
 
@@ -541,10 +537,7 @@ def up(store: SecretStore, build: bool = True, services: Optional[List[str]] = N
 
     leftovers = [key for key in SECRETS if read_env(BACKEND_ENV).get(key, "").strip().lower() not in PLACEHOLDERS]
     if leftovers:
-        print(
-            f"  ! {', '.join(leftovers)} still in backend/.env: the keyring values are used. "
-            "Run setup to move them."
-        )
+        print(f"  ! {', '.join(leftovers)} still in backend/.env: the keyring values are used. Run setup to move them.")
 
     # Installations set up before ADR-062 get their sandbox token here.
     if ensure_sandbox_token(ROOT_ENV):
@@ -582,7 +575,9 @@ def container_usage() -> List[str]:
         text=True,
         check=True,
     ).stdout.splitlines()
-    return [f"  {name:<28} RAM {memory:<24} CPU {cpu}" for name, memory, cpu in (row.split("\t") for row in rows if row)]
+    return [
+        f"  {name:<28} RAM {memory:<24} CPU {cpu}" for name, memory, cpu in (row.split("\t") for row in rows if row)
+    ]
 
 
 def _api(path: str, cookie: str = "", body: Optional[Dict[str, Any]] = None) -> Tuple[Any, str]:
@@ -643,10 +638,7 @@ def perf(store: SecretStore) -> int:
 
 
 def secrets_report(store: SecretStore) -> List[str]:
-    return [
-        f"  {key:<22} {'set' if store.get(key) else 'not set':<8} {purpose}"
-        for key, purpose in SECRETS.items()
-    ]
+    return [f"  {key:<22} {'set' if store.get(key) else 'not set':<8} {purpose}" for key, purpose in SECRETS.items()]
 
 
 # CLI
@@ -686,10 +678,7 @@ def main(argv: Optional[List[str]] = None) -> int:
             if not key:
                 raise LauncherError("No login key yet: run python scripts/aehub.py setup first.")
             print(key)
-            print(
-                "  (If you changed the key from SISTEMA, the new one shown there is the valid one.)",
-                file=sys.stderr,
-            )
+            print("  (If you changed the key from SISTEMA, the new one shown there is the valid one.)", file=sys.stderr)
 
     except LauncherError as exc:
         print(exc, file=sys.stderr)

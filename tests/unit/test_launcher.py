@@ -83,10 +83,7 @@ def test_migration_moves_keys_out_of_the_env_file(tmp_path):
     moved = aehub.migrate_env_secrets(store, env)
 
     assert sorted(moved) == ["AEHUB_SECRET_KEY", "OPENAI_API_KEY"]
-    assert store.values == {
-        "AEHUB_SECRET_KEY": "login-key-from-file",
-        "OPENAI_API_KEY": "sk-from-file",
-    }
+    assert store.values == {"AEHUB_SECRET_KEY": "login-key-from-file", "OPENAI_API_KEY": "sk-from-file"}
     # Placeholders are dropped, settings and comments stay.
     assert env.read_text(encoding="utf-8") == "# Created by make demo.\nOPENAI_MODEL=gpt-test\n"
 
@@ -152,11 +149,7 @@ def test_up_passes_keys_to_compose_through_the_environment(monkeypatch, tmp_path
     monkeypatch.delenv("GROQ_API_KEY", raising=False)
     monkeypatch.setattr(aehub, "BACKEND_ENV", tmp_path / "missing.env")
     monkeypatch.setattr(aehub.shutil, "which", lambda name: "/usr/bin/docker")
-    monkeypatch.setattr(
-        aehub.subprocess,
-        "run",
-        lambda command, **kwargs: calls.append((command, kwargs)),
-    )
+    monkeypatch.setattr(aehub.subprocess, "run", lambda command, **kwargs: calls.append((command, kwargs)))
 
     aehub.up(store, build=False, services=["backend"])
 
@@ -207,10 +200,7 @@ def test_compose_secrets_match_the_launcher():
 
 def test_cli_help_runs():
     result = subprocess.run(
-        [sys.executable, str(ROOT / "scripts" / "aehub.py"), "--help"],
-        capture_output=True,
-        text=True,
-        check=True,
+        [sys.executable, str(ROOT / "scripts" / "aehub.py"), "--help"], capture_output=True, text=True, check=True
     )
     assert "setup" in result.stdout and "login-key" in result.stdout
 

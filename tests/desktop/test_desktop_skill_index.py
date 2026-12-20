@@ -118,7 +118,9 @@ def test_hundreds_of_skills_none_unseen(tmp_path):
             run = harness.wait_for(lambda: harness.finished(client, run_id), 120, "the run to finish")
             assert run["status"] == "completed", run
 
-            assert "check the tides first" in asked.json()["transcription"] or "check the tides first" in json.dumps(run)
+            assert "check the tides first" in asked.json()["transcription"] or "check the tides first" in json.dumps(
+                run
+            )
 
             # What the model was shown: the two skill tools, the names, no description.
             first = {tool["function"]["name"]: tool["function"] for tool in model.offered[0]}
@@ -130,9 +132,7 @@ def test_hundreds_of_skills_none_unseen(tmp_path):
 
             # The wrong name was refused (not one of the names), the right one read.
             results = [
-                item.get("content") or ""
-                for item in model.requests[-2]["messages"]
-                if item.get("role") == "tool"
+                item.get("content") or "" for item in model.requests[-2]["messages"] if item.get("role") == "tool"
             ]
             assert len(results) == 3
             assert "skill-sailing" in results[1] and "MARKER-SAILING" not in results[1]

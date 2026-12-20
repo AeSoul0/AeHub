@@ -103,9 +103,7 @@ def test_a_screenshot_the_program_did_not_save_is_an_error(tmp_path, working_fol
     monkeypatch.setenv("FAKE_PROGRAM_LOG", str(tmp_path / "calls.jsonl"))
     # The program runs and succeeds, but writes nothing.
     monkeypatch.setattr(
-        system_skill.subprocess,
-        "run",
-        lambda command, **kwargs: REAL_RUN([sys.executable, "-c", "pass"], **kwargs),
+        system_skill.subprocess, "run", lambda command, **kwargs: REAL_RUN([sys.executable, "-c", "pass"], **kwargs)
     )
 
     with pytest.raises(system_skill.SystemCommandError, match="was not saved"):

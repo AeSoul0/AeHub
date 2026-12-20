@@ -80,9 +80,7 @@ def _client(provider: str, bodies: List[Dict[str, Any]]) -> Any:
 
     return genai.Client(
         api_key="test-only",
-        http_options=HttpOptions(
-            httpx_async_client=httpx.AsyncClient(transport=httpx.MockTransport(_handler(bodies)))
-        ),
+        http_options=HttpOptions(httpx_async_client=httpx.AsyncClient(transport=httpx.MockTransport(_handler(bodies)))),
     )
 
 

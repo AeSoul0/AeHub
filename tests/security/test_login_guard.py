@@ -96,4 +96,3 @@ def test_the_login_route_refuses_even_the_right_key_while_blocked(clock, monkeyp
 
         clock.now += 301
         assert client.post("/api/auth/login", json={"key": settings.AEHUB_SECRET_KEY}).status_code == 200
-

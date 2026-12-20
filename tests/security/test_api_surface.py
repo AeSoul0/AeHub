@@ -17,10 +17,7 @@ from starlette.routing import Mount, WebSocketRoute
 import main
 
 # Routes that hand the request to the agent engine (and so to the Gateway).
-AGENT_ENTRYPOINTS = {
-    ("POST", "/api/orchestrator/ask"),
-    ("POST", "/api/orchestrator/listen"),
-}
+AGENT_ENTRYPOINTS = {("POST", "/api/orchestrator/ask"), ("POST", "/api/orchestrator/listen")}
 
 # Session, control-plane and observability routes: they never run a tool.
 MANAGEMENT = {
@@ -206,12 +203,7 @@ MANAGEMENT = {
 }
 
 # FastAPI's generated documentation.
-DOCS = {
-    ("GET", "/docs"),
-    ("GET", "/docs/oauth2-redirect"),
-    ("GET", "/openapi.json"),
-    ("GET", "/redoc"),
-}
+DOCS = {("GET", "/docs"), ("GET", "/docs/oauth2-redirect"), ("GET", "/openapi.json"), ("GET", "/redoc")}
 
 
 def _walk(routes, prefix: str = ""):

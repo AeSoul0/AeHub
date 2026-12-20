@@ -82,9 +82,7 @@ def _pdf(*pages: str) -> bytes:
     for offset in offsets:
         out += f"{offset:010d} 00000 n \n".encode()
 
-    out += (
-        f"trailer\n<< /Size {len(objects) + 1} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n"
-    ).encode()
+    out += (f"trailer\n<< /Size {len(objects) + 1} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n").encode()
 
     return bytes(out)
 
@@ -99,12 +97,7 @@ def folder(tmp_path, monkeypatch) -> Path:
 
 @pytest.fixture
 def index(folder, db_session_factory) -> DocumentIndex:
-    return DocumentIndex(
-        WORKSPACE_ID,
-        root=folder,
-        embedder=HashingEmbedder(),
-        session_factory=db_session_factory,
-    )
+    return DocumentIndex(WORKSPACE_ID, root=folder, embedder=HashingEmbedder(), session_factory=db_session_factory)
 
 
 def write(root: Path, relative: str, content: str, mtime: float = 1_700_000_000) -> Path:
@@ -130,7 +123,7 @@ def test_long_text_is_cut_between_lines_with_overlap():
     assert chunks[0][0] == 1 and chunks[-1][1] == 100
 
     for first, last, text in chunks:
-        assert text == "\n".join(lines[first - 1:last])
+        assert text == "\n".join(lines[first - 1 : last])
         assert len(text) <= 1200
 
     for previous, following in zip(chunks, chunks[1:], strict=False):
@@ -147,10 +140,7 @@ def test_a_line_longer_than_a_chunk_is_split_on_its_own():
 
 
 def test_pdf_chunks_are_located_by_page():
-    assert extract_chunks("report.pdf", _pdf("Alpha page", "Beta page")) == [
-        ("p1", "Alpha page"),
-        ("p2", "Beta page"),
-    ]
+    assert extract_chunks("report.pdf", _pdf("Alpha page", "Beta page")) == [("p1", "Alpha page"), ("p2", "Beta page")]
 
 
 # INCREMENTAL INDEX
@@ -276,12 +266,7 @@ def test_document_chunks_are_untrusted_and_outside_user_memory(folder, index, db
 
     assert rows and all(row.trusted is False and row.principal_id == DOCUMENTS_PRINCIPAL for row in rows)
 
-    user_memory = MemoryStore(
-        WORKSPACE_ID,
-        "owner",
-        embedder=HashingEmbedder(),
-        session_factory=db_session_factory,
-    )
+    user_memory = MemoryStore(WORKSPACE_ID, "owner", embedder=HashingEmbedder(), session_factory=db_session_factory)
     assert user_memory.search("tomatoes water morning") == []
 
 

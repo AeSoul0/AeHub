@@ -126,6 +126,7 @@ else:
     out({"type": "result", "subtype": "success", "is_error": False, "usage": {"input_tokens": 80, "output_tokens": 12}})
 """
 
+
 def fake_claude(folder: Path, signed_in: bool) -> Path:
     """The fake program, as the installer (POSIX) or npm (Windows) leaves it."""
     folder.mkdir(parents=True, exist_ok=True)
@@ -197,7 +198,6 @@ def test_a_run_on_the_claude_plan(tmp_path):
     with harness.FakeModelServer() as model:
         engine = harness.Engine(tmp_path / "app", model, harness.EXPORT, env=plan_env(program))
         with harness.running_engine(engine), engine.client() as client:
-
             put = harness.onboard_client(client)
             status = client.get("/api/models/claude-code", params={"refresh": "true"}).json()
             assert status["check"] == {
@@ -373,7 +373,6 @@ def test_a_run_on_mistral(tmp_path):
             env={"MISTRAL_API_KEY": "mistral-test-key", "MISTRAL_BASE_URL": mistral_url},
         )
         with harness.running_engine(engine), engine.client() as client:
-
             put = harness.onboard_client(client)
             configured = use_plan(put, first=f"mistral:{harness.WORKER}")
             assert configured["ready"] is True, configured["issues"]
