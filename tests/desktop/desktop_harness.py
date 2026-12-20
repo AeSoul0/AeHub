@@ -30,9 +30,9 @@ from typing import Any, Callable, Dict, Iterator, List, Optional, Self, TypeVar
 
 import httpx
 import pytest
+from desktop_export import EXPORT as EXPORT
 
 BACKEND = Path(__file__).resolve().parents[2] / "backend"
-EXPORT = BACKEND.parent / "frontend" / "out"
 WORKER = "desk-worker"
 # The Nucleo with the agent switch on (ADR-117): the commands typed in the page go to the agents.
 AGENT_ON = "try { localStorage.setItem('aehub.nucleo.agent', 'on'); } catch (e) {}"

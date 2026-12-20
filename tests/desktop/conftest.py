@@ -4,13 +4,12 @@
 """
 
 import os
-from pathlib import Path
 from typing import Any, Iterator
 
 import pytest
 from desktop_browser import launch_chromium
+from desktop_export import EXPORT
 
-EXPORT = Path(__file__).resolve().parents[2] / "frontend" / "out"
 REQUIRED = os.getenv("AEHUB_BROWSER_SMOKE") == "1"
 
 

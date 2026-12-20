@@ -19,6 +19,18 @@ def launch_chromium(playwright: Any) -> Any:
         raise
 
 
+def localized_context(browser: Any, language: str, size: tuple[int, int], *, set_language: bool = True) -> Any:
+    """A fresh window can use the browser locale alone or also remember the app language."""
+    context = browser.new_context(
+        locale="it-IT" if language == "it" else "en-US", viewport={"width": size[0], "height": size[1]}
+    )
+    if set_language:
+        context.add_init_script(
+            f"try {{ localStorage.setItem('aehub.language', {json.dumps(language)}); }} catch (e) {{}}"
+        )
+    return context
+
+
 def launch_page(
     playwright: Any,
     language: str,
@@ -31,13 +43,7 @@ def launch_page(
 ) -> tuple[Any, Any, Any]:
     """Start an isolated browser, apply preferences before navigation and collect page failures."""
     browser = launch_chromium(playwright)
-    context = browser.new_context(
-        locale="it-IT" if language == "it" else "en-US", viewport={"width": size[0], "height": size[1]}
-    )
-    if set_language:
-        context.add_init_script(
-            f"try {{ localStorage.setItem('aehub.language', {json.dumps(language)}); }} catch (e) {{}}"
-        )
+    context = localized_context(browser, language, size, set_language=set_language)
     if init_script:
         context.add_init_script(init_script)
     page = context.new_page()

@@ -33,26 +33,15 @@ Chromium; skipped otherwise, unless AEHUB_BROWSER_SMOKE=1 asks for them.
 from __future__ import annotations
 
 import json
-import mimetypes
 import re
 from collections.abc import Iterator
-from pathlib import Path
 from typing import Any, Dict, List
 
 import pytest
+from desktop_browser import localized_context
+from desktop_export import LIMITS, interface_reply, serve_export
 
-ROOT = Path(__file__).resolve().parents[2]
-EXPORT = ROOT / "frontend" / "out"
 ORIGIN = "http://127.0.0.1:47131"
-
-LIMITS = {
-    "max_run_cost": 2,
-    "max_run_seconds": 900,
-    "max_failed_tool_calls": 10,
-    "max_files_modified": 20,
-    "max_subagents": 3,
-    "monthly_budget": 30,
-}
 
 # The backend's event stream, played by the test: the page's EventSource
 # is this one, and window.__aehubEmit sends it an event.
@@ -111,9 +100,7 @@ class App:
         self.spoken: List[str] = []
         self.pending: Dict[str, Any] = {}
         self.errors: List[str] = []
-        self.context = browser.new_context(
-            locale="it-IT" if language == "it" else "en-US", viewport={"width": size[0], "height": size[1]}
-        )
+        self.context = localized_context(browser, language, size, set_language=False)
         self.context.add_init_script(FAKE_STREAM)
         if voice is not None:
             # The voice switch as this window remembers it (ADR-087).
@@ -128,18 +115,9 @@ class App:
     # -- the backend ---------------------------------------------------------
 
     def _interface(self) -> Dict[str, Any]:
+        voice = "it_IT-paola-medium" if self.language == "it" else "en_US-amy-medium"
         return {
-            "language": self.language,
-            "languages": ["en", "it"],
-            "voice_language_warning": False,
-            "voice": {
-                "enabled": True,
-                "engine": "piper",
-                "name": "it_IT-paola-medium" if self.language == "it" else "en_US-amy-medium",
-                "language": self.language,
-                "barge_in": False,
-            },
-            "wake": {"word": "off", "label": "", "threshold": 0.5},
+            **interface_reply(self.language, voice=voice),
             # Two commands at once, as before the queue (roadmap point 5).
             "busy_messages": "parallel",
         }
@@ -149,14 +127,7 @@ class App:
         path = url.split("?", 1)[0]
         if path.startswith("/api/"):
             return self._api(route, path)
-        file = EXPORT / path.lstrip("/")
-        if path.endswith("/") or file.is_dir():
-            file = file / "index.html"
-        if not file.is_file():
-            html = file.with_suffix(".html")
-            file = html if html.is_file() else EXPORT / "index.html"
-        kind = mimetypes.guess_type(file.name)[0] or "application/octet-stream"
-        route.fulfill(status=200, content_type=kind, body=file.read_bytes())
+        return serve_export(route, path)
 
     def _api(self, route: Any, path: str) -> None:
         def json_reply(body: Any) -> None:

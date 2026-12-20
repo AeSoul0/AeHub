@@ -32,7 +32,6 @@ from __future__ import annotations
 
 import asyncio
 import json
-import mimetypes
 import sys
 import time
 from pathlib import Path
@@ -40,7 +39,8 @@ from typing import Any, Dict, List
 
 import desktop_harness as harness
 import pytest
-from desktop_browser import launch_chromium
+from desktop_browser import launch_chromium, localized_context
+from desktop_export import interface_reply, serve_export
 
 WINDOWS = sys.platform == "win32"
 ORIGIN = "http://127.0.0.1:47133"
@@ -218,12 +218,7 @@ class BusyEngine:
         self.answering = False
         self.checks = 0
         self.errors: List[str] = []
-        self.context = browser.new_context(
-            locale="it-IT" if language == "it" else "en-US", viewport={"width": size[0], "height": size[1]}
-        )
-        self.context.add_init_script(
-            f"try {{ localStorage.setItem('aehub.language', {json.dumps(language)}); }} catch (e) {{}}"
-        )
+        self.context = localized_context(browser, language, size)
         self.context.route(f"{ORIGIN}/**", self._serve)
         self.context.add_init_script(harness.AGENT_ON)
         self.page = self.context.new_page()
@@ -237,30 +232,11 @@ class BusyEngine:
                 return None  # the engine is busy: no answer, ever
             return route.fulfill(status=200, content_type="application/json", body='{"status": "ok"}')
         if path == "/api/interface":
-            body = {
-                "language": self.language,
-                "languages": ["en", "it"],
-                "voice_language_warning": False,
-                "voice": {
-                    "enabled": False,
-                    "engine": "piper",
-                    "name": "",
-                    "language": self.language,
-                    "barge_in": False,
-                },
-                "wake": {"word": "off", "label": "", "threshold": 0.5},
-            }
+            body = interface_reply(self.language)
             return route.fulfill(status=200, content_type="application/json", body=json.dumps(body))
         if path.startswith("/api/"):
             return route.fulfill(status=200, content_type="application/json", body="[]")
-        file = harness.EXPORT / path.lstrip("/")
-        if path.endswith("/") or file.is_dir():
-            file = file / "index.html"
-        if not file.is_file():
-            html = file.with_suffix(".html")
-            file = html if html.is_file() else harness.EXPORT / "index.html"
-        kind = mimetypes.guess_type(file.name)[0] or "application/octet-stream"
-        return route.fulfill(status=200, content_type=kind, body=file.read_bytes())
+        return serve_export(route, path)
 
     def close(self) -> None:
         self.context.close()
