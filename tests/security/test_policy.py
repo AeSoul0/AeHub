@@ -3,76 +3,45 @@
 @description Unit tests for the canonical PolicyEngine contract.
 """
 
-from app.contracts.models import ToolProposal, ToolSpec
+from gateway_test_data import make_proposal, policy_tool
+
 from app.core.security import BudgetState, PolicyEngine, Principal, TaskExecutionContext, WorkspacePolicy
 
 
-def make_tool(name: str = "safe_tool", risk: str = "LOW", *, requires_approval: bool = False) -> ToolSpec:
-    return ToolSpec(
-        name=name,
-        version="1",
-        description="test tool",
-        input_schema={},
-        output_schema={},
-        risk_level=risk,
-        permissions=[],
-        network_access=False,
-        filesystem_access=False,
-        max_runtime=10,
-        max_output=1000,
-        max_cost=0,
-        idempotent=False,
-        requires_approval=requires_approval,
-        sandbox_profile="default",
-        audit_policy="default",
+def decide(tool, *, user="u1", role="user", context=None):
+    return PolicyEngine.authorize_tool(
+        Principal(id=user, role=role, workspace_id="w1"),
+        tool,
+        make_proposal(tool.name),
+        WorkspacePolicy(workspace_id="w1"),
+        BudgetState(remaining=10),
+        context or TaskExecutionContext(workspace_id="w1"),
     )
-
-
-def make_proposal(tool_name: str = "safe_tool") -> ToolProposal:
-    return ToolProposal(tool_call_id="call-1", tool_name=tool_name, arguments={}, run_id="run-1")
 
 
 def test_policy_engine_allow_safe_tool():
-    principal = Principal(id="u1", role="user", workspace_id="w1")
-
-    decision = PolicyEngine.authorize_tool(
-        principal,
-        make_tool(),
-        make_proposal(),
-        WorkspacePolicy(workspace_id="w1"),
-        BudgetState(remaining=10),
-        TaskExecutionContext(workspace_id="w1"),
-    )
-
-    assert decision.decision == "ALLOW"
+    assert decide(policy_tool()).decision == "ALLOW"
 
 
 def test_policy_engine_deny_sensitive_tool_without_permission():
-    principal = Principal(id="u1", role="user", workspace_id="w1")
-
-    decision = PolicyEngine.authorize_tool(
-        principal,
-        make_tool(name="dangerous_tool", risk="HIGH"),
-        make_proposal("dangerous_tool"),
-        WorkspacePolicy(workspace_id="w1"),
-        BudgetState(remaining=10),
-        TaskExecutionContext(workspace_id="w1"),
-    )
-
+    decision = decide(policy_tool("dangerous_tool", "HIGH"))
     assert decision.decision == "DENY"
     assert "permission" in (decision.reason or "").lower()
 
 
 def test_policy_engine_requires_approval_for_sensitive_tool_with_permission():
-    principal = Principal(id="admin1", role="admin", workspace_id="w1")
+    tool = policy_tool("dangerous_tool", "HIGH", requires_approval=True)
+    assert decide(tool, user="admin1", role="admin").decision == "REQUIRE_APPROVAL"
 
-    decision = PolicyEngine.authorize_tool(
-        principal,
-        make_tool(name="dangerous_tool", risk="HIGH", requires_approval=True),
-        make_proposal("dangerous_tool"),
-        WorkspacePolicy(workspace_id="w1"),
-        BudgetState(remaining=10),
-        TaskExecutionContext(workspace_id="w1"),
-    )
 
+def test_missing_access_precedes_approval_and_reports_network_first():
+    decision = decide(policy_tool(network=True, filesystem=True, requires_approval=True))
+    assert decision.decision == "DENY"
+    assert decision.reason == "Principal lacks NETWORK_ACCESS permission."
+
+
+def test_untrusted_content_precedes_voice_for_high_risk_approval():
+    context = TaskExecutionContext(workspace_id="w1", untrusted_context=True, input_channel="voice")
+    decision = decide(policy_tool(risk="HIGH"), role="admin", context=context)
     assert decision.decision == "REQUIRE_APPROVAL"
+    assert decision.reason == "HIGH-risk action proposed after untrusted content requires explicit approval."

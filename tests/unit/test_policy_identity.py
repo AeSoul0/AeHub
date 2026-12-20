@@ -8,8 +8,8 @@ from datetime import timedelta
 from unittest.mock import MagicMock
 
 import pytest
+from gateway_test_data import make_proposal, policy_tool
 
-from app.contracts.models import ToolProposal, ToolSpec
 from app.core.clock import utc_now
 from app.core.security import (
     BudgetState,
@@ -21,40 +21,6 @@ from app.core.security import (
     TaskExecutionContext,
     WorkspacePolicy,
 )
-
-
-def make_tool(
-    name: str = "safe_tool",
-    risk: str = "LOW",
-    *,
-    network: bool = False,
-    filesystem: bool = False,
-    permissions=None,
-    max_cost: float = 0.0,
-    requires_approval: bool = False,
-) -> ToolSpec:
-    return ToolSpec(
-        name=name,
-        version="1",
-        description="test tool",
-        input_schema={},
-        output_schema={},
-        risk_level=risk,
-        permissions=permissions or [],
-        network_access=network,
-        filesystem_access=filesystem,
-        max_runtime=10,
-        max_output=1000,
-        max_cost=max_cost,
-        idempotent=False,
-        requires_approval=requires_approval,
-        sandbox_profile="default",
-        audit_policy="default",
-    )
-
-
-def make_proposal(tool_name: str = "safe_tool") -> ToolProposal:
-    return ToolProposal(tool_call_id="call-1", tool_name=tool_name, arguments={}, run_id="run-1")
 
 
 def test_principal_instantiation():
@@ -90,20 +56,22 @@ def delegated_context(workspace: str) -> TaskExecutionContext:
 
 
 def test_user_can_execute_safe_tool():
-    decision = authorize(make_tool(), budget=BudgetState(remaining=10))
+    decision = authorize(policy_tool(), budget=BudgetState(remaining=10))
     assert decision.decision == "ALLOW"
 
 
 def test_user_cannot_execute_sensitive_tool():
     decision = authorize(
-        make_tool(name="dangerous", risk="HIGH"), proposal=make_proposal("dangerous"), budget=BudgetState(remaining=10)
+        policy_tool(name="dangerous", risk="HIGH"),
+        proposal=make_proposal("dangerous"),
+        budget=BudgetState(remaining=10),
     )
     assert decision.decision == "DENY"
 
 
 def test_admin_sensitive_tool_requires_approval():
     decision = authorize(
-        make_tool(name="dangerous", risk="HIGH", requires_approval=True),
+        policy_tool(name="dangerous", risk="HIGH", requires_approval=True),
         principal=Principal(id="admin-1", role="admin", workspace_id="ws-1"),
         proposal=make_proposal("dangerous"),
         budget=BudgetState(remaining=10),
@@ -112,41 +80,41 @@ def test_admin_sensitive_tool_requires_approval():
 
 
 def test_workspace_isolation_denies_cross_workspace_execution():
-    decision = authorize(make_tool(), workspace="ws-2")
+    decision = authorize(policy_tool(), workspace="ws-2")
     assert decision.decision == "DENY"
 
 
 def test_tool_proposal_must_match_spec():
-    decision = authorize(make_tool(name="safe_tool"), proposal=make_proposal("other_tool"))
+    decision = authorize(policy_tool(name="safe_tool"), proposal=make_proposal("other_tool"))
     assert decision.decision == "DENY"
 
 
 def test_budget_is_enforced_before_execution():
-    decision = authorize(make_tool(max_cost=5), budget=BudgetState(remaining=4))
+    decision = authorize(policy_tool(max_cost=5), budget=BudgetState(remaining=4))
     assert decision.decision == "DENY"
     assert "budget" in decision.reason.lower()
 
 
 def test_network_access_requires_permission():
-    decision = authorize(make_tool(network=True))
+    decision = authorize(policy_tool(network=True))
     assert decision.decision == "DENY"
     assert "NETWORK_ACCESS" in decision.reason
 
 
 def test_filesystem_access_requires_permission():
-    decision = authorize(make_tool(filesystem=True))
+    decision = authorize(policy_tool(filesystem=True))
     assert decision.decision == "DENY"
     assert "FILESYSTEM_ACCESS" in decision.reason
 
 
 def test_subagent_capabilities_are_enforced():
-    decision = authorize(make_tool(), budget=BudgetState(remaining=5), context=delegated_context("ws-1"))
+    decision = authorize(policy_tool(), budget=BudgetState(remaining=5), context=delegated_context("ws-1"))
     assert decision.decision == "ALLOW"
 
 
 def test_subagent_cannot_escape_delegated_tools():
     decision = authorize(
-        make_tool(name="other_tool"),
+        policy_tool(name="other_tool"),
         proposal=make_proposal("other_tool"),
         budget=BudgetState(remaining=5),
         context=delegated_context("ws-1"),
@@ -155,7 +123,7 @@ def test_subagent_cannot_escape_delegated_tools():
 
 
 def test_subagent_workspace_mismatch_is_denied():
-    decision = authorize(make_tool(), budget=BudgetState(remaining=5), context=delegated_context("ws-2"))
+    decision = authorize(policy_tool(), budget=BudgetState(remaining=5), context=delegated_context("ws-2"))
     assert decision.decision == "DENY"
 
 
