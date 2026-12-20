@@ -36,59 +36,26 @@ from __future__ import annotations
 
 import json
 import re
-import shutil
-import subprocess
-import sys
-from pathlib import Path
 
 import pytest
+from update_shell import CONF, MAIN, PAGE, SCRIPT, SHELL, UI, probe_lines, run_update_tests, rust_function
 
-ROOT = Path(__file__).resolve().parents[2]
-SHELL = ROOT / "desktop" / "src-tauri"
-MODULE = SHELL / "src" / "update_progress.rs"
-MAIN = SHELL / "src" / "main.rs"
-UI = ROOT / "desktop" / "ui"
-PAGE = UI / "update.html"
-SCRIPT = UI / "update.js"
-CONF = SHELL / "tauri.conf.json"
 ORIGIN = "http://tauri.localhost"
-
-EXE = ".exe" if sys.platform == "win32" else ""
-
-
-def _rustc() -> str:
-    rustc = shutil.which("rustc")
-    if not rustc:
-        pytest.skip("rustc is not installed")
-    return rustc
-
 
 # THE DECISIONS (update_progress.rs, built on its own)
 
 
 def test_the_progress_rules_pass_their_own_tests(tmp_path):
-    rustc = _rustc()
-    binary = tmp_path / f"update_progress_tests{EXE}"
-    build = subprocess.run(
-        [rustc, "--edition", "2021", "--test", str(MODULE), "-o", str(binary)],
-        capture_output=True,
-        check=False,
-        text=True,
-        timeout=300,
-    )
-    assert build.returncode == 0, build.stderr
-
-    run = subprocess.run([str(binary)], capture_output=True, text=True, timeout=120, check=False)
-    assert run.returncode == 0, run.stdout + run.stderr
+    output = run_update_tests(tmp_path)
     # Every rule ran: none was filtered out or ignored.
-    assert re.search(r"test result: ok\. (\d+) passed; 0 failed; 0 ignored", run.stdout), run.stdout
+    assert re.search(r"test result: ok\. (\d+) passed; 0 failed; 0 ignored", output), output
     for name in (
         "the_percentage_with_an_unknown_or_wrong_size",
         "a_download_that_stops_is_noticed",
         "a_version_from_the_manifest_cannot_break_out_of_the_script",
         "every_failure_says_nothing_was_installed",
     ):
-        assert f"tests::{name} ... ok" in run.stdout, run.stdout
+        assert f"tests::{name} ... ok" in output, output
 
 
 # What main.rs evaluates in the window, built by the real Rust code.
@@ -118,22 +85,7 @@ fn main() {{
 
 @pytest.fixture(scope="module")
 def scripts(tmp_path_factory) -> list[str]:
-    rustc = _rustc()
-    folder = tmp_path_factory.mktemp("probe")
-    source = folder / "probe.rs"
-    source.write_text(PROBE.format(module=MODULE.as_posix()), encoding="utf-8")
-    binary = folder / f"probe{EXE}"
-    build = subprocess.run(
-        [rustc, "--edition", "2021", str(source), "-o", str(binary)],
-        capture_output=True,
-        check=False,
-        text=True,
-        timeout=300,
-    )
-    assert build.returncode == 0, build.stderr
-    run = subprocess.run([str(binary)], capture_output=True, timeout=60, check=False)
-    assert run.returncode == 0, run.stderr
-    lines = run.stdout.decode("utf-8").splitlines()
+    lines = probe_lines(tmp_path_factory, "probe", PROBE)
     assert len(lines) == 9, lines
     return lines
 
@@ -148,9 +100,7 @@ def test_every_payload_is_valid_json(scripts):
     assert hostile["version"] == "1\");document.title='pwned';//</script> "
 
 
-# ==============================================================================
 # THE PAGE, IN CHROMIUM, UNDER THE APP'S CSP
-# ==============================================================================
 
 
 def _csp() -> str:
@@ -344,21 +294,11 @@ def test_reduced_motion_keeps_a_still_bar(shell_browser, scripts):
     context.close()
 
 
-# ==============================================================================
 # THE SHELL (main.rs)
-# ==============================================================================
 
 
 def _main() -> str:
     return MAIN.read_text(encoding="utf-8")
-
-
-def _function(source: str, name: str) -> str:
-    start = source.index(f"fn {name}(")
-    following = source.find("\nfn ", start + 1)
-    following_doc = source.find("\n///", start + 1)
-    ends = [i for i in (following, following_doc) if i != -1]
-    return source[start : min(ends) if ends else len(source)]
 
 
 def test_the_shell_uses_the_progress_module_and_page():
@@ -370,7 +310,7 @@ def test_the_shell_uses_the_progress_module_and_page():
 
 
 def test_a_failed_download_closes_the_window_and_keeps_aehub_running():
-    offer = _function(_main(), "offer_update")
+    offer = rust_function(_main(), "offer_update")
     failed = offer[offer.index("Err(failure) =>") : offer.index("if STOPPING.swap(true")]
     # The reason in the same window, then the window goes and ÆHub stays.
     assert failed.index("failure.message()") < failed.index("window.destroy()")
@@ -380,7 +320,7 @@ def test_a_failed_download_closes_the_window_and_keeps_aehub_running():
 
 
 def test_each_cause_of_failure_has_its_own_message():
-    failure_of = _function(_main(), "failure_of")
+    failure_of = rust_function(_main(), "failure_of")
     # No network or GitHub unreachable.
     assert re.search(r"is_connect\(\) \|\| error\.is_timeout\(\) => Failure::NoConnection", failure_of)
     # The connection dropped mid-download.
@@ -394,7 +334,7 @@ def test_each_cause_of_failure_has_its_own_message():
 
 
 def test_a_stalled_or_cancelled_download_is_given_up():
-    download = _function(_main(), "download_with_progress")
+    download = rust_function(_main(), "download_with_progress")
     assert "tracker.stalled(now())" in download
     assert download.count("task.abort()") == 2
     assert "Failure::Stalled" in download
@@ -405,7 +345,7 @@ def test_a_stalled_or_cancelled_download_is_given_up():
 
 
 def test_the_update_window_goes_nowhere_and_cannot_be_closed_mid_update():
-    window = _function(_main(), "open_update_window")
+    window = rust_function(_main(), "open_update_window")
     assert ".closable(false)" in window
     assert ".resizable(false)" in window
     assert ".initialization_script_for_all_frames(NO_BROWSER_MENU)" in window
@@ -421,7 +361,7 @@ def test_the_update_window_goes_nowhere_and_cannot_be_closed_mid_update():
 
 
 def test_installing_is_shown_before_aehub_goes_away():
-    offer = _function(_main(), "offer_update")
+    offer = rust_function(_main(), "offer_update")
     shown = offer.index("update_progress::installing(")
     assert shown < offer.index("main.hide()") < offer.index("stop_engine(&app)")
     assert offer.index("stop_engine(&app)") < offer.index("install_downloaded_update(")
@@ -431,11 +371,11 @@ def test_installing_is_shown_before_aehub_goes_away():
 
 
 def test_linux_packages_say_the_password_is_asked():
-    asks = _function(_main(), "asks_password")
+    asks = rust_function(_main(), "asks_password")
     assert 'cfg!(target_os = "linux")' in asks
     assert "BundleType::Rpm | tauri::utils::config::BundleType::Deb" in asks
     # On Windows the NSIS installer (passive) still does the installation.
-    install = _function(_main(), "install_downloaded_update")
+    install = rust_function(_main(), "install_downloaded_update")
     assert "update.install(bytes)" in install
     conf = json.loads(CONF.read_text(encoding="utf-8"))
     assert conf["plugins"]["updater"]["windows"]["installMode"] == "passive"

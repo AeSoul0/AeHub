@@ -31,23 +31,15 @@ import importlib.util
 import io
 import json
 import re
-import shutil
-import subprocess
 import sys
 import threading
-from pathlib import Path
 
 import pytest
+from update_shell import MAIN, ROOT, run_update_tests, rust_function
 
-ROOT = Path(__file__).resolve().parents[2]
-SHELL = ROOT / "desktop" / "src-tauri" / "src"
-MAIN = SHELL / "main.rs"
-MODULE = SHELL / "update_progress.rs"
 MANIFEST = ROOT / "desktop" / "scripts" / "release_manifest.py"
 PUBLISH = ROOT / ".github" / "workflows" / "desktop-publish.yml"
 RELEASES = ROOT / "docs" / "releases"
-
-EXE = ".exe" if sys.platform == "win32" else ""
 
 fastapi = pytest.importorskip("fastapi")
 from fastapi import FastAPI  # noqa: E402 - after the skip
@@ -189,17 +181,9 @@ def test_the_engine_and_the_shell_name_the_same_event():
 # THE SHELL'S DIALOG (main.rs, update_progress.rs)
 
 
-def _function(source: str, name: str) -> str:
-    start = source.index(f"fn {name}(")
-    ends = [
-        i for i in (source.find("\nfn ", start + 1), source.find("\n///", start + 1)) if i != -1
-    ]
-    return source[start : min(ends) if ends else len(source)]
-
-
 def test_check_now_and_the_start_show_the_same_dialog_one_at_a_time():
     source = MAIN.read_text(encoding="utf-8")
-    offer = _function(source, "offer_update")
+    offer = rust_function(source, "offer_update")
     # One dialog at a time: Check now while the start's dialog is open does nothing.
     assert offer.index("UPDATE_BUSY.swap(true") < offer.index("std::thread::spawn")
     assert "let _turn = UpdateTurn;" in offer
@@ -213,7 +197,7 @@ def test_check_now_and_the_start_show_the_same_dialog_one_at_a_time():
 
 
 def test_check_now_is_never_answered_with_silence():
-    offer = _function(MAIN.read_text(encoding="utf-8"), "offer_update")
+    offer = rust_function(MAIN.read_text(encoding="utf-8"), "offer_update")
     none = offer[offer.index("Ok(None) =>") : offer.index("Err(error) =>")]
     failed = offer[
         offer.index("Err(error) =>") : offer.index(
@@ -229,22 +213,9 @@ def test_check_now_is_never_answered_with_silence():
 
 
 def test_the_dialog_rules_pass_their_own_tests(tmp_path):
-    rustc = shutil.which("rustc")
-    if not rustc:
-        pytest.skip("rustc is not installed")
-    binary = tmp_path / f"update_progress_tests{EXE}"
-    build = subprocess.run(
-        [rustc, "--edition", "2021", "--test", str(MODULE), "-o", str(binary)],
-        capture_output=True,
-        check=False,
-        text=True,
-        timeout=300,
-    )
-    assert build.returncode == 0, build.stderr
-    run = subprocess.run([str(binary)], capture_output=True, text=True, timeout=120, check=False)
-    assert run.returncode == 0, run.stdout + run.stderr
+    output = run_update_tests(tmp_path)
     for name in ("the_offer_shows_real_notes_only", "long_notes_are_cut_to_fit_the_dialog"):
-        assert f"tests::{name} ... ok" in run.stdout, run.stdout
+        assert f"tests::{name} ... ok" in output, output
 
 
 # THE NOTES (release_manifest.py, docs/releases/)
