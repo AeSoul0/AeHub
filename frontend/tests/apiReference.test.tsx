@@ -22,7 +22,6 @@ describe("System API reference", () => {
         chooseLanguage("en");
         const fetch = stubFetch({
             "GET /openapi.json": () => ({
-                status: 200,
                 body: {
                     paths: {
                         "/api/documents/search": {
@@ -69,7 +68,6 @@ describe("System API reference", () => {
         chooseLanguage("en");
         const fetch = stubFetch({
             "GET /openapi.json": () => ({
-                status: 200,
                 body: { openapi: "3.1.0", paths: { "/api/settings": { get: {} } } },
             }),
         });
@@ -87,7 +85,7 @@ describe("System API reference", () => {
         let failed = false;
         stubFetch({
             "GET /openapi.json": () => {
-                if (failed) return { status: 200, body: { paths: {} } };
+                if (failed) return { body: { paths: {} } };
                 failed = true;
                 return { status: 503, body: { detail: "Offline" } };
             },

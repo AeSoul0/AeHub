@@ -17,7 +17,7 @@ function nucleo(reply: Record<string, unknown>) {
     installEventSource();
     stubFetch({
         ...idleRoutes(),
-        "POST /api/orchestrator/ask": () => ({ status: 200, body: reply }),
+        "POST /api/orchestrator/ask": () => ({ body: reply }),
     });
     render(<Nucleo />);
 }
@@ -124,7 +124,6 @@ describe("finding the installed apps (ADR-093)", () => {
     it("adds an installed app to the list with its shortcut, and looks again on request", async () => {
         const fetchMock = stubFetch({
             "GET /api/tools/installed-apps": () => ({
-                status: 200,
                 body: {
                     available: true,
                     apps: [
@@ -160,7 +159,6 @@ describe("finding the installed apps (ADR-093)", () => {
     it("says when ÆHub cannot see the computer's apps", async () => {
         stubFetch({
             "GET /api/tools/installed-apps": () => ({
-                status: 200,
                 body: { available: false, apps: [] },
             }),
         });

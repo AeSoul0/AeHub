@@ -13,7 +13,7 @@ import { chooseLanguage } from "@/lib/i18n";
 import { liveCommands, streamOpened } from "@/lib/nucleo/keep";
 
 import { FakeEventSource, installEventSource } from "./helpers";
-import { stubNucleoRoutes } from "./runFixtures";
+import { jsonReply, stubNucleoRoutes } from "./runFixtures";
 
 /** The backend: /ask answers with what the test sets, the rest stays quiet. */
 function backend(ask: () => Promise<Response>) {
@@ -91,17 +91,8 @@ describe("a restart of ÆHub", () => {
 
     it("leaves alone, on the same start, a long command that is still working", async () => {
         installEventSource();
-        backend(
-            async () =>
-                new Response(
-                    JSON.stringify({
-                        transcription: "",
-                        audio_base64: "",
-                        audio_mime: "",
-                        working: true,
-                    }),
-                    { status: 200 }
-                )
+        backend(async () =>
+            jsonReply({ transcription: "", audio_base64: "", audio_mime: "", working: true })
         );
         render(<Nucleo />);
         const stream = FakeEventSource.instances[0];

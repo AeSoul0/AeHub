@@ -16,7 +16,6 @@ describe("Sicurezza", () => {
     it("shows the chain, the provenance and filters the log", async () => {
         const fetchMock = stubFetch({
             "GET /api/audit": () => ({
-                status: 200,
                 body: {
                     chain: { valid: true, checked: 42, broken_at_seq: null, reason: null },
                     entries: [
@@ -99,7 +98,6 @@ describe("Sicurezza", () => {
     it("says when the chain is broken", async () => {
         stubFetch({
             "GET /api/audit": () => ({
-                status: 200,
                 body: {
                     chain: { valid: false, checked: 9, broken_at_seq: 7, reason: "hash mismatch" },
                     entries: [],

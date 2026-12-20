@@ -103,11 +103,11 @@ describe("the page of one run", () => {
         query = "id=run-1";
         let status = "running";
         const fetch = stubFetch({
-            "GET /api/runs/run-1": () => ({ status: 200, body: run({ status }) }),
-            "GET /api/runs/run-1/events": () => ({ status: 200, body: TIMELINE }),
+            "GET /api/runs/run-1": () => ({ body: run({ status }) }),
+            "GET /api/runs/run-1/events": () => ({ body: TIMELINE }),
             "POST /api/runs/run-1/cancel": () => {
                 status = "cancelled";
-                return { status: 200, body: { ok: true } };
+                return { body: { ok: true } };
             },
         });
         render(<RunPage />);
@@ -139,8 +139,8 @@ describe("the page of one run", () => {
             "GET /api/runs/run-1": () =>
                 fail
                     ? { status: 503, body: { detail: "database down" } }
-                    : { status: 200, body: run({ status: "completed", result: "Fatto." }) },
-            "GET /api/runs/run-1/events": () => ({ status: 200, body: TIMELINE }),
+                    : { body: run({ status: "completed", result: "Fatto." }) },
+            "GET /api/runs/run-1/events": () => ({ body: TIMELINE }),
         });
         render(<RunPage />);
 

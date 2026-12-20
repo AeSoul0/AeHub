@@ -24,7 +24,7 @@ import { LIMITS, historyStats, idleRoutes, liveView } from "./runFixtures";
 beforeEach(() => chooseLanguage("it"));
 
 it("opens the picker before choosing local files and sends the remaining attachment", async () => {
-    stubFetch({ "GET /api/documents": () => ({ status: 200, body: { files: [] } }) });
+    stubFetch({ "GET /api/documents": () => ({ body: { files: [] } }) });
     const send = vi.fn();
     render(
         <CommandDock
@@ -280,7 +280,6 @@ describe("the run tree", () => {
             "GET /api/runs/live": () => ({ body: liveView() }),
             "GET /api/runs/stats": () => ({ body: historyStats("2026-11", 0) }),
             "GET /api/runs": () => ({
-                status: 200,
                 body: {
                     total: 3,
                     limit: 50,
@@ -314,7 +313,6 @@ describe("sending a command with automatic routing", () => {
         const fetch = stubFetch({
             ...idleRoutes(),
             "GET /api/documents": () => ({
-                status: 200,
                 body: {
                     files: [
                         { path: "manual.pdf", size: 1024, chunks: 2 },
@@ -323,11 +321,9 @@ describe("sending a command with automatic routing", () => {
                 },
             }),
             "GET /api/documents/search": () => ({
-                status: 200,
                 body: { hits: [{ path: "manual.pdf" }, { path: "manual.pdf" }] },
             }),
             "POST /api/orchestrator/ask": () => ({
-                status: 200,
                 body: { transcription: "Fatto.", audio_base64: "" },
             }),
         });
@@ -375,9 +371,8 @@ describe("sending a command with automatic routing", () => {
         installEventSource();
         const fetch = stubFetch({
             ...idleRoutes(),
-            "GET /api/documents": () => ({ status: 200, body: { files: [] } }),
+            "GET /api/documents": () => ({ body: { files: [] } }),
             "GET /api/documents/browse": (url: URL) => ({
-                status: 200,
                 body: url.searchParams.get("path")
                     ? {
                           path: "/home/me/Documents",
@@ -397,7 +392,6 @@ describe("sending a command with automatic routing", () => {
                       },
             }),
             "POST /api/orchestrator/ask": () => ({
-                status: 200,
                 body: { transcription: "Letto.", audio_base64: "" },
             }),
         });

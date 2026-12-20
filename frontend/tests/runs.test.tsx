@@ -396,7 +396,6 @@ describe("run history", () => {
             "GET /api/runs/live": () => ({ body: liveView() }),
             "GET /api/runs/stats": () => ({ body: historyStats("2026-10", 1) }),
             "GET /api/runs": () => ({
-                status: 200,
                 body: {
                     total: 1,
                     limit: 50,

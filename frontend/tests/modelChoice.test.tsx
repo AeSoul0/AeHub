@@ -15,7 +15,7 @@ import { chooseLanguage } from "@/lib/i18n";
 import { forgetNucleo } from "@/lib/nucleo/keep";
 import { chosenModel, modelOptions, saveChosenModel, shortName } from "@/lib/nucleo/modelChoice";
 
-import { installEventSource, stubFetch } from "./helpers";
+import { installEventSource, stubFetch, type StubRoutes } from "./helpers";
 import { idleRoutes } from "./runFixtures";
 
 const ROLES = {
@@ -26,12 +26,11 @@ const ROLES = {
     triage: { chain: [], custom: false },
 };
 
-function routes(extra: Parameters<typeof stubFetch>[0] = {}) {
+function routes(extra: StubRoutes = {}) {
     return stubFetch({
         ...idleRoutes(null),
-        "GET /api/settings": () => ({ status: 200, body: { settings: [], roles: ROLES } }),
+        "GET /api/settings": () => ({ body: { settings: [], roles: ROLES } }),
         "POST /api/orchestrator/ask": () => ({
-            status: 200,
             body: { transcription: "Fatto.", audio_base64: "", run_id: "r1" },
         }),
         ...extra,
@@ -200,7 +199,6 @@ describe("a past conversation", () => {
         });
         const fetch = routes({
             "GET /api/conversations": () => ({
-                status: 200,
                 body: {
                     total: 1,
                     conversations: [
@@ -216,7 +214,6 @@ describe("a past conversation", () => {
                 },
             }),
             "GET /api/conversations/trip": () => ({
-                status: 200,
                 body: {
                     id: "trip",
                     total: 4,

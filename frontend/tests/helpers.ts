@@ -10,11 +10,13 @@ export type StubReply = { status?: number } & (
     { body: unknown; picture?: never } | { picture: string; body?: never }
 );
 
+export type StubRoutes = Record<string, (url: URL) => StubReply>;
+
 /**
  * Stub global fetch with one handler per "METHOD path"; anything else is a
- * test failure. Returns the mock to inspect the calls.
+ * test failure. Replies default to HTTP 200. Only override status for other codes.
  */
-export function stubFetch(routes: Record<string, (url: URL) => StubReply>) {
+export function stubFetch(routes: StubRoutes) {
     const mock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
         const url = new URL(String(input));
         const key = `${init?.method ?? "GET"} ${url.pathname}`;

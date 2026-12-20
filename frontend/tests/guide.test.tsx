@@ -20,7 +20,7 @@ import {
 import type { Schemas } from "@/lib/api/types";
 import { chooseLanguage } from "@/lib/i18n";
 
-import { stubFetch, type StubReply } from "./helpers";
+import { stubFetch, type StubRoutes } from "./helpers";
 
 type ManualIndex = Schemas["ManualIndex"];
 type ManualPage = Schemas["ManualPage"];
@@ -76,7 +76,7 @@ const API: ManualPage = {
 
 const PAGES: Record<string, ManualPage> = { "user/guide.md": GUIDE, "developers/api.md": API };
 
-function routes(extra: Record<string, (url: URL) => StubReply> = {}) {
+function routes(extra: StubRoutes = {}) {
     return stubFetch({
         "GET /api/manual": () => ({ body: INDEX }),
         "GET /api/manual/page": (url) => {

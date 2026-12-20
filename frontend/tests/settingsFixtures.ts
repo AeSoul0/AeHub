@@ -162,11 +162,9 @@ export function view(overrides: Partial<SettingsView> = {}): SettingsView {
 
 export const CATALOG = {
     "GET /api/settings/provider-models/openai": () => ({
-        status: 200,
         body: { provider: "openai", models: [] },
     }),
     "GET /api/settings/provider-models/openrouter": () => ({
-        status: 200,
         body: {
             provider: "openrouter",
             models: [
@@ -183,5 +181,5 @@ export const CATALOG = {
         status: 503,
         body: { detail: "not reachable" },
     }),
-    "GET /api/desktop": () => ({ status: 200, body: { desktop: false, keyring: false } }),
+    "GET /api/desktop": () => ({ body: { desktop: false, keyring: false } }),
 };

@@ -67,9 +67,8 @@ function body(fetchMock: ReturnType<typeof stubFetch>, method: string, path: str
 
 function stubPendingSignIn(current: () => Services) {
     stubFetch({
-        "GET /api/tools/mcp/services": () => ({ status: 200, body: current() }),
+        "GET /api/tools/mcp/services": () => ({ body: current() }),
         "POST /api/tools/mcp/services/connect": () => ({
-            status: 200,
             body: {
                 url: NOTION,
                 sign_in: "https://mcp.notion.com/authorize?state=s2",
@@ -84,14 +83,13 @@ describe("Collegamenti", () => {
         let current = view([service("Notion", NOTION), service("Linear", LINEAR)]);
         const opened = vi.spyOn(window, "open").mockReturnValue(null);
         const fetchMock = stubFetch({
-            "GET /api/tools/mcp/services": () => ({ status: 200, body: current }),
+            "GET /api/tools/mcp/services": () => ({ body: current }),
             "POST /api/tools/mcp/services/connect": () => {
                 current = view([
                     service("Notion", NOTION, { status: "pending" }),
                     service("Linear", LINEAR),
                 ]);
                 return {
-                    status: 200,
                     body: {
                         url: NOTION,
                         sign_in: "https://mcp.notion.com/authorize?state=s1",
@@ -101,7 +99,7 @@ describe("Collegamenti", () => {
             },
             "POST /api/tools/mcp/services/cancel": () => {
                 current = view([service("Notion", NOTION), service("Linear", LINEAR)]);
-                return { status: 200, body: { cancelled: true } };
+                return { body: { cancelled: true } };
             },
         });
 
@@ -192,9 +190,8 @@ describe("Collegamenti", () => {
         ]);
         vi.spyOn(window, "open").mockReturnValue(null);
         const fetchMock = stubFetch({
-            "GET /api/tools/mcp/services": () => ({ status: 200, body: current }),
+            "GET /api/tools/mcp/services": () => ({ body: current }),
             "POST /api/tools/mcp/services/connect": () => ({
-                status: 200,
                 body: {
                     url: NOTION,
                     sign_in: "https://mcp.notion.com/authorize?state=s3",
@@ -206,7 +203,7 @@ describe("Collegamenti", () => {
                     service("Notion", NOTION, { status: "expired", signed_in: true }),
                     service("Linear", LINEAR),
                 ]);
-                return { status: 200, body: { disconnected: true } };
+                return { body: { disconnected: true } };
             },
         });
 
@@ -237,11 +234,10 @@ describe("Collegamenti", () => {
         let clientSaved = false;
         vi.spyOn(window, "open").mockReturnValue(null);
         const fetchMock = stubFetch({
-            "GET /api/tools/mcp/services": () => ({ status: 200, body: current }),
+            "GET /api/tools/mcp/services": () => ({ body: current }),
             "POST /api/tools/mcp/services/connect": () =>
                 clientSaved
                     ? {
-                          status: 200,
                           body: {
                               url: GMAIL,
                               sign_in: "https://accounts.google.com/o/oauth2/auth?state=g1",
@@ -252,7 +248,7 @@ describe("Collegamenti", () => {
             "PUT /api/tools/mcp/services/google-client": () => {
                 clientSaved = true;
                 current = { ...current, google_client: "stored" };
-                return { status: 200, body: { google_client: "stored" } };
+                return { body: { google_client: "stored" } };
             },
         });
 
@@ -290,7 +286,6 @@ describe("Collegamenti", () => {
     it("shows the redirect address for a web client, and says when a sign-in will not last", async () => {
         stubFetch({
             "GET /api/tools/mcp/services": () => ({
-                status: 200,
                 body: view([service("Gmail", GMAIL, { id: "gmail", client: "google" })], {
                     storage: "memory",
                     google_client: "keys",
@@ -319,7 +314,7 @@ describe("Collegamenti", () => {
     it("connects a server by address and says why one is refused", async () => {
         vi.spyOn(window, "open").mockReturnValue(null);
         const fetchMock = stubFetch({
-            "GET /api/tools/mcp/services": () => ({ status: 200, body: view([]) }),
+            "GET /api/tools/mcp/services": () => ({ body: view([]) }),
             "POST /api/tools/mcp/services/connect": () => ({
                 status: 502,
                 body: { detail: "The service's sign-in did not start: ConnectError" },

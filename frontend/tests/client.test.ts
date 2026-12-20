@@ -16,7 +16,7 @@ beforeEach(() => chooseLanguage("it"));
 describe("API client", () => {
     it("sends the session cookie", async () => {
         const fetch = stubFetch({
-            "GET /api/runs/live": () => ({ status: 200, body: { runs: [] } }),
+            "GET /api/runs/live": () => ({ body: { runs: [] } }),
         });
 
         await expect(getJson("/api/runs/live")).resolves.toEqual({ runs: [] });

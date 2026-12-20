@@ -328,11 +328,7 @@ describe("the draft in the Nucleo", () => {
         expect(await screen.findByTestId("answer-draft")).toHaveTextContent("refining");
         expect(screen.queryByTestId("command-working")).not.toBeInTheDocument();
         await act(async () => {
-            answer(
-                new Response(JSON.stringify({ transcription: "Report pronto: 12 fatture." }), {
-                    status: 200,
-                })
-            );
+            answer(jsonReply({ transcription: "Report pronto: 12 fatture." }));
         });
         expect(await screen.findByText("Report pronto: 12 fatture.")).toBeInTheDocument();
         expect(screen.queryByTestId("command-working")).not.toBeInTheDocument();

@@ -197,7 +197,7 @@ describe("LoginForm and AuthGate", () => {
 
     it("signs in with the key and never keeps a token", async () => {
         const fetch = stubFetch({
-            "POST /api/auth/login": () => ({ status: 200, body: { status: "ok" } }),
+            "POST /api/auth/login": () => ({ body: { status: "ok" } }),
         });
         const onSignedIn = vi.fn();
         render(<LoginForm onSignedIn={onSignedIn} />);
@@ -217,11 +217,11 @@ describe("LoginForm and AuthGate", () => {
         stubFetch({
             "GET /api/auth/verify": () =>
                 signedIn
-                    ? { status: 200, body: { status: "ok" } }
+                    ? { body: { status: "ok" } }
                     : { status: 401, body: { detail: "Unauthorized" } },
             "POST /api/auth/login": () => {
                 signedIn = true;
-                return { status: 200, body: { status: "ok" } };
+                return { body: { status: "ok" } };
             },
         });
 
@@ -245,7 +245,7 @@ describe("LoginForm and AuthGate", () => {
         let up = false;
         stubFetch({
             "GET /api/auth/verify": () =>
-                up ? { status: 200, body: { status: "ok" } } : { status: 503, body: {} },
+                up ? { body: { status: "ok" } } : { status: 503, body: {} },
         });
 
         const { unmount } = render(
@@ -307,7 +307,7 @@ describe("The session check while the engine is busy (point 1)", () => {
                 `ÆHub non ha risposto entro ${SESSION_CHECK_TIMEOUT_MS / 1000} secondi`
             );
 
-            stubFetch({ "GET /api/auth/verify": () => ({ status: 200, body: { status: "ok" } }) });
+            stubFetch({ "GET /api/auth/verify": () => ({ body: { status: "ok" } }) });
             fireEvent.click(screen.getByRole("button", { name: "Riprova" }));
             await act(() => vi.advanceTimersByTimeAsync(0));
             expect(screen.getByText("Control Plane content")).toBeInTheDocument();

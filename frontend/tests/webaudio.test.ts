@@ -310,8 +310,8 @@ describe("the tone and the spoken reply", () => {
 
 function models(status = 200) {
     return stubFetch({
-        "GET /api/voice/wake/melspectrogram": () => ({ status: 200, body: "mel" }),
-        "GET /api/voice/wake/embedding_model": () => ({ status: 200, body: "embed" }),
+        "GET /api/voice/wake/melspectrogram": () => ({ body: "mel" }),
+        "GET /api/voice/wake/embedding_model": () => ({ body: "embed" }),
         "GET /api/voice/wake/aurora": () =>
             status === 200
                 ? { status, body: "aurora" }

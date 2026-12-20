@@ -100,17 +100,14 @@ function settingsView(): SettingsView {
 }
 
 const NUCLEO_ROUTES = {
-    "GET /api/approvals": () => ({ status: 200, body: [] }),
+    "GET /api/approvals": () => ({ body: [] }),
     "GET /api/runs/stats": () => ({
-        status: 200,
         body: { budget: { month_spent: 0.4, monthly_budget: 30 } },
     }),
     "GET /api/runs/live": () => ({
-        status: 200,
         body: { halted: false, halt_reason: null, limits: {}, runs: [] },
     }),
     "GET /api/conversations": () => ({
-        status: 200,
         body: {
             total: 1,
             conversations: [
@@ -144,7 +141,7 @@ describe.each<Lang>(["it", "en"])("accessibility (%s)", (lang) => {
     });
 
     it("each step of the first start", async () => {
-        stubFetch({ "GET /api/settings": () => ({ status: 200, body: settingsView() }) });
+        stubFetch({ "GET /api/settings": () => ({ body: settingsView() }) });
         const { container } = render(<SetupPage />);
         const steps = await screen.findAllByRole("button", { name: /^\d\. / });
         expect(steps).toHaveLength(3);
@@ -157,7 +154,6 @@ describe.each<Lang>(["it", "en"])("accessibility (%s)", (lang) => {
     it("Google, the trash with an item, and the login", async () => {
         stubFetch({
             "GET /api/google": () => ({
-                status: 200,
                 body: {
                     client_configured: false,
                     connected: false,
@@ -170,7 +166,6 @@ describe.each<Lang>(["it", "en"])("accessibility (%s)", (lang) => {
                 },
             }),
             "GET /api/tools/trash": () => ({
-                status: 200,
                 body: {
                     days: 30,
                     items: [

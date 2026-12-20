@@ -20,15 +20,15 @@ describe("Strumenti, server MCP", () => {
         let current = mcpView();
         let refreshed = 0;
         const fetchMock = stubFetch({
-            "GET /api/tools": () => ({ status: 200, body: current }),
-            "GET /api/settings": () => ({ status: 200, body: {} }),
+            "GET /api/tools": () => ({ body: current }),
+            "GET /api/settings": () => ({ body: {} }),
             "PUT /api/settings": () => {
                 current = mcpView({ mcp_notion_search: "low" });
-                return { status: 200, body: {} };
+                return { body: {} };
             },
             "POST /api/tools/mcp/refresh": () => {
                 refreshed += 1;
-                return { status: 200, body: { servers: current.mcp.servers } };
+                return { body: { servers: current.mcp.servers } };
             },
         });
 
@@ -88,18 +88,16 @@ describe("Strumenti, server MCP", () => {
         const assign = vi.fn();
         vi.stubGlobal("location", { ...window.location, assign });
         const fetchMock = stubFetch({
-            "GET /api/tools": () => ({ status: 200, body: current }),
-            "GET /api/settings": () => ({ status: 200, body: {} }),
+            "GET /api/tools": () => ({ body: current }),
+            "GET /api/settings": () => ({ body: {} }),
             "POST /api/tools/mcp/oauth/connect": () => ({
-                status: 200,
                 body: { url: "http://localhost:9000/authorize?state=s1", signed_in: false },
             }),
             "DELETE /api/tools/mcp/oauth": () => {
                 current = mcpView();
-                return { status: 200, body: { signed_out: true } };
+                return { body: { signed_out: true } };
             },
             "POST /api/tools/mcp/refresh": () => ({
-                status: 200,
                 body: { servers: current.mcp.servers },
             }),
         });
@@ -151,9 +149,9 @@ describe("Strumenti, server MCP", () => {
                     source: "mcp",
                     tools: [],
                 });
-                return { status: 200, body: view };
+                return { body: view };
             },
-            "GET /api/settings": () => ({ status: 200, body: {} }),
+            "GET /api/settings": () => ({ body: {} }),
         });
 
         render(<ToolsPage />);

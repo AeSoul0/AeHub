@@ -32,15 +32,15 @@ describe("the trash (N5)", () => {
             },
         ];
         const fetchMock = stubFetch({
-            "GET /api/tools/trash": () => ({ status: 200, body: { days: 30, items } }),
+            "GET /api/tools/trash": () => ({ body: { days: 30, items } }),
             "POST /api/tools/trash/a1/restore": () => {
                 items = items.filter((item) => item.id !== "a1");
-                return { status: 200, body: { restored: "C:/Users/me/Documenti/vecchio.txt" } };
+                return { body: { restored: "C:/Users/me/Documenti/vecchio.txt" } };
             },
             "DELETE /api/tools/trash": () => {
                 const removed = items.length;
                 items = [];
-                return { status: 200, body: { removed } };
+                return { body: { removed } };
             },
         });
 
@@ -83,7 +83,7 @@ describe("Google on STRUMENTI (N4)", () => {
 
     it("explains the client to create, with the redirect address", async () => {
         stubFetch({
-            "GET /api/google": () => ({ status: 200, body: google({ client_configured: false }) }),
+            "GET /api/google": () => ({ body: google({ client_configured: false }) }),
         });
         render(<GoogleCard />);
         expect(
@@ -104,15 +104,13 @@ describe("Google on STRUMENTI (N4)", () => {
             href: "http://localhost:3000/control-plane/tools",
         });
         const fetchMock = stubFetch({
-            "GET /api/google": () => ({ status: 200, body: status }),
+            "GET /api/google": () => ({ body: status }),
             "POST /api/google/connect": () => ({
-                status: 200,
                 body: { url: "https://accounts.google.com/o/oauth2/v2/auth?x=1" },
             }),
             "DELETE /api/google": () => {
                 status = google();
                 return {
-                    status: 200,
                     body: { disconnected: true, remove_secret: "GOOGLE_REFRESH_TOKEN" },
                 };
             },

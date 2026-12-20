@@ -41,7 +41,6 @@ function nucleo(state: { computer?: boolean; model_problem?: string | null } = {
     const fetch = stubFetch({
         ...idleRoutes(),
         "GET /api/instant/commands": () => ({
-            status: 200,
             body: {
                 commands: COMMANDS,
                 computer: state.computer ?? true,
@@ -49,7 +48,6 @@ function nucleo(state: { computer?: boolean; model_problem?: string | null } = {
             },
         }),
         "POST /api/orchestrator/ask": () => ({
-            status: 200,
             body: {
                 transcription: "Timer di 10 minuti avviato.",
                 audio_base64: "",

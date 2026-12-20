@@ -17,7 +17,7 @@ describe("Backup", () => {
 
     it("downloads only with a long passphrase typed twice", async () => {
         const fetch = stubFetch({
-            "POST /api/system/backup": () => ({ status: 200, body: "AEHUB-BACKUP" }),
+            "POST /api/system/backup": () => ({ body: "AEHUB-BACKUP" }),
         });
         const created = vi.fn(() => "blob:backup");
         vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => undefined);
@@ -64,7 +64,6 @@ describe("Backup", () => {
     it("restores only once the replacement is understood", async () => {
         const fetch = stubFetch({
             "POST /api/system/backup/restore": () => ({
-                status: 200,
                 body: { tables: { app_settings: 3 }, rows: 42 },
             }),
         });

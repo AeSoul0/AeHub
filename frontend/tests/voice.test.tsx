@@ -28,7 +28,6 @@ const VOICE_ID = "Xb7hH8MSUJpSbSDYk0k2";
 // The Piper voice browser on the page (ADR-111): an empty catalogue.
 const PIPER_EMPTY = {
     "GET /api/voice/piper/voices": () => ({
-        status: 200,
         body: {
             voices: [],
             languages: [],
@@ -38,7 +37,7 @@ const PIPER_EMPTY = {
             selected: "it_IT-paola-medium",
         },
     }),
-    "GET /api/voice/piper/install": () => ({ status: 200, body: { state: "idle" } }),
+    "GET /api/voice/piper/install": () => ({ body: { state: "idle" } }),
 };
 
 function voiceField(name: string, value: string, options: string[] = []): SettingField {
@@ -173,14 +172,14 @@ describe("VoicePage", () => {
     it("saves the recognition model and shows the models on disk", async () => {
         let current = settingsView();
         const fetch = stubFetch({
-            "GET /api/settings": () => ({ status: 200, body: current }),
+            "GET /api/settings": () => ({ body: current }),
             "PUT /api/settings": () => {
                 current = settingsView({ AEHUB_STT_MODEL: "small" });
-                return { status: 200, body: current };
+                return { body: current };
             },
             ...PIPER_EMPTY,
-            "GET /api/voice": () => ({ status: 200, body: status() }),
-            "GET /api/desktop": () => ({ status: 200, body: { desktop: false, keyring: false } }),
+            "GET /api/voice": () => ({ body: status() }),
+            "GET /api/desktop": () => ({ body: { desktop: false, keyring: false } }),
         });
 
         render(<VoicePage />);
@@ -209,13 +208,13 @@ describe("VoicePage", () => {
     it("says the state of the voice is not known when the backend does not answer", async () => {
         let up = false;
         stubFetch({
-            "GET /api/settings": () => ({ status: 200, body: settingsView() }),
+            "GET /api/settings": () => ({ body: settingsView() }),
             ...PIPER_EMPTY,
             "GET /api/voice": () =>
                 up
-                    ? { status: 200, body: status() }
+                    ? { body: status() }
                     : { status: 503, body: { detail: "Il backend non risponde." } },
-            "GET /api/desktop": () => ({ status: 200, body: { desktop: false, keyring: false } }),
+            "GET /api/desktop": () => ({ body: { desktop: false, keyring: false } }),
         });
 
         render(<VoicePage />);
@@ -245,19 +244,18 @@ describe("VoicePage", () => {
             },
         ]);
         const fetch = stubFetch({
-            "GET /api/settings": () => ({ status: 200, body: current }),
+            "GET /api/settings": () => ({ body: current }),
             "PUT /api/settings": () => {
                 current = settingsView({
                     AEHUB_TTS_ENGINE: "elevenlabs",
                     AEHUB_ELEVENLABS_VOICE: VOICE_ID,
                 });
-                return { status: 200, body: current };
+                return { body: current };
             },
             ...PIPER_EMPTY,
-            "GET /api/voice": () => ({ status: 200, body: status({ elevenlabs_key: true }) }),
-            "GET /api/desktop": () => ({ status: 200, body: { desktop: true, keyring: true } }),
+            "GET /api/voice": () => ({ body: status({ elevenlabs_key: true }) }),
+            "GET /api/desktop": () => ({ body: { desktop: true, keyring: true } }),
             "GET /api/voice/elevenlabs/voices": () => ({
-                status: 200,
                 body: { voices: [{ id: VOICE_ID, name: "Bianca", labels: "female, italian" }] },
             }),
             "POST /api/voice/speak": () => ({
@@ -303,24 +301,22 @@ describe("VoicePage", () => {
     it("chooses SpaceXAI with its voice, an explicit language and the key", async () => {
         let current = settingsView();
         const fetch = stubFetch({
-            "GET /api/settings": () => ({ status: 200, body: current }),
+            "GET /api/settings": () => ({ body: current }),
             "PUT /api/settings": () => {
                 current = settingsView({
                     AEHUB_TTS_ENGINE: "spacexai",
                     AEHUB_SPACEXAI_VOICE: "altair",
                     AEHUB_SPACEXAI_LANGUAGE: "fr",
                 });
-                return { status: 200, body: current };
+                return { body: current };
             },
             ...PIPER_EMPTY,
             "GET /api/voice": () => ({
-                status: 200,
                 body: status({ spacexai_key: false, spacexai_usd_per_million_chars: 15 }),
             }),
-            "GET /api/desktop": () => ({ status: 200, body: { desktop: true, keyring: true } }),
-            "PUT /api/desktop/secrets": () => ({ status: 200, body: { saved: ["XAI_API_KEY"] } }),
+            "GET /api/desktop": () => ({ body: { desktop: true, keyring: true } }),
+            "PUT /api/desktop/secrets": () => ({ body: { saved: ["XAI_API_KEY"] } }),
             "POST /api/voice/speak": () => ({
-                status: 200,
                 body: { audio_base64: "", audio_mime: "" },
             }),
         });
@@ -394,17 +390,16 @@ describe("VoicePage", () => {
     it("chooses a wake word and its sensitivity; aurora says where its model goes", async () => {
         let current = settingsView();
         const fetch = stubFetch({
-            "GET /api/settings": () => ({ status: 200, body: current }),
+            "GET /api/settings": () => ({ body: current }),
             "PUT /api/settings": () => {
                 current = settingsView({
                     AEHUB_WAKE_WORD: "aurora",
                     AEHUB_WAKE_SENSITIVITY: "high",
                 });
-                return { status: 200, body: current };
+                return { body: current };
             },
             ...PIPER_EMPTY,
             "GET /api/voice": () => ({
-                status: 200,
                 body: {
                     ...status(),
                     wake: {
@@ -416,7 +411,7 @@ describe("VoicePage", () => {
                     },
                 },
             }),
-            "GET /api/desktop": () => ({ status: 200, body: { desktop: false, keyring: false } }),
+            "GET /api/desktop": () => ({ body: { desktop: false, keyring: false } }),
         });
 
         render(<VoicePage />);
@@ -475,15 +470,14 @@ describe("VoicePage", () => {
             installed: true,
         };
         const fetch = stubFetch({
-            "GET /api/settings": () => ({ status: 200, body: current }),
+            "GET /api/settings": () => ({ body: current }),
             "PUT /api/settings": () => {
                 current = settingsView({ AEHUB_TTS_VOICE: "en_US-lessac-high" });
-                return { status: 200, body: current };
+                return { body: current };
             },
-            "GET /api/voice": () => ({ status: 200, body: status() }),
-            "GET /api/desktop": () => ({ status: 200, body: { desktop: false, keyring: false } }),
+            "GET /api/voice": () => ({ body: status() }),
+            "GET /api/desktop": () => ({ body: { desktop: false, keyring: false } }),
             "GET /api/voice/piper/voices": () => ({
-                status: 200,
                 body: {
                     voices: [lessac],
                     languages: [{ family: "en", native: "English", english: "English", voices: 1 }],
@@ -493,7 +487,7 @@ describe("VoicePage", () => {
                     selected: "it_IT-paola-medium",
                 },
             }),
-            "GET /api/voice/piper/install": () => ({ status: 200, body: { state: "idle" } }),
+            "GET /api/voice/piper/install": () => ({ body: { state: "idle" } }),
         });
         render(<VoicePage />);
 

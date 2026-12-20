@@ -22,7 +22,6 @@ function routes(pending: () => unknown[]) {
         "GET /api/approvals": () => ({ body: pending() }),
         "GET /api/documents": () => ({ body: { files: [] } }),
         "POST /api/approvals/ap-1": () => ({
-            status: 200,
             body: { id: "ap-1", decision: "allow" },
         }),
     });

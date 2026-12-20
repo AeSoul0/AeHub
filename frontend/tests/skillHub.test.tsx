@@ -113,10 +113,10 @@ afterEach(() => {
 describe("Sfoglia skill e plugin", () => {
     it("lists a source's plugins, searches them, and shows a plugin before installing", async () => {
         stubFetch({
-            "GET /api/skill-hub": () => ({ status: 200, body: source() }),
+            "GET /api/skill-hub": () => ({ body: source() }),
             "GET /api/skill-hub/plugin": (url) => {
                 expect(url.searchParams.get("name")).toBe("document-skills");
-                return { status: 200, body: detail() };
+                return { body: detail() };
             },
         });
         render(<SkillBrowser onChanged={() => undefined} />);
@@ -154,13 +154,12 @@ describe("Sfoglia skill e plugin", () => {
         let polls = 0;
         const changed = vi.fn();
         stubFetch({
-            "GET /api/skill-hub": () => ({ status: 200, body: source(polls > 1 ? 2 : 0) }),
-            "GET /api/skill-hub/plugin": () => ({ status: 200, body: detail(polls > 1) }),
-            "POST /api/skill-hub/install": () => ({ status: 200, body: job({}) }),
+            "GET /api/skill-hub": () => ({ body: source(polls > 1 ? 2 : 0) }),
+            "GET /api/skill-hub/plugin": () => ({ body: detail(polls > 1) }),
+            "POST /api/skill-hub/install": () => ({ body: job({}) }),
             "GET /api/skill-hub/install": () => {
                 polls += 1;
                 return {
-                    status: 200,
                     body:
                         polls === 1
                             ? job({ done: 1, bytes: 2048, current: "skills/xlsx/SKILL.md" })
@@ -206,14 +205,13 @@ describe("Sfoglia skill e plugin", () => {
     it("cancels an install and retries one that failed", async () => {
         let started = 0;
         const fetchMock = stubFetch({
-            "GET /api/skill-hub": () => ({ status: 200, body: source() }),
-            "GET /api/skill-hub/plugin": () => ({ status: 200, body: detail() }),
+            "GET /api/skill-hub": () => ({ body: source() }),
+            "GET /api/skill-hub/plugin": () => ({ body: detail() }),
             "POST /api/skill-hub/install": () => {
                 started += 1;
                 return started === 1
-                    ? { status: 200, body: job({}) }
+                    ? { body: job({}) }
                     : {
-                          status: 200,
                           body: job({
                               state: "partial",
                               imported: ["pdf"],
@@ -225,11 +223,9 @@ describe("Sfoglia skill e plugin", () => {
                       };
             },
             "GET /api/skill-hub/install": () => ({
-                status: 200,
                 body: job({ done: 1, bytes: 100 }),
             }),
             "DELETE /api/skill-hub/install": () => ({
-                status: 200,
                 body: job({ state: "cancelled" }),
             }),
         });
@@ -257,12 +253,12 @@ describe("Sfoglia skill e plugin", () => {
     it("uninstalls after asking in the app's own dialog", async () => {
         let removed = false;
         stubFetch({
-            "GET /api/skill-hub": () => ({ status: 200, body: source(removed ? 0 : 2) }),
-            "GET /api/skill-hub/plugin": () => ({ status: 200, body: detail(!removed) }),
+            "GET /api/skill-hub": () => ({ body: source(removed ? 0 : 2) }),
+            "GET /api/skill-hub/plugin": () => ({ body: detail(!removed) }),
             "DELETE /api/skill-hub/plugin": (url) => {
                 expect(url.searchParams.get("repo")).toBe("anthropics/skills");
                 removed = true;
-                return { status: 200, body: { removed: ["pdf", "xlsx"] } };
+                return { body: { removed: ["pdf", "xlsx"] } };
             },
         });
         const confirm = vi.spyOn(window, "confirm");
@@ -280,10 +276,9 @@ describe("Sfoglia skill e plugin", () => {
     it("adds a source as owner/name and reads it", async () => {
         const fetchMock = stubFetch({
             "GET /api/skill-hub": (url) => ({
-                status: 200,
                 body: source(0, url.searchParams.get("repo") ?? "anthropics/skills"),
             }),
-            "PUT /api/settings": () => ({ status: 200, body: { ready: true, issues: [] } }),
+            "PUT /api/settings": () => ({ body: { ready: true, issues: [] } }),
         });
         render(<SkillBrowser onChanged={() => undefined} />);
         const field = await screen.findByLabelText("Aggiungi un repository GitHub");

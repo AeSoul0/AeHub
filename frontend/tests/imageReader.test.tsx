@@ -61,7 +61,6 @@ describe("the warning for an image the model cannot read", () => {
         images = false;
         fetch = stubFetch({
             "POST /api/orchestrator/route": () => ({
-                status: 200,
                 body: { role: "triage", model: "vibe:default", images },
             }),
         });

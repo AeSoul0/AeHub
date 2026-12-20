@@ -91,12 +91,12 @@ describe("approval notifications", () => {
         let pending = [PENDING];
         let received = false;
         stubFetch({
-            "GET /api/approvals": () => ({ status: 200, body: pending }),
+            "GET /api/approvals": () => ({ body: pending }),
             "GET /api/interface": () => ({ status: 401, body: { detail: "no" } }),
             "PUT /api/v1/notifications/approval%3Aappr-1/receipt": () => {
                 const accepted = !received;
                 received = true;
-                return { status: 200, body: { accepted } };
+                return { body: { accepted } };
             },
         });
         // The window is behind another one.
@@ -135,7 +135,7 @@ describe("approval notifications", () => {
         installEventSource();
         installNotification("granted");
         stubFetch({
-            "GET /api/approvals": () => ({ status: 200, body: [PENDING] }),
+            "GET /api/approvals": () => ({ body: [PENDING] }),
             "GET /api/interface": () => ({ status: 401, body: { detail: "no" } }),
         });
         vi.spyOn(document, "hasFocus").mockReturnValue(true);
@@ -156,7 +156,7 @@ describe("approval notifications", () => {
     it("turns the notifications on from APPROVAZIONI", async () => {
         installEventSource();
         installNotification("default");
-        stubFetch({ "GET /api/approvals": () => ({ status: 200, body: [] }) });
+        stubFetch({ "GET /api/approvals": () => ({ body: [] }) });
 
         render(<ApprovalsPage />);
         await userEvent.click(await screen.findByRole("button", { name: "Turn on notifications" }));

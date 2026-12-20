@@ -44,8 +44,8 @@ describe("Nucleo", () => {
     it("clears stale thinking on return and retains a failure received away from the Nucleo", async () => {
         const Source = installEventSource();
         stubFetch({
-            "GET /api/approvals": () => ({ status: 200, body: [] }),
-            "GET /api/runs/live": () => ({ status: 200, body: liveView() }),
+            "GET /api/approvals": () => ({ body: [] }),
+            "GET /api/runs/live": () => ({ body: liveView() }),
         });
         const first = render(<Nucleo />);
         act(() => Source.instances[0].emit("engine.event", { ...engine("run.started") }));
@@ -70,14 +70,12 @@ describe("Nucleo", () => {
         const Source = installEventSource();
         let pending: unknown[] = [];
         const fetch = stubFetch({
-            "GET /api/approvals": () => ({ status: 200, body: pending }),
+            "GET /api/approvals": () => ({ body: pending }),
             "GET /api/runs/stats": () => ({
-                status: 200,
                 body: { budget: { month_spent: 0.21, monthly_budget: 2 } },
             }),
-            "GET /api/runs/live": () => ({ status: 200, body: liveView() }),
+            "GET /api/runs/live": () => ({ body: liveView() }),
             "POST /api/approvals/ap-1": () => ({
-                status: 200,
                 body: { id: "ap-1", decision: "allow" },
             }),
         });
@@ -141,7 +139,6 @@ describe("Nucleo", () => {
         const fetch = stubFetch({
             ...idleRoutes(null),
             "POST /api/orchestrator/ask": () => ({
-                status: 200,
                 body: { transcription: "Luce accesa.", audio_base64: "" },
             }),
         });
@@ -166,7 +163,6 @@ describe("Nucleo", () => {
         const fetch = stubFetch({
             ...idleRoutes(null),
             "GET /api/conversations": () => ({
-                status: 200,
                 body: {
                     total: 2,
                     conversations: [
@@ -190,7 +186,6 @@ describe("Nucleo", () => {
                 },
             }),
             "GET /api/conversations/trip": () => ({
-                status: 200,
                 body: {
                     id: "trip",
                     total: 2,
@@ -216,7 +211,6 @@ describe("Nucleo", () => {
                 },
             }),
             "GET /api/conversations/_": () => ({
-                status: 200,
                 body: {
                     id: "",
                     total: 1,
@@ -233,7 +227,6 @@ describe("Nucleo", () => {
                 },
             }),
             "POST /api/orchestrator/ask": () => ({
-                status: 200,
                 body: {
                     transcription: "Fatto.",
                     audio_base64: "",
@@ -308,7 +301,6 @@ describe("Nucleo", () => {
         const fetch = stubFetch({
             ...idleRoutes(),
             "POST /api/voice/speak": () => ({
-                status: 200,
                 body: { audio_base64: "", audio_mime: "" },
             }),
         });
@@ -369,22 +361,19 @@ describe("Nucleo", () => {
         const Source = installEventSource();
         let halted = false;
         const fetch = stubFetch({
-            "GET /api/approvals": () => ({ status: 200, body: [] }),
+            "GET /api/approvals": () => ({ body: [] }),
             "GET /api/runs/stats": () => ({
-                status: 200,
                 body: { budget: { month_spent: 0, monthly_budget: 30 } },
             }),
             "GET /api/runs/live": () => ({
-                status: 200,
                 body: { ...liveView(), halted, runs: halted ? [] : [liveRun({ cost: 0.5 })] },
             }),
             "POST /api/runs/run-1/cancel": () => ({
-                status: 200,
                 body: { run_id: "run-1", status: "cancelling" },
             }),
             "POST /api/runs/stop-all": () => {
                 halted = true;
-                return { status: 200, body: { halted: true, cancelled_runs: 1 } };
+                return { body: { halted: true, cancelled_runs: 1 } };
             },
         });
 

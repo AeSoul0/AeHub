@@ -11,7 +11,7 @@ import type { EvalState, SystemView } from "@/lib/api/system";
 import { seconds } from "@/lib/duration";
 import { chooseLanguage } from "@/lib/i18n";
 
-import { stubFetch } from "./helpers";
+import { stubFetch, type StubRoutes } from "./helpers";
 
 beforeEach(() => chooseLanguage("it"));
 
@@ -113,7 +113,6 @@ function timings(
 function availableUpdate(notes: string | null) {
     return {
         "POST /api/system/updates/check": () => ({
-            status: 200,
             body: {
                 current: "1.0.0",
                 latest: "1.1.0",
@@ -126,14 +125,14 @@ function availableUpdate(notes: string | null) {
     };
 }
 
-function routes(extra: Parameters<typeof stubFetch>[0] = {}) {
+function routes(extra: StubRoutes = {}) {
     return stubFetch({
-        "GET /api/system": () => ({ status: 200, body: view() }),
-        "GET /api/system/evals": () => ({ status: 200, body: evals() }),
-        "GET /api/system/logs": () => ({ status: 200, body: { logs: [] } }),
-        "GET /api/system/timings": () => ({ status: 200, body: timings() }),
+        "GET /api/system": () => ({ body: view() }),
+        "GET /api/system/evals": () => ({ body: evals() }),
+        "GET /api/system/logs": () => ({ body: { logs: [] } }),
+        "GET /api/system/timings": () => ({ body: timings() }),
         // Without it the devices card fails and its own alert races the page's.
-        "GET /api/system/access-devices": () => ({ status: 200, body: [] }),
+        "GET /api/system/access-devices": () => ({ body: [] }),
         ...extra,
     });
 }
@@ -143,9 +142,7 @@ describe("the SISTEMA page", () => {
         let fail = true;
         routes({
             "GET /api/system": () =>
-                fail
-                    ? { status: 503, body: { detail: "database down" } }
-                    : { status: 200, body: view() },
+                fail ? { status: 503, body: { detail: "database down" } } : { body: view() },
         });
         render(<SystemPage />);
 
@@ -223,7 +220,6 @@ describe("the SISTEMA page", () => {
     it("says when the database does not answer", async () => {
         routes({
             "GET /api/system": () => ({
-                status: 200,
                 body: view({
                     database: {
                         ok: false,
@@ -261,7 +257,6 @@ describe("the SISTEMA page", () => {
     it("on the server, a newer version is installed by restarting the desktop app", async () => {
         routes({
             "GET /api/system": () => ({
-                status: 200,
                 body: view({ app: { ...view().app, desktop: false } }),
             }),
             ...availableUpdate(null),
@@ -278,7 +273,6 @@ describe("the SISTEMA page", () => {
     it("searches and exports the flight recorder", async () => {
         const fetch = routes({
             "GET /api/system/events": () => ({
-                status: 200,
                 body: {
                     matched: 3,
                     truncated: true,
@@ -300,7 +294,7 @@ describe("the SISTEMA page", () => {
                     ],
                 },
             }),
-            "GET /api/system/events/export": () => ({ status: 200, body: "" }),
+            "GET /api/system/events/export": () => ({ body: "" }),
         });
         const created = vi.fn(() => "blob:export");
         // jsdom cannot follow a download link.
@@ -338,7 +332,7 @@ describe("the SISTEMA page", () => {
     it("runs the evals and shows what failed", async () => {
         let state = evals();
         const fetch = routes({
-            "GET /api/system/evals": () => ({ status: 200, body: state }),
+            "GET /api/system/evals": () => ({ body: state }),
             "POST /api/system/evals": () => {
                 state = evals({
                     status: "failed",
@@ -398,7 +392,6 @@ describe("the SISTEMA page", () => {
     it("rotates the access key after a confirmation and shows it once", async () => {
         const fetch = routes({
             "POST /api/system/access-key/rotate": () => ({
-                status: 200,
                 body: { key: "new-key-123", sessions_closed: 2 },
             }),
         });
@@ -419,7 +412,6 @@ describe("the SISTEMA page", () => {
     it("says where the key lives when it cannot be rotated here", async () => {
         routes({
             "GET /api/system": () => ({
-                status: 200,
                 body: view({ access_key: { can_rotate: false } }),
             }),
         });
@@ -434,7 +426,6 @@ describe("the SISTEMA page", () => {
     it("shows the time of the voice against its 2 s (Z6)", async () => {
         routes({
             "GET /api/system/timings": () => ({
-                status: 200,
                 body: timings({}, { count: 3, median: 1.4, p95: 2.6, within: false }),
             }),
         });
@@ -450,7 +441,6 @@ describe("the SISTEMA page", () => {
     it("shows the response times of each kind of request against its promise (Z1)", async () => {
         routes({
             "GET /api/system/timings": () => ({
-                status: 200,
                 body: timings({
                     instant: timingsRow({
                         count: 4,
@@ -507,7 +497,6 @@ describe("the SISTEMA page", () => {
     it("lists the recent warnings and errors", async () => {
         routes({
             "GET /api/system/logs": () => ({
-                status: 200,
                 body: {
                     logs: [
                         {

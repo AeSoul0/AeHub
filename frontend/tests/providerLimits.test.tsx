@@ -103,7 +103,6 @@ describe("Limits per provider", () => {
     it("shows each provider's limits, and says plainly what is not available", async () => {
         stubFetch({
             "GET /api/settings/provider-limits": () => ({
-                status: 200,
                 body: { providers: PROVIDERS },
             }),
         });
@@ -138,7 +137,6 @@ describe("Limits per provider", () => {
     it("the ChatGPT plan with no reported windows is not available, with the usage page", async () => {
         stubFetch({
             "GET /api/settings/provider-limits": () => ({
-                status: 200,
                 body: {
                     providers: [
                         limit({
@@ -163,7 +161,6 @@ describe("Limits per provider", () => {
     it("tells a refused key, offline and an unexpected answer apart", async () => {
         stubFetch({
             "GET /api/settings/provider-limits": () => ({
-                status: 200,
                 body: {
                     providers: [
                         limit({ provider: "openrouter", state: "unauthorized", reason: "401" }),
@@ -198,7 +195,7 @@ describe("Limits per provider", () => {
 
     it("says when no provider is in use, and Check again asks the providers again", async () => {
         const fetchMock = stubFetch({
-            "GET /api/settings/provider-limits": () => ({ status: 200, body: { providers: [] } }),
+            "GET /api/settings/provider-limits": () => ({ body: { providers: [] } }),
         });
 
         render(<ProviderLimitsCard />);
@@ -229,7 +226,6 @@ describe("Limits per provider", () => {
         chooseLanguage("it");
         stubFetch({
             "GET /api/settings/provider-limits": () => ({
-                status: 200,
                 body: { providers: [limit({ provider: "groq" })] },
             }),
         });
@@ -248,7 +244,6 @@ describe("Limits next to the engine status", () => {
         stubFetch({
             "GET /api/settings": () => ({ status: 500, body: {} }),
             "GET /api/settings/provider-limits": () => ({
-                status: 200,
                 body: { providers: [PROVIDERS[0], limit({ provider: "vibe", kind: "plan" })] },
             }),
         });

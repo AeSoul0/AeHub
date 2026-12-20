@@ -38,11 +38,11 @@ describe("Strumenti", () => {
     it("shows the catalog and switches a tool off", async () => {
         let current = toolsView([], []);
         const fetchMock = stubFetch({
-            "GET /api/tools": () => ({ status: 200, body: current }),
-            "GET /api/settings": () => ({ status: 200, body: {} }),
+            "GET /api/tools": () => ({ body: current }),
+            "GET /api/settings": () => ({ body: {} }),
             "PUT /api/settings": () => {
                 current = toolsView(["execute_shell_script"]);
-                return { status: 200, body: {} };
+                return { body: {} };
             },
         });
 
@@ -73,9 +73,9 @@ describe("Strumenti", () => {
 
     it("saves the skill index and the MCP servers, and cleans stale names", async () => {
         const fetchMock = stubFetch({
-            "GET /api/tools": () => ({ status: 200, body: toolsView(["gone_tool"]) }),
-            "GET /api/settings": () => ({ status: 200, body: {} }),
-            "PUT /api/settings": () => ({ status: 200, body: {} }),
+            "GET /api/tools": () => ({ body: toolsView(["gone_tool"]) }),
+            "GET /api/settings": () => ({ body: {} }),
+            "PUT /api/settings": () => ({ body: {} }),
         });
 
         render(<ToolsPage />);
@@ -122,8 +122,8 @@ describe("Strumenti, la sandbox senza Docker (ADR-094)", () => {
         const view = toolsView([]);
         view.sandbox = { ...view.sandbox, docker: false, state: "not_running" };
         stubFetch({
-            "GET /api/tools": () => ({ status: 200, body: view }),
-            "GET /api/settings": () => ({ status: 200, body: {} }),
+            "GET /api/tools": () => ({ body: view }),
+            "GET /api/settings": () => ({ body: {} }),
         });
 
         const { unmount } = render(<ToolsPage />);
@@ -136,8 +136,8 @@ describe("Strumenti, la sandbox senza Docker (ADR-094)", () => {
         const ready = toolsView([]);
         ready.sandbox = { ...ready.sandbox, docker: true, state: "ready" };
         stubFetch({
-            "GET /api/tools": () => ({ status: 200, body: ready }),
-            "GET /api/settings": () => ({ status: 200, body: {} }),
+            "GET /api/tools": () => ({ body: ready }),
+            "GET /api/settings": () => ({ body: {} }),
         });
         render(<ToolsPage />);
 
@@ -159,8 +159,8 @@ describe("Strumenti, Python senza Docker (ADR-095)", () => {
             },
         };
         stubFetch({
-            "GET /api/tools": () => ({ status: 200, body: view }),
-            "GET /api/settings": () => ({ status: 200, body: {} }),
+            "GET /api/tools": () => ({ body: view }),
+            "GET /api/settings": () => ({ body: {} }),
         });
 
         render(<ToolsPage />);
@@ -178,8 +178,8 @@ describe("Strumenti, Python senza Docker (ADR-095)", () => {
 
     it("says off, and the Docker help, when it is not available", async () => {
         stubFetch({
-            "GET /api/tools": () => ({ status: 200, body: toolsView([]) }),
-            "GET /api/settings": () => ({ status: 200, body: {} }),
+            "GET /api/tools": () => ({ body: toolsView([]) }),
+            "GET /api/settings": () => ({ body: {} }),
         });
 
         render(<ToolsPage />);
@@ -195,8 +195,8 @@ describe("Strumenti, Python senza Docker (ADR-095)", () => {
 describe("Strumenti, errori del backend (Z3)", () => {
     it("shows the backend's error beside the field it is about", async () => {
         stubFetch({
-            "GET /api/tools": () => ({ status: 200, body: toolsView() }),
-            "GET /api/settings": () => ({ status: 200, body: {} }),
+            "GET /api/tools": () => ({ body: toolsView() }),
+            "GET /api/settings": () => ({ body: {} }),
             "PUT /api/settings": () => ({
                 status: 422,
                 body: {
@@ -228,9 +228,9 @@ describe("Strumenti, cartelle degli agenti (F11)", () => {
         const view = toolsView();
         view.boundaries.directories.push({ path: "D:\\Foto", exists: true, kind: "agent" });
         const fetchMock = stubFetch({
-            "GET /api/tools": () => ({ status: 200, body: view }),
-            "GET /api/settings": () => ({ status: 200, body: {} }),
-            "PUT /api/settings": () => ({ status: 200, body: {} }),
+            "GET /api/tools": () => ({ body: view }),
+            "GET /api/settings": () => ({ body: {} }),
+            "PUT /api/settings": () => ({ body: {} }),
         });
 
         render(<ToolsPage />);

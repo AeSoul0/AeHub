@@ -18,7 +18,7 @@ import {
 } from "@/lib/api/home";
 import { stateLabel, stateSource } from "@/lib/nucleo/home";
 
-import { stubFetch } from "./helpers";
+import { stubFetch, type StubRoutes } from "./helpers";
 
 import { chooseLanguage } from "@/lib/i18n";
 
@@ -83,10 +83,10 @@ function settingsBody(url = "mqtt://broker.lan:1883") {
     };
 }
 
-function routes(home: HomeView, extra: Parameters<typeof stubFetch>[0] = {}) {
+function routes(home: HomeView, extra: StubRoutes = {}) {
     return stubFetch({
-        "GET /api/home": () => ({ status: 200, body: home }),
-        "GET /api/settings": () => ({ status: 200, body: settingsBody() }),
+        "GET /api/home": () => ({ body: home }),
+        "GET /api/settings": () => ({ body: settingsBody() }),
         ...extra,
     });
 }
@@ -163,7 +163,6 @@ describe("CASA", () => {
         };
         const fetchMock = routes(view(), {
             "POST /api/home/devices/living_light/command": () => ({
-                status: 200,
                 body: { device: answered },
             }),
         });
@@ -180,7 +179,6 @@ describe("CASA", () => {
     it("sends the brightness only when it was chosen", async () => {
         const fetchMock = routes(view(), {
             "POST /api/home/devices/living_light/command": () => ({
-                status: 200,
                 body: { device: LIGHT },
             }),
         });
@@ -201,7 +199,6 @@ describe("CASA", () => {
     it("opens a door only after a second click, and says it stays on record", async () => {
         const fetchMock = routes(view(), {
             "POST /api/home/devices/front_door/command": () => ({
-                status: 200,
                 body: { device: DOOR },
             }),
         });
@@ -286,7 +283,7 @@ describe("CASA", () => {
 
     it("adds a device, keeping those already declared here and leaving the file's out", async () => {
         const fetchMock = routes(view(), {
-            "PUT /api/home/devices": () => ({ status: 200, body: view() }),
+            "PUT /api/home/devices": () => ({ body: view() }),
         });
         render(<HomePage />);
 
@@ -356,7 +353,7 @@ describe("CASA", () => {
 
     it("removes a device after a confirmation", async () => {
         const fetchMock = routes(view(), {
-            "PUT /api/home/devices": () => ({ status: 200, body: view({ devices: [DOOR] }) }),
+            "PUT /api/home/devices": () => ({ body: view({ devices: [DOOR] }) }),
         });
         render(<HomePage />);
 
@@ -373,7 +370,6 @@ describe("CASA", () => {
     it("checks the broker", async () => {
         routes(view(), {
             "POST /api/home/broker/check": () => ({
-                status: 200,
                 body: {
                     ok: false,
                     error: "Il broker ha rifiutato la connessione: utente o password.",
@@ -390,7 +386,6 @@ describe("CASA", () => {
     it("asks for the password only where it can be saved, and never shows it", async () => {
         const fetchMock = routes(view({ desktop: true }), {
             "PUT /api/desktop/secrets": () => ({
-                status: 200,
                 body: { saved: ["AEHUB_MQTT_PASSWORD"] },
             }),
         });

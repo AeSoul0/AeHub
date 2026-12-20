@@ -28,7 +28,6 @@ describe.each([
     it("links to installation without offering sign-in when the CLI is absent", async () => {
         stubFetch({
             [`GET ${path}`]: () => ({
-                status: 200,
                 body: { ...status, check: { installed: false, signed_in: false } },
             }),
         });
@@ -41,12 +40,11 @@ describe.each([
         let signedIn = false;
         const onChange = vi.fn();
         const read = vi.fn(() => ({
-            status: 200,
             body: { ...status, check: { installed: true, signed_in: signedIn } },
         }));
         stubFetch({
             [`GET ${path}`]: read,
-            [`POST ${path}/login`]: () => ({ status: 200, body: { opened: true, command } }),
+            [`POST ${path}/login`]: () => ({ body: { opened: true, command } }),
         });
         render(<Card onChange={onChange} />);
         fireEvent.click(await screen.findByRole("button", { name: `Continue with ${name}` }));
@@ -67,7 +65,6 @@ describe.each([
         const onChange = vi.fn();
         stubFetch({
             [`GET ${path}`]: (url) => ({
-                status: 200,
                 body: {
                     ...status,
                     check: {
@@ -77,7 +74,7 @@ describe.each([
                     },
                 },
             }),
-            [`POST ${path}/login`]: () => ({ status: 200, body: { opened: false, command } }),
+            [`POST ${path}/login`]: () => ({ body: { opened: false, command } }),
         });
         render(<Card onChange={onChange} />);
         fireEvent.click(await screen.findByRole("button", { name: `Continue with ${name}` }));

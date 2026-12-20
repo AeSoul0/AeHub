@@ -33,20 +33,20 @@ describe("Skill", () => {
     it("imports from a link, shows the text and turns the skill on", async () => {
         let stored: ImportedSkillDetail[] = [];
         const fetchMock = stubFetch({
-            "GET /api/skills": () => ({ status: 200, body: { skills: stored, max_chars: 100000 } }),
+            "GET /api/skills": () => ({ body: { skills: stored, max_chars: 100000 } }),
             // The browser of skills and plugins (ADR-110) reads its first source.
-            "GET /api/skill-hub": () => ({ status: 200, body: EMPTY_HUB }),
+            "GET /api/skill-hub": () => ({ body: EMPTY_HUB }),
             "POST /api/skills/import": () => {
                 stored = [SKILL];
-                return { status: 200, body: { ...SKILL, replaced: false } };
+                return { body: { ...SKILL, replaced: false } };
             },
             "PUT /api/skills/a1b2": () => {
                 stored = [{ ...SKILL, enabled: true }];
-                return { status: 200, body: { ...SKILL, enabled: true, content: undefined } };
+                return { body: { ...SKILL, enabled: true, content: undefined } };
             },
             "DELETE /api/skills/a1b2": () => {
                 stored = [];
-                return { status: 200, body: { deleted: "a1b2" } };
+                return { body: { deleted: "a1b2" } };
             },
         });
 
@@ -95,9 +95,9 @@ describe("Skill", () => {
     it("imports a file and shows why it is refused", async () => {
         let calls = 0;
         const fetchMock = stubFetch({
-            "GET /api/skills": () => ({ status: 200, body: { skills: [], max_chars: 100000 } }),
+            "GET /api/skills": () => ({ body: { skills: [], max_chars: 100000 } }),
             // The browser of skills and plugins (ADR-110) reads its first source.
-            "GET /api/skill-hub": () => ({ status: 200, body: EMPTY_HUB }),
+            "GET /api/skill-hub": () => ({ body: EMPTY_HUB }),
             "POST /api/skills/import": () => {
                 calls += 1;
                 // The backend writes its errors in the language of the interface (Z2).

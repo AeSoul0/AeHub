@@ -24,7 +24,7 @@ describe("SettingsPage", () => {
         });
         const fetch = stubFetch({
             ...CATALOG,
-            "GET /api/settings": () => ({ status: 200, body: current }),
+            "GET /api/settings": () => ({ body: current }),
             "PUT /api/settings": () => {
                 current = view({
                     onboarding: { completed: true, completed_at: "2026-10-26T10:00:00Z" },
@@ -34,7 +34,7 @@ describe("SettingsPage", () => {
                             : entry
                     ),
                 });
-                return { status: 200, body: current };
+                return { body: current };
             },
         });
 
@@ -94,12 +94,11 @@ describe("Keys with the Windows launcher (Z5, ADR-059)", () => {
         stubFetch({
             ...CATALOG,
             "GET /api/settings": () => ({
-                status: 200,
                 body: view({
                     onboarding: { completed: true, completed_at: "2026-10-26T10:00:00Z" },
                 }),
             }),
-            "GET /api/desktop": () => ({ status: 200, body: { desktop: false, keyring: true } }),
+            "GET /api/desktop": () => ({ body: { desktop: false, keyring: true } }),
         });
 
         render(<SettingsPage />);
@@ -151,16 +150,16 @@ describe("First-run setup", () => {
 
         const fetch = stubFetch({
             ...CATALOG,
-            "GET /api/settings": () => ({ status: 200, body: current }),
+            "GET /api/settings": () => ({ body: current }),
             "PUT /api/settings": () => {
                 current = view();
-                return { status: 200, body: current };
+                return { body: current };
             },
             "POST /api/settings/onboarding": () => {
                 current = view({
                     onboarding: { completed: true, completed_at: "2026-10-23T15:00:00Z" },
                 });
-                return { status: 200, body: current };
+                return { body: current };
             },
         });
 
@@ -216,7 +215,6 @@ describe("First-run setup", () => {
         stubFetch({
             ...CATALOG,
             "GET /api/settings": () => ({
-                status: 200,
                 body: view({
                     ready: false,
                     issues: [

@@ -154,7 +154,7 @@ function transfer(files: File[], text = "") {
 describe("the dock", () => {
     beforeEach(() => {
         chooseLanguage("it");
-        stubFetch({ "GET /api/documents": () => ({ status: 200, body: { files: [] } }) });
+        stubFetch({ "GET /api/documents": () => ({ body: { files: [] } }) });
     });
     afterEach(() => vi.unstubAllGlobals());
 
@@ -183,7 +183,6 @@ describe("the dock", () => {
         // Into the folders and back: the focus returns to the item chosen.
         stubFetch({
             "GET /api/documents/browse": () => ({
-                status: 200,
                 body: { path: null, parent: null, folders: [], files: [], truncated: false },
             }),
         });

@@ -107,14 +107,12 @@ describe("speaking over the answer in the Nucleo", () => {
     function speakSomething() {
         const Source = installEventSource();
         stubFetch({
-            "GET /api/approvals": () => ({ status: 200, body: [] }),
-            "GET /api/runs/stats": () => ({ status: 200, body: { budget: null } }),
+            "GET /api/approvals": () => ({ body: [] }),
+            "GET /api/runs/stats": () => ({ body: { budget: null } }),
             "GET /api/runs/live": () => ({
-                status: 200,
                 body: { halted: false, halt_reason: null, runs: [], limits: null },
             }),
             "POST /api/voice/speak": () => ({
-                status: 200,
                 body: { audio_base64: "AAAA", mime: "audio/wav" },
             }),
         });

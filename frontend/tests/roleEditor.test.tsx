@@ -141,7 +141,6 @@ describe("RoleEditor", () => {
         stubFetch({
             ...CATALOG,
             "GET /api/settings/provider-models/groq": () => ({
-                status: 200,
                 body: { provider: "groq", models: [] },
             }),
         });

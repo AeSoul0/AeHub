@@ -38,7 +38,7 @@ describe("the home page", () => {
 
 describe("the Control Plane's index", () => {
     function settings(completed: boolean) {
-        return { status: 200, body: { onboarding: { completed } } };
+        return { body: { onboarding: { completed } } };
     }
 
     it("says it is loading, then opens the setup until it is done", async () => {

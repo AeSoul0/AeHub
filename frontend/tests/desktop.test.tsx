@@ -40,7 +40,6 @@ describe("DesktopKeys", () => {
     it("sends only the keys typed, then forgets them", async () => {
         const fetch = stubFetch({
             "PUT /api/desktop/secrets": () => ({
-                status: 200,
                 body: { saved: ["OPENROUTER_API_KEY"] },
             }),
         });
