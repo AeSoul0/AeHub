@@ -15,9 +15,22 @@ import { liveCommands, streamOpened } from "@/lib/nucleo/keep";
 import { FakeEventSource, installEventSource } from "./helpers";
 import { jsonReply, stubNucleoRoutes } from "./runFixtures";
 
-/** The backend: /ask answers with what the test sets, the rest stays quiet. */
-function backend(ask: () => Promise<Response>) {
+function openStream(stream: FakeEventSource, boot?: string) {
+    act(() => stream.open());
+    if (boot) act(() => stream.emit("stream.open", { boot }));
+}
+
+function startNucleo(ask: () => Promise<Response>, boot?: string) {
+    const source = installEventSource();
     stubNucleoRoutes({ "/api/orchestrator/ask": ask });
+    render(<Nucleo />);
+    const stream = source.instances[0];
+    openStream(stream, boot);
+    return stream;
+}
+
+async function lostRequest(): Promise<Response> {
+    throw new TypeError("Failed to fetch");
 }
 
 /** A line of the conversation (also read out by the live region). */
@@ -42,14 +55,7 @@ describe("a restart of ÆHub", () => {
     });
 
     it("ends the command it interrupted, saying why", async () => {
-        installEventSource();
-        backend(async () => {
-            throw new TypeError("Failed to fetch");
-        });
-        render(<Nucleo />);
-        const stream = FakeEventSource.instances[0];
-        act(() => stream.open());
-        act(() => stream.emit("stream.open", { boot: "first-start" }));
+        const stream = startNucleo(lostRequest, "first-start");
 
         await sendCommand("riassumi i documenti");
         // Not «Failed to fetch»: the command waits for ÆHub to come back.
@@ -60,8 +66,7 @@ describe("a restart of ÆHub", () => {
         expect(liveCommands.size).toBe(1);
 
         act(() => stream.fail());
-        act(() => stream.open());
-        act(() => stream.emit("stream.open", { boot: "second-start" }));
+        openStream(stream, "second-start");
 
         expect(await shown(/ÆHub si è riavviato mentre lavorava a questo comando/)).toBeVisible();
         // The command is over: nothing is waiting any more.
@@ -69,42 +74,30 @@ describe("a restart of ÆHub", () => {
     });
 
     it("on the same start, points to the history for a request lost on the way", async () => {
-        installEventSource();
-        backend(async () => {
-            throw new TypeError("Failed to fetch");
-        });
-        render(<Nucleo />);
-        const stream = FakeEventSource.instances[0];
-        act(() => stream.open());
-        act(() => stream.emit("stream.open", { boot: "one-start" }));
+        const stream = startNucleo(lostRequest, "one-start");
 
         await sendCommand("che ore sono?");
         await shown(/La connessione con ÆHub si è interrotta/);
 
         act(() => stream.fail());
-        act(() => stream.open());
-        act(() => stream.emit("stream.open", { boot: "one-start" }));
+        openStream(stream, "one-start");
 
         expect(await shown(/La connessione è tornata/)).toBeVisible();
         expect(screen.queryAllByText(/si è riavviato/)).toHaveLength(0);
     });
 
     it("leaves alone, on the same start, a long command that is still working", async () => {
-        installEventSource();
-        backend(async () =>
-            jsonReply({ transcription: "", audio_base64: "", audio_mime: "", working: true })
+        const stream = startNucleo(
+            async () =>
+                jsonReply({ transcription: "", audio_base64: "", audio_mime: "", working: true }),
+            "one-start"
         );
-        render(<Nucleo />);
-        const stream = FakeEventSource.instances[0];
-        act(() => stream.open());
-        act(() => stream.emit("stream.open", { boot: "one-start" }));
 
         await sendCommand("prepara il riepilogo della settimana");
         await shown(/Ci vuole più tempo/);
 
         act(() => stream.fail());
-        act(() => stream.open());
-        act(() => stream.emit("stream.open", { boot: "one-start" }));
+        openStream(stream, "one-start");
 
         // Its answer still comes as an event.
         expect(liveCommands.size).toBe(1);
@@ -113,13 +106,10 @@ describe("a restart of ÆHub", () => {
     });
 
     it("an error the backend answers is still shown as it is", async () => {
-        installEventSource();
-        backend(
+        startNucleo(
             async () =>
                 new Response(JSON.stringify({ detail: "Le run sono ferme." }), { status: 503 })
         );
-        render(<Nucleo />);
-        act(() => FakeEventSource.instances[0].open());
 
         await sendCommand("accendi la luce");
         expect(await shown(/Comando fallito: Le run sono ferme/)).toBeVisible();

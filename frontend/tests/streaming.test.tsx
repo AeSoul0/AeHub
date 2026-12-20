@@ -30,6 +30,17 @@ function pendingAnswers() {
     return { answers, ids };
 }
 
+function sendReportCommand() {
+    render(<Nucleo />);
+    const stream = FakeEventSource.instances[0];
+    act(() => stream.open());
+
+    const command = screen.getByRole("textbox", { name: "Comando" });
+    fireEvent.change(command, { target: { value: "trova le fatture e scrivi un report" } });
+    fireEvent.click(screen.getByRole("button", { name: "INVIA" }));
+    return { command, stream };
+}
+
 describe("the answer in pieces", () => {
     it("splits into whole sentences, joins the short ones and cuts the long ones", () => {
         expect(
@@ -260,13 +271,7 @@ describe("the draft in the Nucleo", () => {
             },
         });
 
-        render(<Nucleo />);
-        const stream = FakeEventSource.instances[0];
-        act(() => stream.open());
-
-        const command = screen.getByRole("textbox", { name: "Comando" });
-        fireEvent.change(command, { target: { value: "trova le fatture e scrivi un report" } });
-        fireEvent.click(screen.getByRole("button", { name: "INVIA" }));
+        const { stream } = sendReportCommand();
         expect(
             await screen.findByText(
                 "Ci vuole più tempo: ÆHub continua a lavorare e la risposta arriverà qui."
@@ -285,24 +290,8 @@ describe("the draft in the Nucleo", () => {
 
     it("says at once what a command will do and how long such ones take (Z1-B)", async () => {
         installEventSource();
-        const ids: string[] = [];
-        let answer: (response: Response) => void = () => undefined;
-        stubNucleoRoutes({
-            "/api/orchestrator/ask": (requestBody) => {
-                ids.push(String((requestBody as FormData).get("command_id")));
-                return new Promise<Response>((resolve) => {
-                    answer = resolve;
-                });
-            },
-        });
-
-        render(<Nucleo />);
-        const stream = FakeEventSource.instances[0];
-        act(() => stream.open());
-
-        const command = screen.getByRole("textbox", { name: "Comando" });
-        fireEvent.change(command, { target: { value: "trova le fatture e scrivi un report" } });
-        fireEvent.click(screen.getByRole("button", { name: "INVIA" }));
+        const { ids, answers } = pendingAnswers();
+        const { command, stream } = sendReportCommand();
         await waitFor(() => expect(ids).toHaveLength(1));
 
         // Another page's command is not shown here.
@@ -328,7 +317,7 @@ describe("the draft in the Nucleo", () => {
         expect(await screen.findByTestId("answer-draft")).toHaveTextContent("refining");
         expect(screen.queryByTestId("command-working")).not.toBeInTheDocument();
         await act(async () => {
-            answer(jsonReply({ transcription: "Report pronto: 12 fatture." }));
+            answers.get(ids[0])!({ transcription: "Report pronto: 12 fatture." });
         });
         expect(await screen.findByText("Report pronto: 12 fatture.")).toBeInTheDocument();
         expect(screen.queryByTestId("command-working")).not.toBeInTheDocument();
