@@ -55,11 +55,16 @@ Run a focused suite from the repository root. For example, a change to the sign-
 (cd frontend && npm test -- tests/cli-plans.test.tsx tests/chatgpt-plan.test.tsx)
 ```
 
-Keep expectations next to the scenario they describe. Share setup through the fixtures below.
+Keep expectations next to the scenario they describe. Choose the smallest setup that exercises the behavior.
 
-- **Backend** — Use [memory_database](../../tests/support/db_test_data.py) for isolated tables and the [gateway](../../tests/support/gateway_test_data.py) and [approval](../../tests/support/approval_test_data.py) helpers for tool calls and decisions.
-- **Desktop** — Use the [bundle helpers](../../tests/support/bundle_test_data.py) to check imports in an isolated interpreter. The [desktop harness](../../tests/desktop/desktop_harness.py) handles prerequisites for native and browser tests.
-- **Frontend** — Start with [runs](../../frontend/tests/runFixtures.ts), [settings](../../frontend/tests/settingsFixtures.ts), [tools](../../frontend/tests/toolFixtures.ts) or [voice and delayed replies](../../frontend/tests/voiceFixtures.tsx).
+| Scenario | Shared setup |
+| --- | --- |
+| Agent runs | Use [scripted responses](../../tests/support/agent_test_data.py) with [isolated database tables](../../tests/support/db_test_data.py). The [gateway](../../tests/support/gateway_test_data.py) and [approval](../../tests/support/approval_test_data.py) helpers cover tool calls and decisions. |
+| Subscription adapters | [CLI doubles](../../tests/support/plan_cli.py) simulate the provider programs. Check the streamed text, tool arguments and quota windows in the provider suite. |
+| Frontend | Start with [runs](../../frontend/tests/runFixtures.ts), [settings](../../frontend/tests/settingsFixtures.ts), [tools](../../frontend/tests/toolFixtures.ts) or [voice and delayed replies](../../frontend/tests/voiceFixtures.tsx). [stubFetch](../../frontend/tests/helpers.ts) defaults to HTTP 200 and rejects unexpected routes. |
+| Desktop layout and interaction | Use the [static export](../../tests/support/desktop_export.py) with [localized Chromium windows](../../tests/support/desktop_browser.py) for tests with local API replies. |
+| Desktop integration | The [desktop harness](../../tests/desktop/desktop_harness.py) sets up the engine. Use `onboard_client` for direct API calls or `onboard_page` to follow the launch URL and keep the browser session. |
+| Installer and updates | Use [bundle helpers](../../tests/support/bundle_test_data.py) to check imports in an isolated interpreter and [Rust probes](../../tests/support/update_shell.py) to check the update window payloads. |
 
 ### Unit and integration tests
 
