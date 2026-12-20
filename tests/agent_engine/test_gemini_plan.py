@@ -124,6 +124,14 @@ def test_the_program_is_found_by_its_setting_or_not_at_all(tmp_path, monkeypatch
     assert problem is not None and problem[0] == "gemini_plan_missing"
 
 
+def test_only_the_first_report_counts_and_invalid_entries_do_not_use_slots():
+    names = [str(i) for i in range(plan.MAX_WINDOWS + 1)]
+    report = {"windows": [None, {}, *({"model": name, "percent": 5} for name in names)]}
+    assert [row["name"] for row in plan.windows_of(report)] == names[:-1]
+    assert plan.windows_of(dict(report, models=[])) == []
+    assert plan.windows_of(dict(report, command={})) == []
+
+
 async def test_the_check_sees_the_quota_without_starting_a_conversation(fake):
     status = await plan.check(refresh=True)
     assert status == {"installed": True, "version": "1.6.2", "signed_in": True, "error": None}

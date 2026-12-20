@@ -29,7 +29,8 @@ import math
 import os
 import time
 from datetime import datetime
-from typing import Any, Dict, List, Optional, Tuple
+from itertools import islice
+from typing import Any, Dict, Iterator, List, Optional, Tuple
 
 from app.llm_config import cli
 from app.llm_config.cli import STATUS_CACHE_SECONDS as STATUS_CACHE_SECONDS
@@ -84,78 +85,68 @@ def environment() -> Dict[str, str]:
     return dict(os.environ)
 
 
+def _records(items: Any) -> Iterator[Dict[str, Any]]:
+    if isinstance(items, list):
+        yield from (item for item in items if isinstance(item, dict))
+
+
+def _reset_delay(reset: Any) -> Optional[float]:
+    if not isinstance(reset, str):
+        return None
+    try:
+        timestamp = datetime.fromisoformat(reset.replace("Z", "+00:00")).timestamp()
+        return max(0.0, timestamp - time.time()) if timestamp > 0 else None
+    except (ValueError, OverflowError, OSError):
+        return None
+
+
+def _grouped_windows(groups: Any) -> Iterator[Dict[str, Any]]:
+    for group in _records(groups):
+        for bucket in _records(group.get("buckets")):
+            fraction = bucket.get("remaining_fraction")
+            if isinstance(fraction, bool) or not isinstance(fraction, (int, float)) or not math.isfinite(fraction):
+                continue
+            label = bucket.get("name") or bucket.get("window") or bucket.get("id")
+            name = " · ".join(part for part in (group.get("name"), label) if isinstance(part, str))
+            if name:
+                yield {
+                    "name": name[:80],
+                    "used_percent": round(100 * (1 - min(1.0, max(0.0, fraction))), 1),
+                    "window_minutes": {"5h": 300, "weekly": 10_080}.get(str(bucket.get("window"))),
+                    "resets_in_seconds": _reset_delay(bucket.get("reset_time")),
+                }
+
+
+def _flat_windows(payload: Dict[str, Any]) -> Iterator[Dict[str, Any]]:
+    # The first list is authoritative, even when empty.
+    reports = (payload.get(key) for key in ("models", "windows", "quotas"))
+    items = next((report for report in reports if isinstance(report, list)), None)
+    for item in _records(items):
+        name = item.get("name") or item.get("model") or item.get("id")
+        used = item.get("used_percent", item.get("percent", item.get("used")))
+        if name is None or not isinstance(used, (int, float)):
+            continue
+        minutes = item.get("window_minutes")
+        delay = item.get("resets_in_seconds")
+        yield {
+            "name": str(name)[:80],
+            "used_percent": round(float(used), 1),
+            "window_minutes": minutes if isinstance(minutes, int) else None,
+            "resets_in_seconds": float(delay) if isinstance(delay, (int, float)) else None,
+        }
+
+
 def windows_of(payload: Dict[str, Any]) -> List[Dict[str, Any]]:
-    """
-    Read quota groups and their windows from the command envelope. Also
-    accept the older flat usage reports.
-    """
-    windows: List[Dict[str, Any]] = []
+    """Read the command envelope or a legacy flat report, counting only valid windows."""
     command = payload.get("command")
     if isinstance(command, dict):
         data = command.get("data")
         if payload.get("status") != "SUCCESS" or command.get("name") != "usage" or not isinstance(data, dict):
             return []
-        groups = data.get("groups")
-        for group in groups if isinstance(groups, list) else ():
-            if not isinstance(group, dict) or not isinstance(group.get("buckets"), list):
-                continue
-            for bucket in group["buckets"]:
-                if not isinstance(bucket, dict):
-                    continue
-                fraction = bucket.get("remaining_fraction")
-                if isinstance(fraction, bool) or not isinstance(fraction, (int, float)) or not math.isfinite(fraction):
-                    continue
-                reset = bucket.get("reset_time")
-                remaining = None
-                if isinstance(reset, str):
-                    try:
-                        timestamp = datetime.fromisoformat(reset.replace("Z", "+00:00")).timestamp()
-                        if timestamp > 0:
-                            remaining = max(0.0, timestamp - time.time())
-                    except (ValueError, OverflowError, OSError):
-                        pass
-                label = bucket.get("name") or bucket.get("window") or bucket.get("id")
-                bucket_name = " · ".join(part for part in (group.get("name"), label) if isinstance(part, str))
-                if bucket_name:
-                    windows.append(
-                        {
-                            "name": bucket_name[:80],
-                            "used_percent": round(100 * (1 - min(1.0, max(0.0, fraction))), 1),
-                            "window_minutes": {"5h": 300, "weekly": 10_080}.get(str(bucket.get("window"))),
-                            "resets_in_seconds": remaining,
-                        }
-                    )
-                if len(windows) == MAX_WINDOWS:
-                    return windows
-        return windows
-    # One list only: the program's shape may change, but it says it once.
-    for key in ("models", "windows", "quotas"):
-        items = payload.get(key)
-        if isinstance(items, list):
-            break
+        windows = _grouped_windows(data.get("groups"))
     else:
-        return windows
-    for item in items:
-        if not isinstance(item, dict):
-            continue
-        name = item.get("name") or item.get("model") or item.get("id")
-        used = item.get("used_percent", item.get("percent", item.get("used")))
-        if name is None or not isinstance(used, (int, float)):
-            continue
-        window: Dict[str, Any] = {
-            "name": str(name)[:80],
-            "used_percent": round(float(used), 1),
-            "window_minutes": item.get("window_minutes") if isinstance(item.get("window_minutes"), int) else None,
-            "resets_in_seconds": (
-                item.get("resets_in_seconds") if isinstance(item.get("resets_in_seconds"), (int, float)) else None
-            ),
-        }
-        if window["resets_in_seconds"] is not None:
-            window["resets_in_seconds"] = float(window["resets_in_seconds"])
-        windows.append(window)
-        if len(windows) >= MAX_WINDOWS:
-            return windows
-    return windows
+        windows = _flat_windows(payload)
+    return list(islice(windows, MAX_WINDOWS))
 
 
 _state = PlanState()
