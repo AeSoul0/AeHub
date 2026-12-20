@@ -1,29 +1,27 @@
 /**
  * @file frontend/src/components/nucleo/useNucleoStream.ts
- * @description What the Nucleo hears from the workspace stream: the engine's
- * events and the state of the runs (to the sphere, the log and the runs
- * pane), the approvals, a run resumed after one (F3, spoken again when it
- * was asked by voice), reminders (ADR-037), and the life of a live command:
- * what it looks like (answer.class), its draft (answer.delta, answer.reset)
- * and its end when its request no longer brings it (answer.final,
- * answer.failed). On every (re)connection the approvals and the live runs
- * are read again, and the stream's first event (stream.open) tells
- * whether ÆHub restarted meanwhile (Z4).
+ * @description Route workspace events to live commands, run timelines and approvals.
+ * Reconnects also check for missed reminders and an engine restart.
  */
 import { useEffect, useRef, useState, type Dispatch } from "react";
 
 import { getJson, putJson } from "@/lib/api/client";
-import { useWorkspaceEvents, type ControlEventType } from "@/lib/api/events";
+import { useWorkspaceEvents, type ControlEvent, type ControlEventType } from "@/lib/api/events";
 import type { Schemas } from "@/lib/api/types";
 import { chime } from "@/lib/nucleo/audio";
-import { resumedReply, toEngineEvent, type NucleoAction } from "@/lib/nucleo/engine";
+import {
+    resumedReply,
+    toEngineEvent,
+    type EngineEvent,
+    type NucleoAction,
+} from "@/lib/nucleo/engine";
 import { liveCommands, streamOpened } from "@/lib/nucleo/keep";
 import { startLine, stepToSay } from "@/lib/nucleo/progressVoice";
 import type { RunsAction } from "@/lib/nucleo/runs";
 import { toPlan } from "@/lib/nucleo/runTypes";
 import { resumedByVoice } from "@/lib/nucleo/voice";
 import { notifyNow } from "@/lib/notify";
-import { useInterface, useLanguage } from "@/lib/i18n";
+import { useInterface, useLanguage, type Lang } from "@/lib/i18n";
 
 import {
     TEXT,
@@ -82,20 +80,13 @@ interface Handlers {
     refreshLiveSoon: () => void;
 }
 
-export function useNucleoStream(handlers: Handlers) {
-    const lang = useLanguage();
-    const voiceOn = useInterface()?.voice.enabled ?? false;
-    const t = TEXT[lang];
-    const { say, dispatch, runsDispatch, setNow, finish, handleReply, announce, draft } = handlers;
-    // A flash of the sphere for each engine event, amber for an approval.
-    const [spark, setSpark] = useState({ count: 0, amber: false });
-    // The step of each run's plan said last (Z2b), so a step is said once.
-    const saidSteps = useRef(new Map<string, number>());
+// A receipt prevents the same reminder from sounding in multiple windows (ADR-037).
+function useReminders(say: Say, label: string) {
     const receiving = useRef(false);
-    const latest = useRef({ say, label: t.reminder });
+    const latest = useRef({ say, label });
     useEffect(() => {
-        latest.current = { say, label: t.reminder };
-    }, [say, t.reminder]);
+        latest.current = { say, label };
+    }, [say, label]);
 
     async function readReminders() {
         if (receiving.current) return;
@@ -127,147 +118,133 @@ export function useNucleoStream(handlers: Handlers) {
         return () => window.clearInterval(poll);
     }, []);
 
-    const connection = useWorkspaceEvents(
-        NUCLEO_EVENTS,
-        (event) => {
-            if (event.type === "stream.open") {
-                const opened = streamOpened(String(event.data.boot ?? ""));
-                if (opened !== "first") {
-                    handlers.streamBack(opened === "restarted");
-                }
+    return readReminders;
+}
+
+// A command can finish over HTTP or the stream. Only a lost request needs
+// its final answer here, but either transport can report the failure.
+function finishAnswer({ type, data }: ControlEvent, id: string, handlers: Handlers, lang: Lang) {
+    const command = liveCommands.get(id);
+    if (!command || (!command.adrift && type !== "answer.failed") || !handlers.finish(id)) return;
+    if (type === "answer.failed") {
+        handlers.hushLive(id);
+        handlers.refreshLiveSoon();
+        handlers.say("system", `${TEXT[lang].commandFailed} ${String(data.detail ?? "")}`);
+        return;
+    }
+    if (typeof data.heard === "string" && data.heard && !command.heardShown) {
+        handlers.say("me", data.heard, "voice");
+    }
+    void handlers.handleReply(data.reply as Reply);
+}
+
+function applyAnswer(event: ControlEvent, handlers: Handlers, lang: Lang, voiceOn: boolean) {
+    const { type, data } = event;
+    const id = String(data.command_id ?? "");
+    switch (type) {
+        case "answer.final":
+        case "answer.failed":
+            return finishAnswer(event, id, handlers, lang);
+        case "answer.steered":
+        case "answer.steer_unread": {
+            const notes = Array.isArray(data.notes) ? data.notes : [];
+            handlers.steered(
+                type === "answer.steered" ? "read" : "unread",
+                notes.map((note) => String((note as { text?: unknown }).text ?? ""))
+            );
+            return;
+        }
+        case "answer.class": {
+            const guess = data.guess === "simple" ? "simple" : "long";
+            handlers.announce(id, {
+                guess,
+                estimate: typeof data.estimate === "number" ? data.estimate : null,
+                since: Date.now(),
+            });
+            const line = voiceOn && liveCommands.has(id) ? startLine(guess, lang) : null;
+            if (line) void handlers.announceAloud(line);
+            return;
+        }
+        case "answer.delta":
+        case "answer.state":
+            if (type === "answer.delta") handlers.draft(id, String(data.text ?? ""));
+            if (isDraftState(data.state)) handlers.draftState(id, data.state);
+            return;
+        case "answer.speak": {
+            const sentence = String(data.text ?? "");
+            if (voiceOn && sentence && liveCommands.has(id)) handlers.speakLive(id, sentence);
+            return;
+        }
+        case "answer.hush":
+        case "answer.reset":
+            if (type === "answer.reset") handlers.draft(id, null);
+            handlers.hushLive(id);
+    }
+}
+
+const REFRESH_RUNS = new Set([
+    "run.started",
+    "subagent.spawned",
+    "run.completed",
+    "run.cancelled",
+    "checker.failed",
+]);
+
+export function useNucleoStream(handlers: Handlers) {
+    const lang = useLanguage();
+    const voiceOn = useInterface()?.voice.enabled ?? false;
+    const t = TEXT[lang];
+    const { say, dispatch, runsDispatch, setNow } = handlers;
+    // A flash of the sphere for each engine event, amber for an approval.
+    const [spark, setSpark] = useState({ count: 0, amber: false });
+    // The step of each run's plan said last (Z2b), so a step is said once.
+    const saidSteps = useRef(new Map<string, number>());
+    const readReminders = useReminders(say, t.reminder);
+
+    function applyEngineEvent(event: EngineEvent) {
+        const now = Date.now();
+        dispatch({ type: "engine", event, now, lang });
+        runsDispatch({ type: "event", event, now, lang });
+        setNow(now);
+        setSpark((current) => ({
+            count: current.count + 1,
+            amber: event.event_type === "tool.approval_required",
+        }));
+        if (REFRESH_RUNS.has(event.event_type)) handlers.refreshLiveSoon();
+
+        if (!voiceOn || event.event_type !== "plan.updated" || event.parent_run_id) return;
+        const said = saidSteps.current.get(event.run_id) ?? -1;
+        const next = stepToSay(toPlan(event.details?.steps) ?? [], said, lang);
+        if (next) {
+            saidSteps.current.set(event.run_id, next.index);
+            void handlers.announceAloud(next.line);
+        }
+    }
+
+    function onEvent(event: ControlEvent) {
+        const { type, data } = event;
+        if (type.startsWith("answer.")) return applyAnswer(event, handlers, lang, voiceOn);
+        const engineEvent = toEngineEvent(event);
+        if (engineEvent) return applyEngineEvent(engineEvent);
+        switch (type) {
+            case "stream.open": {
+                const opened = streamOpened(String(data.boot ?? ""));
+                if (opened !== "first") handlers.streamBack(opened === "restarted");
                 return;
             }
-            if (event.type === "reminder.due") {
+            case "reminder.due":
                 void readReminders();
                 return;
-            }
-            const commandId = String(event.data.command_id ?? "");
-            if (event.type === "answer.final" || event.type === "answer.failed") {
-                // A failed command ends on either transport. Finishing once
-                // keeps its HTTP error and its event from showing twice.
-                const command = liveCommands.get(commandId);
-                if (
-                    command &&
-                    (command.adrift || event.type === "answer.failed") &&
-                    finish(commandId)
-                ) {
-                    if (event.type === "answer.final") {
-                        if (
-                            typeof event.data.heard === "string" &&
-                            event.data.heard &&
-                            !command.heardShown
-                        ) {
-                            say("me", event.data.heard, "voice");
-                        }
-                        void handleReply(event.data.reply as Reply);
-                    } else {
-                        handlers.hushLive(commandId);
-                        handlers.refreshLiveSoon();
-                        say("system", `${t.commandFailed} ${String(event.data.detail ?? "")}`);
-                    }
-                }
-                return;
-            }
-            if (event.type === "answer.steered" || event.type === "answer.steer_unread") {
-                const notes = Array.isArray(event.data.notes) ? event.data.notes : [];
-                handlers.steered(
-                    event.type === "answer.steered" ? "read" : "unread",
-                    notes.map((note) => String((note as { text?: unknown }).text ?? ""))
-                );
-                return;
-            }
-            if (event.type === "answer.class") {
-                const guess = event.data.guess === "simple" ? "simple" : "long";
-                announce(commandId, {
-                    guess,
-                    estimate: typeof event.data.estimate === "number" ? event.data.estimate : null,
-                    since: Date.now(),
-                });
-                // Z2b: a long command is acknowledged aloud at once.
-                const line = voiceOn && liveCommands.has(commandId) ? startLine(guess, lang) : null;
-                if (line) {
-                    void handlers.announceAloud(line);
-                }
-                return;
-            }
-            if (event.type === "answer.delta") {
-                draft(commandId, String(event.data.text ?? ""));
-                if (isDraftState(event.data.state)) {
-                    handlers.draftState(commandId, event.data.state);
-                }
-                return;
-            }
-            if (event.type === "answer.state") {
-                if (isDraftState(event.data.state)) {
-                    handlers.draftState(commandId, event.data.state);
-                }
-                return;
-            }
-            if (event.type === "answer.speak") {
-                const sentence = String(event.data.text ?? "");
-                if (voiceOn && sentence && liveCommands.has(commandId)) {
-                    handlers.speakLive(commandId, sentence);
-                }
-                return;
-            }
-            if (event.type === "answer.hush") {
-                handlers.hushLive(commandId);
-                return;
-            }
-            if (event.type === "answer.reset") {
-                draft(commandId, null);
-                handlers.hushLive(commandId);
-                return;
-            }
-
-            const engineEvent = toEngineEvent(event);
-            if (engineEvent) {
-                const at = Date.now();
-                dispatch({ type: "engine", event: engineEvent, now: at, lang });
-                runsDispatch({ type: "event", event: engineEvent, now: at, lang });
-                setNow(at);
-                setSpark((current) => ({
-                    count: current.count + 1,
-                    amber: engineEvent.event_type === "tool.approval_required",
-                }));
-                if (
-                    [
-                        "run.started",
-                        "subagent.spawned",
-                        "run.completed",
-                        "run.cancelled",
-                        "checker.failed",
-                    ].includes(engineEvent.event_type)
-                ) {
-                    handlers.refreshLiveSoon();
-                }
-                // Z2b: each step of the plan of a command's own run, aloud.
-                if (
-                    voiceOn &&
-                    engineEvent.event_type === "plan.updated" &&
-                    !engineEvent.parent_run_id
-                ) {
-                    const said = saidSteps.current.get(engineEvent.run_id) ?? -1;
-                    const next = stepToSay(toPlan(engineEvent.details?.steps) ?? [], said, lang);
-                    if (next) {
-                        saidSteps.current.set(engineEvent.run_id, next.index);
-                        void handlers.announceAloud(next.line);
-                    }
-                }
-                return;
-            }
-
-            if (event.type === "run.state") {
-                const runId = String(event.data.run_id ?? "");
-                const runState = String(event.data.state ?? "");
-                dispatch({ type: "runState", runId, state: runState });
-                runsDispatch({ type: "runState", runId, state: runState, now: Date.now() });
+            case "run.state": {
+                const runId = String(data.run_id ?? "");
+                const state = String(data.state ?? "");
+                dispatch({ type: "runState", runId, state });
+                runsDispatch({ type: "runState", runId, state, now: Date.now() });
                 handlers.refreshLiveSoon();
                 return;
             }
-
-            if (event.type === "approval.decided") {
-                const denied = event.data.decision === "deny";
+            case "approval.decided": {
+                const denied = data.decision === "deny";
                 dispatch({
                     type: "note",
                     line: {
@@ -277,30 +254,26 @@ export function useNucleoStream(handlers: Handlers) {
                         kind: denied ? "deny" : "approval",
                     },
                 });
+                break;
             }
-
-            if (event.type === "run.resumed") {
-                // A run asked by voice answers by voice also when it resumes after an
-                // approval (F3). Best effort: the written reply is already in the chat.
-                const reply = resumedReply(event.data);
+            case "run.resumed": {
+                // Voice requests keep their spoken answer after approval (F3).
+                const reply = resumedReply(data);
                 if (reply) {
                     say("aehub", reply);
-                    if (resumedByVoice(event.data)) {
-                        void handlers.speakText(reply);
-                    }
-                } else if (typeof event.data.error === "string") {
-                    say("system", event.data.error);
+                    if (resumedByVoice(data)) void handlers.speakText(reply);
+                } else if (typeof data.error === "string") {
+                    say("system", data.error);
                 }
             }
-
-            void handlers.refreshApprovals();
-        },
-        () => {
-            void readReminders();
-            void handlers.refreshApprovals();
-            void handlers.refreshLive();
         }
-    );
+        void handlers.refreshApprovals();
+    }
 
+    const connection = useWorkspaceEvents(NUCLEO_EVENTS, onEvent, () => {
+        void readReminders();
+        void handlers.refreshApprovals();
+        void handlers.refreshLive();
+    });
     return { connection, spark };
 }
