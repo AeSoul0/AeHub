@@ -17,7 +17,6 @@ from __future__ import annotations
 
 import json
 from datetime import timedelta
-from typing import Any, List
 from unittest.mock import patch
 
 import pytest
@@ -74,7 +73,9 @@ def make_engine(fake_model):
     Build an AgentEngine whose worker proposes delete_record(r1) first.
     """
 
-    def build(after_tool: List[Any], checker: List[Any]) -> AgentEngine:
+    def build(*, complete_after_approval: bool = False) -> AgentEngine:
+        after_tool = [fake_model.text("Record r1 deleted.")] if complete_after_approval else []
+        checker = [fake_model.accept()] if complete_after_approval else []
         proposal = fake_model.function_call("call_del", "delete_record", {"record_id": "r1"})
         return scripted_engine(fake_model, [proposal, *after_tool], checker)
 
@@ -91,7 +92,7 @@ async def test_high_tool_does_not_run_without_approval(
     make_engine,
     owner,
 ):
-    engine = make_engine(after_tool=[], checker=[])
+    engine = make_engine()
 
     parked = await start_parked_run(engine, owner)
 
@@ -134,14 +135,10 @@ async def test_approve_resumes_same_run_to_completion(
     records_skill,
     db_session_factory,
     make_engine,
-    fake_model,
     owner,
     decider,
 ):
-    engine = make_engine(
-        after_tool=[fake_model.text("Record r1 deleted.")],
-        checker=[fake_model.accept()],
-    )
+    engine = make_engine(complete_after_approval=True)
 
     parked = await start_parked_run(engine, owner)
 
@@ -195,7 +192,7 @@ async def test_deny_cancels_run_without_running_tool(
     owner,
     decider,
 ):
-    engine = make_engine(after_tool=[], checker=[])
+    engine = make_engine()
 
     parked = await start_parked_run(engine, owner)
 
@@ -226,7 +223,7 @@ async def test_timeout_is_deny(
     owner,
     decider,
 ):
-    engine = make_engine(after_tool=[], checker=[])
+    engine = make_engine()
 
     parked = await start_parked_run(engine, owner)
 
@@ -277,7 +274,7 @@ async def test_modified_arguments_invalidate_approval(
     owner,
     decider,
 ):
-    engine = make_engine(after_tool=[], checker=[])
+    engine = make_engine()
 
     parked = await start_parked_run(engine, owner)
 
@@ -335,7 +332,7 @@ async def test_decider_from_other_workspace_cannot_decide(
     make_engine,
     owner,
 ):
-    engine = make_engine(after_tool=[], checker=[])
+    engine = make_engine()
 
     parked = await start_parked_run(engine, owner)
 
@@ -439,7 +436,7 @@ async def test_control_plane_sees_the_parked_call(
     owner,
     decider,
 ):
-    engine = make_engine(after_tool=[], checker=[])
+    engine = make_engine()
     parked = await start_parked_run(engine, owner)
     run_id = parked["run_id"]
 
@@ -498,14 +495,10 @@ async def test_run_view_and_audit_after_approval(
     agent_infrastructure,
     records_skill,
     make_engine,
-    fake_model,
     owner,
     decider,
 ):
-    engine = make_engine(
-        after_tool=[fake_model.text("Record r1 deleted.")],
-        checker=[fake_model.accept()],
-    )
+    engine = make_engine(complete_after_approval=True)
     parked = await start_parked_run(engine, owner)
     run_id = parked["run_id"]
 
@@ -549,7 +542,7 @@ async def test_stop_everything_closes_a_run_waiting_for_approval(
     A parked run is not live, so the kill switch used to leave it waiting:
     now its approval is denied and the stopped engine closes it.
     """
-    engine = make_engine(after_tool=[], checker=[])
+    engine = make_engine()
     parked = await start_parked_run(engine, owner)
 
     try:
@@ -579,7 +572,7 @@ async def test_the_run_page_says_why_a_run_stopped_in_the_chosen_language(
     from app.core import interface
     from app.core.messages import translate
 
-    engine = make_engine(after_tool=[], checker=[])
+    engine = make_engine()
     parked = await start_parked_run(engine, owner)
     try:
         with patch.object(approvals_api, "get_agent_engine", return_value=engine):
@@ -600,7 +593,7 @@ async def test_stopping_one_waiting_run_denies_its_approval(
     make_engine,
     owner,
 ):
-    engine = make_engine(after_tool=[], checker=[])
+    engine = make_engine()
     parked = await start_parked_run(engine, owner)
 
     with patch.object(approvals_api, "get_agent_engine", return_value=engine):
@@ -621,7 +614,6 @@ async def test_a_decision_while_everything_is_stopped_closes_the_run(
     records_skill,
     db_session_factory,
     make_engine,
-    fake_model,
     owner,
     decider,
 ):
@@ -629,10 +621,7 @@ async def test_a_decision_while_everything_is_stopped_closes_the_run(
     Allowing a parked call while the engine is stopped must neither run it
     nor leave the run waiting on an approval that is already spent.
     """
-    engine = make_engine(
-        after_tool=[fake_model.text("Record r1 deleted.")],
-        checker=[fake_model.accept()],
-    )
+    engine = make_engine(complete_after_approval=True)
     parked = await start_parked_run(engine, owner)
 
     run_registry.stop_all(reason="Stopped for the test.")
