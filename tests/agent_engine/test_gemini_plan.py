@@ -12,12 +12,11 @@ only as "the quota answers", and its refusals.
 from __future__ import annotations
 
 import asyncio
-from typing import List
 
 import pytest
-from plan_cli import WINDOWS, ask, fake_program, seen
-from pydantic_ai.direct import model_request, model_request_stream
-from pydantic_ai.messages import ModelRequest, ModelResponse, TextPart, ToolReturnPart, UserPromptPart
+from plan_cli import WINDOWS, ask, clock_conversation, fake_program, seen, streamed_greeting
+from pydantic_ai.direct import model_request
+from pydantic_ai.messages import TextPart
 from pydantic_ai.models import ModelRequestParameters
 from pydantic_ai.usage import RequestUsage
 
@@ -27,7 +26,7 @@ from app.llm_config import gemini_plan as plan
 # What the fake does on a turn, by the word in the conversation. The prompt
 # arrives on stdin; the answer is one JSON envelope on stdout (the
 # diagnostics of the program, if any, go to stderr).
-FAKE = r'''
+FAKE = r"""
 import json
 import os
 import sys
@@ -79,7 +78,7 @@ if "EXIT3" in prompt:
     sys.exit(3)
 envelope("SUCCESS", "Hello from Antigravity.",
          usage={"input_tokens": 12, "output_tokens": 5, "total_tokens": 17})
-'''
+"""
 
 
 @pytest.fixture
@@ -218,18 +217,7 @@ async def test_a_turn_answers_with_the_plan_and_counts_its_tokens(fake):
     assert given["prompt"].startswith("Be brief.")
     assert "[user]\nSay hello." in given["prompt"]
 
-    pieces: List[str] = []
-    async with model_request_stream(model, ask("Say hello."), model_request_parameters=params()) as stream:
-        async for event in stream:
-            started = getattr(event, "part", None)
-            delta = getattr(getattr(event, "delta", None), "content_delta", None)
-            if type(event).__name__ == "PartStartEvent" and isinstance(started, TextPart):
-                pieces.append(started.content)
-            elif delta:
-                pieces.append(delta)
-        final = stream.get()
-    assert "".join(pieces) == "Hello from Antigravity."
-    assert isinstance(final, ModelResponse)
+    assert await streamed_greeting(model, params()) == "Hello from Antigravity."
 
 
 async def test_a_named_model_is_this_turn_s_model_only(fake):
@@ -240,12 +228,7 @@ async def test_a_named_model_is_this_turn_s_model_only(fake):
 
 
 async def test_the_conversation_is_written_out_as_one_prompt():
-    messages = [
-        ModelRequest(parts=[UserPromptPart(content=["What time is it?"])]),
-        ModelResponse(parts=[TextPart(content="Let me look.")]),
-        ModelRequest(parts=[ToolReturnPart("read_clock", {"time": "10:00"}, "c1")]),
-    ]
-    prompt = adapter.prompt_of(messages)
+    prompt = adapter.prompt_of(clock_conversation())
     assert "[user]\nWhat time is it?" in prompt
     assert "[you]\nLet me look." in prompt
     assert "[result of tool read_clock, call c1]" in prompt
@@ -253,8 +236,7 @@ async def test_the_conversation_is_written_out_as_one_prompt():
 
 
 @pytest.mark.parametrize(
-    "word,kind",
-    [("SIGNED_OUT", "signed_out"), ("LIMIT", "limit"), ("NO_RESULT", "error"), ("EXIT3", "limit")],
+    "word,kind", [("SIGNED_OUT", "signed_out"), ("LIMIT", "limit"), ("NO_RESULT", "error"), ("EXIT3", "limit")]
 )
 async def test_a_refused_turn_says_why(fake, word, kind):
     model = adapter.build_model("default", timeout=30)

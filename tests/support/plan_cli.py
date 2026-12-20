@@ -9,7 +9,10 @@ import sys
 from pathlib import Path
 from typing import Any, Dict, List
 
-from pydantic_ai.messages import ModelRequest, UserPromptPart
+from pydantic_ai.direct import model_request_stream
+from pydantic_ai.messages import ModelRequest, ModelResponse, TextPart, ToolReturnPart, UserPromptPart
+from pydantic_ai.models import Model, ModelRequestParameters
+from pydantic_ai.tools import ToolDefinition
 
 WINDOWS = os.name == "nt"
 
@@ -34,3 +37,38 @@ def seen(folder: Path) -> Dict[str, Any]:
 
 def ask(text: str, instructions: str = "Be brief.") -> List[Any]:
     return [ModelRequest(parts=[UserPromptPart(content=text)], instructions=instructions)]
+
+
+CLOCK = ToolDefinition(
+    name="read_clock",
+    description="Read the clock.",
+    parameters_json_schema={"type": "object", "properties": {"zone": {"type": "string"}}},
+)
+
+
+def clock_params() -> ModelRequestParameters:
+    return ModelRequestParameters(function_tools=[CLOCK])
+
+
+async def streamed_greeting(model: Model, params: ModelRequestParameters) -> str:
+    """Collect both the initial text part and its deltas, then check the final response."""
+    pieces: List[str] = []
+    async with model_request_stream(model, ask("Say hello."), model_request_parameters=params) as stream:
+        async for event in stream:
+            started = getattr(event, "part", None)
+            delta = getattr(getattr(event, "delta", None), "content_delta", None)
+            if type(event).__name__ == "PartStartEvent" and isinstance(started, TextPart):
+                pieces.append(started.content)
+            elif delta:
+                pieces.append(delta)
+        final = stream.get()
+    assert isinstance(final, ModelResponse)
+    return "".join(pieces)
+
+
+def clock_conversation() -> List[Any]:
+    return [
+        ModelRequest(parts=[UserPromptPart(content=["What time is it?"])]),
+        ModelResponse(parts=[TextPart(content="Let me look.")]),
+        ModelRequest(parts=[ToolReturnPart("read_clock", {"time": "10:00"}, "c1")]),
+    ]

@@ -15,10 +15,10 @@ import asyncio
 import json
 import sys
 from pathlib import Path
-from typing import Any, Dict, List
+from typing import Any, Dict
 
 import pytest
-from plan_cli import WINDOWS, ask, fake_program, seen
+from plan_cli import CLOCK, WINDOWS, ask, clock_params, fake_program, seen, streamed_greeting
 from pydantic_ai.direct import model_request, model_request_stream
 from pydantic_ai.messages import (
     BinaryContent,
@@ -29,8 +29,6 @@ from pydantic_ai.messages import (
     ToolReturnPart,
     UserPromptPart,
 )
-from pydantic_ai.models import ModelRequestParameters
-from pydantic_ai.tools import ToolDefinition
 
 from app.agent_engine.adapters import claude_code as adapter
 from app.agent_engine.adapters import claude_code_tools
@@ -38,12 +36,6 @@ from app.agent_engine.adapters.pydantic_ai_adapter import PydanticAIAdapter
 from app.agent_engine.catalog import _mistral, provider_models
 from app.api import claude_code as claude_code_api
 from app.llm_config import claude_code, pricing, provider_limits
-
-TOOL = ToolDefinition(
-    name="read_clock",
-    description="Read the clock.",
-    parameters_json_schema={"type": "object", "properties": {"zone": {"type": "string"}}},
-)
 
 # What the fake does on a turn, by the word in the conversation.
 FAKE = r"""
@@ -134,10 +126,6 @@ def fake(tmp_path, monkeypatch):
     claude_code.reset_for_tests()
 
 
-def params() -> ModelRequestParameters:
-    return ModelRequestParameters(function_tools=[TOOL])
-
-
 # THE PROGRAM AND ITS ENVIRONMENT
 
 
@@ -226,7 +214,7 @@ async def test_a_missing_program_is_not_installed(tmp_path, monkeypatch):
 async def test_a_turn_answers_with_the_plan_and_streams_its_words(fake):
     model = adapter.build_model("sonnet", timeout=30)
     assert model.model_name == "claude_code:sonnet"
-    response = await model_request(model, ask("Say hello."), model_request_parameters=params())
+    response = await model_request(model, ask("Say hello."), model_request_parameters=clock_params())
     assert [part.content for part in response.parts if isinstance(part, TextPart)] == ["Hello from the plan."]
     assert (response.usage.input_tokens, response.usage.output_tokens) == (100, 5)
     assert response.usage.cache_read_tokens == 70
@@ -240,19 +228,7 @@ async def test_a_turn_answers_with_the_plan_and_streams_its_words(fake):
     assert args[args.index("--permission-prompts") + 1] == "none"
     assert "--no-session-persistence" in args and "--strict-mcp-config" in args
 
-    pieces: List[str] = []
-    async with model_request_stream(model, ask("Say hello."), model_request_parameters=params()) as stream:
-        async for event in stream:
-            # The first piece starts the part, the next ones extend it.
-            started = getattr(event, "part", None)
-            delta = getattr(getattr(event, "delta", None), "content_delta", None)
-            if type(event).__name__ == "PartStartEvent" and isinstance(started, TextPart):
-                pieces.append(started.content)
-            elif delta:
-                pieces.append(delta)
-        final = stream.get()
-    assert "".join(pieces) == "Hello from the plan."
-    assert isinstance(final, ModelResponse)
+    assert await streamed_greeting(model, clock_params()) == "Hello from the plan."
 
     windows = {window.name: window for window in claude_code.windows()}
     assert set(windows) == {"five_hour"}, "an unknown window is left out"
@@ -262,7 +238,7 @@ async def test_a_turn_answers_with_the_plan_and_streams_its_words(fake):
 
 async def test_the_tool_calls_come_back_once_each_and_never_run_inside(fake):
     model = adapter.build_model("opus", timeout=30)
-    response = await model_request(model, ask("TOOLS please"), model_request_parameters=params())
+    response = await model_request(model, ask("TOOLS please"), model_request_parameters=clock_params())
     calls = [part for part in response.parts if isinstance(part, ToolCallPart)]
     assert [(call.tool_name, call.args, call.tool_call_id) for call in calls] == [
         ("read_clock", {"zone": "Rome"}, "toolu_1"),
@@ -270,7 +246,7 @@ async def test_the_tool_calls_come_back_once_each_and_never_run_inside(fake):
     ]
 
     # Streamed, the calls come at the end, after the words.
-    async with model_request_stream(model, ask("TOOLS please"), model_request_parameters=params()) as stream:
+    async with model_request_stream(model, ask("TOOLS please"), model_request_parameters=clock_params()) as stream:
         async for _ in stream:
             pass
         streamed = stream.get()
@@ -285,7 +261,7 @@ async def test_the_tool_calls_come_back_once_each_and_never_run_inside(fake):
 async def test_a_refused_turn_says_why(fake, word, kind):
     model = adapter.build_model("sonnet", timeout=30)
     with pytest.raises(adapter.ClaudeCodeError) as refused:
-        await model_request(model, ask(word), model_request_parameters=params())
+        await model_request(model, ask(word), model_request_parameters=clock_params())
     assert refused.value.kind == kind
     assert "test-anthropic-key" not in str(refused.value)
     limit = claude_code.status()["limit"]
@@ -331,7 +307,7 @@ def test_the_conversation_is_written_out_with_its_images():
 
 
 def test_the_tool_server_lists_and_never_runs():
-    tools = adapter.mcp_tools([TOOL])
+    tools = adapter.mcp_tools([CLOCK])
     hello = claude_code_tools.answer({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {}}, tools)
     assert hello is not None and hello["result"]["serverInfo"]["name"] == "aehub"
     listed = claude_code_tools.answer({"jsonrpc": "2.0", "id": 2, "method": "tools/list"}, tools)
