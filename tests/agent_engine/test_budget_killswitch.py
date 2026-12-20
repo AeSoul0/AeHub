@@ -19,6 +19,7 @@ from typing import Any, Dict, List
 
 import pytest
 from agent_test_data import scripted_engine
+from db_test_data import run_row
 from fastapi import HTTPException
 
 from app.agent_engine.application import AgentEngine
@@ -28,7 +29,6 @@ from app.api import runs as runs_api
 from app.api.run_shapes import LiveView, Resumed, RunCancelled, RunDetail, RunHistory, RunStats, RunTimeline, StoppedAll
 from app.core.security import Principal, RoleEnum
 from app.domain.models.audit import AuditLog
-from app.domain.models.runtime_state import AgentRun as DbAgentRun
 from app.llm_config.pricing import FALLBACK_PRICE, usage_from_response
 from app.skills.base import BaseSkill, RiskLevel, SkillMetadata, ToolMetadata
 
@@ -124,9 +124,8 @@ def user() -> Principal:
 
 
 def _run_row(db_session_factory, run_id: str) -> Dict[str, Any]:
-    with db_session_factory() as db:
-        row = db.query(DbAgentRun).filter(DbAgentRun.id == run_id).one()
-        return {"status": row.status.lower(), "snapshot": json.loads(row.input_data)}
+    row = run_row(db_session_factory, run_id)
+    return {"status": row.status.lower(), "snapshot": json.loads(row.input_data)}
 
 
 # PRICING
@@ -208,9 +207,8 @@ async def test_run_cost_equals_the_sum_of_model_usage(ops, user, fake_model, db_
 # EXIT: BUDGET STOPS THE RUN MID-LOOP
 
 
-async def test_run_budget_stops_the_loop_midway(ops, user, fake_model, db_session_factory, monkeypatch):
-    monkeypatch.setenv("AEHUB_RUN_MAX_COST", "10")
-
+async def _ping_twice(fake_model, user):
+    """The first turn costs 4 USD. The second brings the total to 11 USD before its tool runs."""
     engine = scripted_engine(
         fake_model,
         [
@@ -222,6 +220,13 @@ async def test_run_budget_stops_the_loop_midway(ops, user, fake_model, db_sessio
     )
 
     result = await engine.run(session_id=SESSION_ID, task="Ping a then b.", principal=user)
+    return engine, result
+
+
+async def test_run_budget_stops_the_loop_midway(ops, user, fake_model, db_session_factory, monkeypatch):
+    monkeypatch.setenv("AEHUB_RUN_MAX_COST", "10")
+
+    engine, result = await _ping_twice(fake_model, user)
     outcome = result.result
 
     # Turn 1 (4 USD) ran its tool; turn 2 brought the run to 11 USD, so its
@@ -275,17 +280,7 @@ async def test_the_monthly_budget_applies_without_a_run_cap(ops, user, fake_mode
     monkeypatch.setenv("AEHUB_RUN_MAX_COST", "0")
     monkeypatch.setenv("AEHUB_MONTHLY_BUDGET", "10")
 
-    engine = scripted_engine(
-        fake_model,
-        [
-            fake_model.function_call("call_1", "ping", {"target": "a"}, usage=(2, 1)),
-            fake_model.function_call("call_2", "ping", {"target": "b"}, usage=(3, 2)),
-            fake_model.text("Never reached.", usage=(1, 1)),
-        ],
-        [fake_model.accept()],
-    )
-
-    result = await engine.run(session_id=SESSION_ID, task="Ping a then b.", principal=user)
+    engine, result = await _ping_twice(fake_model, user)
     outcome = result.result
 
     assert outcome["status"] == "BUDGET_EXCEEDED"
@@ -426,7 +421,7 @@ async def test_kill_switch_permissions(user, agent_infrastructure):
 # DASHBOARD
 
 
-async def test_stats_report_inferences_cost_and_failed_tools(ops, user, fake_model):
+async def _ping_with_invalid_second_call(fake_model, user):
     engine = scripted_engine(
         fake_model,
         [
@@ -438,7 +433,11 @@ async def test_stats_report_inferences_cost_and_failed_tools(ops, user, fake_mod
         [fake_model.accept(usage=(1, 0))],
     )
 
-    result = await engine.run(session_id=SESSION_ID, task="Ping a.", principal=user)
+    return await engine.run(session_id=SESSION_ID, task="Ping a.", principal=user)
+
+
+async def test_stats_report_inferences_cost_and_failed_tools(ops, user, fake_model):
+    result = await _ping_with_invalid_second_call(fake_model, user)
 
     stats = runs_api.build_stats(user, days=30)
     # The body GET /api/runs/stats declares (Z3).
@@ -473,17 +472,7 @@ def _engine_events(agent_infrastructure, event_type: str) -> List[Dict[str, Any]
 
 
 async def test_live_events_carry_the_run_totals(ops, user, fake_model, agent_infrastructure):
-    engine = scripted_engine(
-        fake_model,
-        [
-            fake_model.function_call("call_1", "ping", {"target": "a"}, usage=(2, 1)),
-            fake_model.function_call("call_2", "ping", {"target": 5}, usage=(1, 0)),
-            fake_model.text("Done.", usage=(1, 1)),
-        ],
-        [fake_model.accept(usage=(1, 0))],
-    )
-
-    await engine.run(session_id=SESSION_ID, task="Ping a.", principal=user)
+    await _ping_with_invalid_second_call(fake_model, user)
     await _drain()
 
     tools = _engine_events(agent_infrastructure, "tool.completed")
