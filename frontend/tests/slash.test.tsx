@@ -14,7 +14,7 @@ import type { Schemas } from "@/lib/api/types";
 import { chooseLanguage } from "@/lib/i18n";
 
 import { installEventSource, stubFetch } from "./helpers";
-import { LIMITS } from "./runFixtures";
+import { idleRoutes } from "./runFixtures";
 
 type Command = Schemas["SlashCommand"];
 
@@ -39,15 +39,7 @@ const COMMANDS: Command[] = [
 function nucleo(state: { computer?: boolean; model_problem?: string | null } = {}) {
     installEventSource();
     const fetch = stubFetch({
-        "GET /api/approvals": () => ({ status: 200, body: [] }),
-        "GET /api/runs/stats": () => ({
-            status: 200,
-            body: { budget: { month_spent: 0, monthly_budget: 2 } },
-        }),
-        "GET /api/runs/live": () => ({
-            status: 200,
-            body: { halted: false, halt_reason: null, limits: LIMITS, runs: [] },
-        }),
+        ...idleRoutes(),
         "GET /api/instant/commands": () => ({
             status: 200,
             body: {

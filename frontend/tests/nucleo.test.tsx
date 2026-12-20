@@ -10,7 +10,7 @@ import { chooseLanguage } from "@/lib/i18n";
 import { keepBackgroundOutcome, liveCommands } from "@/lib/nucleo/keep";
 
 import { installEventSource, stubFetch } from "./helpers";
-import { LIMITS, engine, pendingApproval } from "./runFixtures";
+import { engine, idleRoutes, liveView, pendingApproval } from "./runFixtures";
 
 beforeEach(() => chooseLanguage("it"));
 
@@ -33,10 +33,6 @@ function liveRun(usage: Partial<Record<string, number>> = {}) {
             ...usage,
         },
     };
-}
-
-function liveView(extra: Record<string, unknown> = {}) {
-    return { halted: false, halt_reason: null, limits: LIMITS, runs: [], ...extra };
 }
 
 describe("Nucleo", () => {
@@ -143,12 +139,7 @@ describe("Nucleo", () => {
     it("sends a typed command and shows the answer", async () => {
         installEventSource();
         const fetch = stubFetch({
-            "GET /api/approvals": () => ({ status: 200, body: [] }),
-            "GET /api/runs/stats": () => ({
-                status: 200,
-                body: { budget: { month_spent: null, monthly_budget: 2 } },
-            }),
-            "GET /api/runs/live": () => ({ status: 200, body: liveView() }),
+            ...idleRoutes(null),
             "POST /api/orchestrator/ask": () => ({
                 status: 200,
                 body: { transcription: "Luce accesa.", audio_base64: "" },
@@ -173,12 +164,7 @@ describe("Nucleo", () => {
     it("lists past conversations, goes on in one and starts a new one (N6)", async () => {
         installEventSource();
         const fetch = stubFetch({
-            "GET /api/approvals": () => ({ status: 200, body: [] }),
-            "GET /api/runs/stats": () => ({
-                status: 200,
-                body: { budget: { month_spent: null, monthly_budget: 2 } },
-            }),
-            "GET /api/runs/live": () => ({ status: 200, body: liveView() }),
+            ...idleRoutes(null),
             "GET /api/conversations": () => ({
                 status: 200,
                 body: {
@@ -320,12 +306,7 @@ describe("Nucleo", () => {
     it("speaks the answer of a voice run resumed after an approval", async () => {
         const Source = installEventSource();
         const fetch = stubFetch({
-            "GET /api/approvals": () => ({ status: 200, body: [] }),
-            "GET /api/runs/stats": () => ({
-                status: 200,
-                body: { budget: { month_spent: 0, monthly_budget: 2 } },
-            }),
-            "GET /api/runs/live": () => ({ status: 200, body: liveView() }),
+            ...idleRoutes(),
             "POST /api/voice/speak": () => ({
                 status: 200,
                 body: { audio_base64: "", audio_mime: "" },
@@ -369,12 +350,7 @@ describe("Nucleo", () => {
     it("hides a pane and brings it back", () => {
         installEventSource();
         stubFetch({
-            "GET /api/approvals": () => ({ status: 200, body: [] }),
-            "GET /api/runs/stats": () => ({
-                status: 200,
-                body: { budget: { month_spent: 0, monthly_budget: 2 } },
-            }),
-            "GET /api/runs/live": () => ({ status: 200, body: liveView() }),
+            ...idleRoutes(),
         });
 
         render(<Nucleo />);
@@ -400,7 +376,7 @@ describe("Nucleo", () => {
             }),
             "GET /api/runs/live": () => ({
                 status: 200,
-                body: liveView({ halted, runs: halted ? [] : [liveRun({ cost: 0.5 })] }),
+                body: { ...liveView(), halted, runs: halted ? [] : [liveRun({ cost: 0.5 })] },
             }),
             "POST /api/runs/run-1/cancel": () => ({
                 status: 200,

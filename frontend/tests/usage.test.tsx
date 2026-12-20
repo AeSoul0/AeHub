@@ -14,7 +14,7 @@ import UsagePage from "@/app/control-plane/usage/page";
 import { chooseLanguage } from "@/lib/i18n";
 import type { Schemas } from "@/lib/api/types";
 
-import { stubFetch } from "./helpers";
+import { stubFetch, type StubReply } from "./helpers";
 
 type ModelUsage = Schemas["ModelUsage"];
 
@@ -57,7 +57,7 @@ function stats(days: number, rows: ModelUsage[] = ROWS, month: number | null = 1
     };
 }
 
-function routes(answer: (url: URL) => { status: number; body: unknown }) {
+function routes(answer: (url: URL) => StubReply) {
     return stubFetch({
         "GET /api/settings/provider-limits": () => ({ status: 200, body: { providers: [] } }),
         "GET /api/runs/stats": answer,

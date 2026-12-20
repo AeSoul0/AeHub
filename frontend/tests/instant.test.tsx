@@ -11,20 +11,12 @@ import Nucleo from "@/components/nucleo/Nucleo";
 import { chooseLanguage } from "@/lib/i18n";
 
 import { installEventSource, stubFetch } from "./helpers";
-import { LIMITS } from "./runFixtures";
+import { idleRoutes } from "./runFixtures";
 
 function nucleo(reply: Record<string, unknown>) {
     installEventSource();
     stubFetch({
-        "GET /api/approvals": () => ({ status: 200, body: [] }),
-        "GET /api/runs/stats": () => ({
-            status: 200,
-            body: { budget: { month_spent: 0, monthly_budget: 2 } },
-        }),
-        "GET /api/runs/live": () => ({
-            status: 200,
-            body: { halted: false, halt_reason: null, limits: LIMITS, runs: [] },
-        }),
+        ...idleRoutes(),
         "POST /api/orchestrator/ask": () => ({ status: 200, body: reply }),
     });
     render(<Nucleo />);

@@ -65,6 +65,20 @@ function body(fetchMock: ReturnType<typeof stubFetch>, method: string, path: str
     return call ? JSON.parse(String(call[1]?.body)) : undefined;
 }
 
+function stubPendingSignIn(current: () => Services) {
+    stubFetch({
+        "GET /api/tools/mcp/services": () => ({ status: 200, body: current() }),
+        "POST /api/tools/mcp/services/connect": () => ({
+            status: 200,
+            body: {
+                url: NOTION,
+                sign_in: "https://mcp.notion.com/authorize?state=s2",
+                status: "pending",
+            },
+        }),
+    });
+}
+
 describe("Collegamenti", () => {
     it("connects on the service's site and keeps the link when no browser opened", async () => {
         let current = view([service("Notion", NOTION), service("Linear", LINEAR)]);
@@ -125,17 +139,7 @@ describe("Collegamenti", () => {
         let current = view([service("Notion", NOTION)]);
         vi.spyOn(window, "open").mockReturnValue(null);
         const onChange = vi.fn();
-        stubFetch({
-            "GET /api/tools/mcp/services": () => ({ status: 200, body: current }),
-            "POST /api/tools/mcp/services/connect": () => ({
-                status: 200,
-                body: {
-                    url: NOTION,
-                    sign_in: "https://mcp.notion.com/authorize?state=s2",
-                    status: "pending",
-                },
-            }),
-        });
+        stubPendingSignIn(() => current);
 
         render(<McpServicesCard onChange={onChange} />);
         fireEvent.click(await screen.findByRole("button", { name: "Collega Notion" }));
@@ -165,17 +169,7 @@ describe("Collegamenti", () => {
             window.dispatchEvent(new Event("focus"));
             return null;
         });
-        stubFetch({
-            "GET /api/tools/mcp/services": () => ({ status: 200, body: current }),
-            "POST /api/tools/mcp/services/connect": () => ({
-                status: 200,
-                body: {
-                    url: NOTION,
-                    sign_in: "https://mcp.notion.com/authorize?state=s2",
-                    status: "pending",
-                },
-            }),
-        });
+        stubPendingSignIn(() => current);
 
         render(<McpServicesCard />);
         fireEvent.click(await screen.findByRole("button", { name: "Collega Notion" }));

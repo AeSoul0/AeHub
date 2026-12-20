@@ -110,7 +110,23 @@ function timings(
     };
 }
 
-function routes(extra: Record<string, () => { status: number; body: unknown }> = {}) {
+function availableUpdate(notes: string | null) {
+    return {
+        "POST /api/system/updates/check": () => ({
+            status: 200,
+            body: {
+                current: "1.0.0",
+                latest: "1.1.0",
+                newer: true,
+                published_at: null,
+                notes,
+                error: null,
+            },
+        }),
+    };
+}
+
+function routes(extra: Parameters<typeof stubFetch>[0] = {}) {
     return stubFetch({
         "GET /api/system": () => ({ status: 200, body: view() }),
         "GET /api/system/evals": () => ({ status: 200, body: evals() }),
@@ -229,17 +245,7 @@ describe("the SISTEMA page", () => {
 
     it("checks for a desktop update", async () => {
         routes({
-            "POST /api/system/updates/check": () => ({
-                status: 200,
-                body: {
-                    current: "1.0.0",
-                    latest: "1.1.0",
-                    newer: true,
-                    published_at: null,
-                    notes: "Correzioni.",
-                    error: null,
-                },
-            }),
+            ...availableUpdate("Correzioni."),
         });
         render(<SystemPage />);
 
@@ -258,17 +264,7 @@ describe("the SISTEMA page", () => {
                 status: 200,
                 body: view({ app: { ...view().app, desktop: false } }),
             }),
-            "POST /api/system/updates/check": () => ({
-                status: 200,
-                body: {
-                    current: "1.0.0",
-                    latest: "1.1.0",
-                    newer: true,
-                    published_at: null,
-                    notes: null,
-                    error: null,
-                },
-            }),
+            ...availableUpdate(null),
         });
         render(<SystemPage />);
 

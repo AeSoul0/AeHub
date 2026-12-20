@@ -18,7 +18,7 @@ import { meters, treeRows } from "@/lib/nucleo/runMeters";
 import { EMPTY_USAGE, toUsage, type TrackedRun } from "@/lib/nucleo/runTypes";
 
 import { installEventSource, stubFetch } from "./helpers";
-import { EFFICIENCY, LIMITS } from "./runFixtures";
+import { LIMITS, historyStats, idleRoutes, liveView } from "./runFixtures";
 
 // These tests read the Italian interface; interface.test.tsx covers the English default.
 beforeEach(() => chooseLanguage("it"));
@@ -277,28 +277,8 @@ describe("the run tree", () => {
             usage: EMPTY_USAGE,
         });
         stubFetch({
-            "GET /api/runs/live": () => ({
-                status: 200,
-                body: { halted: false, halt_reason: null, limits: LIMITS, runs: [] },
-            }),
-            "GET /api/runs/stats": () => ({
-                status: 200,
-                body: {
-                    days: 30,
-                    inferences_per_day: {},
-                    cost_by_role: {},
-                    cost_by_model: {},
-                    failed_tool_calls: { total: 0, by_tool: {} },
-                    cost_estimated: false,
-                    efficiency: EFFICIENCY,
-                    budget: {
-                        period: "2026-11",
-                        month_spent: 0,
-                        monthly_budget: 30,
-                        max_run_cost: 2,
-                    },
-                },
-            }),
+            "GET /api/runs/live": () => ({ body: liveView() }),
+            "GET /api/runs/stats": () => ({ body: historyStats("2026-11", 0) }),
             "GET /api/runs": () => ({
                 status: 200,
                 body: {
@@ -332,15 +312,7 @@ describe("sending a command with automatic routing", () => {
     it("sends an indexed search result and leaves the role selection to the server", async () => {
         installEventSource();
         const fetch = stubFetch({
-            "GET /api/approvals": () => ({ status: 200, body: [] }),
-            "GET /api/runs/stats": () => ({
-                status: 200,
-                body: { budget: { month_spent: 0, monthly_budget: 2 } },
-            }),
-            "GET /api/runs/live": () => ({
-                status: 200,
-                body: { halted: false, halt_reason: null, limits: LIMITS, runs: [] },
-            }),
+            ...idleRoutes(),
             "GET /api/documents": () => ({
                 status: 200,
                 body: {
@@ -402,15 +374,7 @@ describe("sending a command with automatic routing", () => {
     it("browses the allowed folders in the popup and sends the chosen file by path", async () => {
         installEventSource();
         const fetch = stubFetch({
-            "GET /api/approvals": () => ({ status: 200, body: [] }),
-            "GET /api/runs/stats": () => ({
-                status: 200,
-                body: { budget: { month_spent: 0, monthly_budget: 2 } },
-            }),
-            "GET /api/runs/live": () => ({
-                status: 200,
-                body: { halted: false, halt_reason: null, limits: LIMITS, runs: [] },
-            }),
+            ...idleRoutes(),
             "GET /api/documents": () => ({ status: 200, body: { files: [] } }),
             "GET /api/documents/browse": (url: URL) => ({
                 status: 200,

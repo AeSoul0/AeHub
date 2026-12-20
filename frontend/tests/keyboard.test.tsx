@@ -12,34 +12,15 @@ import Nucleo from "@/components/nucleo/Nucleo";
 import { chooseLanguage } from "@/lib/i18n";
 
 import { installEventSource, stubFetch } from "./helpers";
-import { pendingApproval } from "./runFixtures";
+import { idleRoutes, pendingApproval } from "./runFixtures";
 
 beforeEach(() => chooseLanguage("it"));
 
 function routes(pending: () => unknown[]) {
     return stubFetch({
-        "GET /api/approvals": () => ({ status: 200, body: pending() }),
-        "GET /api/documents": () => ({ status: 200, body: { files: [] } }),
-        "GET /api/runs/stats": () => ({
-            status: 200,
-            body: { budget: { month_spent: 0, monthly_budget: 2 } },
-        }),
-        "GET /api/runs/live": () => ({
-            status: 200,
-            body: {
-                halted: false,
-                halt_reason: null,
-                runs: [],
-                limits: {
-                    max_run_cost: 2,
-                    max_run_seconds: 900,
-                    max_failed_tool_calls: 10,
-                    max_files_modified: 20,
-                    max_subagents: 3,
-                    monthly_budget: 30,
-                },
-            },
-        }),
+        ...idleRoutes(),
+        "GET /api/approvals": () => ({ body: pending() }),
+        "GET /api/documents": () => ({ body: { files: [] } }),
         "POST /api/approvals/ap-1": () => ({
             status: 200,
             body: { id: "ap-1", decision: "allow" },

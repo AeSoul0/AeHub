@@ -5,6 +5,7 @@
 import { vi } from "vitest";
 
 import type { EngineEvent } from "@/lib/nucleo/engine";
+import type { LiveView } from "@/lib/nucleo/runTypes";
 
 // ADR-087: what the prompt cache saved and how full the context windows got.
 export const EFFICIENCY = {
@@ -33,6 +34,36 @@ export const LIMITS = {
     monthly_budget: 30,
 };
 
+export function liveView(extra: Partial<LiveView> = {}): LiveView {
+    return { halted: false, halt_reason: null, limits: LIMITS, runs: [], ...extra };
+}
+
+function budget(month_spent: number | null) {
+    return { budget: { month_spent, monthly_budget: 2 } };
+}
+
+/** Keep these routes explicit so stubFetch still reports unexpected requests. */
+export function idleRoutes(monthSpent: number | null = 0) {
+    return {
+        "GET /api/approvals": () => ({ body: [] }),
+        "GET /api/runs/stats": () => ({ body: budget(monthSpent) }),
+        "GET /api/runs/live": () => ({ body: liveView() }),
+    };
+}
+
+export function historyStats(period: string, month_spent: number) {
+    return {
+        days: 30,
+        inferences_per_day: {},
+        cost_by_role: {},
+        cost_by_model: {},
+        failed_tool_calls: { total: 0, by_tool: {} },
+        cost_estimated: false,
+        efficiency: EFFICIENCY,
+        budget: { period, month_spent, monthly_budget: 30, max_run_cost: 2 },
+    };
+}
+
 export function jsonReply(body: unknown) {
     return new Response(JSON.stringify(body), { status: 200 });
 }
@@ -50,7 +81,7 @@ export function stubNucleoRoutes(
                 return jsonReply({ halted: false, halt_reason: null, limits, runs: [] });
             }
             if (pathname === "/api/runs/stats") {
-                return jsonReply({ budget: { month_spent: 0, monthly_budget: 2 } });
+                return jsonReply(budget(0));
             }
             return routes[pathname]?.(init?.body) ?? jsonReply([]);
         })

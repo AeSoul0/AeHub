@@ -12,7 +12,7 @@ import RunsPanel from "@/components/nucleo/RunsPanel";
 import type { EngineEvent } from "@/lib/nucleo/engine";
 import { historyParams, savedStatus } from "@/lib/nucleo/runHistory";
 import { elapsedSeconds, meters } from "@/lib/nucleo/runMeters";
-import { EMPTY_USAGE, toUsage, type LiveView, type RunsState } from "@/lib/nucleo/runTypes";
+import { EMPTY_USAGE, toUsage, type RunsState } from "@/lib/nucleo/runTypes";
 import {
     initialRuns,
     ordered,
@@ -23,7 +23,7 @@ import {
 } from "@/lib/nucleo/runs";
 
 import { installEventSource, stubFetch } from "./helpers";
-import { EFFICIENCY, LIMITS } from "./runFixtures";
+import { EFFICIENCY, LIMITS, historyStats, liveView } from "./runFixtures";
 
 // These tests read the Italian interface; interface.test.tsx covers the English default.
 beforeEach(() => chooseLanguage("it"));
@@ -48,10 +48,6 @@ function apply(...actions: RunsAction[]): RunsState {
 }
 
 const on = (item: EngineEvent, now = START): RunsAction => ({ type: "event", event: item, now });
-
-function view(extra: Partial<LiveView> = {}): LiveView {
-    return { halted: false, halt_reason: null, limits: LIMITS, runs: [], ...extra };
-}
 
 describe("runs the Nucleo follows", () => {
     it("tracks totals, waiting and the end of a run from its events", () => {
@@ -113,7 +109,7 @@ describe("runs the Nucleo follows", () => {
         const live = apply({
             type: "live",
             now: START,
-            view: view({
+            view: liveView({
                 runs: [
                     {
                         run_id: "run-1",
@@ -141,7 +137,7 @@ describe("runs the Nucleo follows", () => {
         const stopping = runsReducer(live, { type: "cancelling", runId: "run-1" });
         expect(stopping.runs[0].status).toBe("cancelling");
 
-        const gone = runsReducer(stopping, { type: "live", now: START + 6000, view: view() });
+        const gone = runsReducer(stopping, { type: "live", now: START + 6000, view: liveView() });
         expect(gone.runs[0].status).toBe("cancelled");
         expect(elapsedSeconds(gone.runs[0], START + 60000)).toBe(10);
     });
@@ -153,9 +149,9 @@ describe("runs the Nucleo follows", () => {
             state: "awaiting_approval",
             now: START,
         });
-        expect(runsReducer(parked, { type: "live", now: START, view: view() }).runs[0].status).toBe(
-            "waiting"
-        );
+        expect(
+            runsReducer(parked, { type: "live", now: START, view: liveView() }).runs[0].status
+        ).toBe("waiting");
     });
 
     it("keeps the live runs and only the most recent finished ones", () => {
@@ -292,7 +288,7 @@ describe("RunsPanel", () => {
         // A live view without a plan keeps the one the events brought.
         const later = runsReducer(state, {
             type: "live",
-            view: view({
+            view: liveView({
                 runs: [
                     {
                         run_id: "run-1",
@@ -397,25 +393,8 @@ describe("run history", () => {
     it("filters the history from the page", async () => {
         installEventSource();
         const fetch = stubFetch({
-            "GET /api/runs/live": () => ({ status: 200, body: view() }),
-            "GET /api/runs/stats": () => ({
-                status: 200,
-                body: {
-                    days: 30,
-                    inferences_per_day: {},
-                    cost_by_role: {},
-                    cost_by_model: {},
-                    failed_tool_calls: { total: 0, by_tool: {} },
-                    cost_estimated: false,
-                    efficiency: EFFICIENCY,
-                    budget: {
-                        period: "2026-10",
-                        month_spent: 1,
-                        monthly_budget: 30,
-                        max_run_cost: 2,
-                    },
-                },
-            }),
+            "GET /api/runs/live": () => ({ body: liveView() }),
+            "GET /api/runs/stats": () => ({ body: historyStats("2026-10", 1) }),
             "GET /api/runs": () => ({
                 status: 200,
                 body: {

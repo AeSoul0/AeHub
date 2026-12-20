@@ -16,6 +16,7 @@ import { forgetNucleo } from "@/lib/nucleo/keep";
 import { chosenModel, modelOptions, saveChosenModel, shortName } from "@/lib/nucleo/modelChoice";
 
 import { installEventSource, stubFetch } from "./helpers";
+import { idleRoutes } from "./runFixtures";
 
 const ROLES = {
     architect: { chain: ["openai:gpt-5.5", "mistral:mistral-large-latest"], custom: true },
@@ -25,28 +26,9 @@ const ROLES = {
     triage: { chain: [], custom: false },
 };
 
-const LIVE = {
-    halted: false,
-    halt_reason: null,
-    limits: {
-        max_run_cost: 2,
-        max_run_seconds: 900,
-        max_failed_tool_calls: 10,
-        max_files_modified: 20,
-        max_subagents: 3,
-        monthly_budget: 30,
-    },
-    runs: [],
-};
-
-function routes(extra: Record<string, (url: URL) => { status: number; body: unknown }> = {}) {
+function routes(extra: Parameters<typeof stubFetch>[0] = {}) {
     return stubFetch({
-        "GET /api/approvals": () => ({ status: 200, body: [] }),
-        "GET /api/runs/stats": () => ({
-            status: 200,
-            body: { budget: { month_spent: null, monthly_budget: 2 } },
-        }),
-        "GET /api/runs/live": () => ({ status: 200, body: LIVE }),
+        ...idleRoutes(null),
         "GET /api/settings": () => ({ status: 200, body: { settings: [], roles: ROLES } }),
         "POST /api/orchestrator/ask": () => ({
             status: 200,
