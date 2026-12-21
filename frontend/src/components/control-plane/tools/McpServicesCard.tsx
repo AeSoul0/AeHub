@@ -193,6 +193,12 @@ export default function McpServicesCard(props: Props) {
         );
     }
 
+    const connectCustom = async () => {
+        const url = custom.trim();
+        await actions.connect({ id: null, url, name: url, client: "" });
+        setCustom("");
+    };
+
     const isOn = (service: Service) => service.status !== "off";
     const connected = view.services.filter(isOn);
     const others = view.services.filter((service) => !isOn(service));
@@ -310,16 +316,7 @@ export default function McpServicesCard(props: Props) {
                     </Field>
                     <Button
                         disabled={busy || !validServiceUrl(custom)}
-                        onClick={() =>
-                            void actions
-                                .connect({
-                                    id: null,
-                                    url: custom.trim(),
-                                    name: custom.trim(),
-                                    client: "",
-                                })
-                                .then(() => setCustom(""))
-                        }
+                        onClick={() => void connectCustom()}
                     >
                         {t.connect}
                     </Button>
