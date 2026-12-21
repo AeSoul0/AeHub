@@ -93,7 +93,13 @@ async def test_a_turn_with_a_tool_call_resets_the_draft(published):
             {
                 "prompt": "cosa c'è?",
                 "run_id": "run-2",
-                "tools": [{"name": "list_folder", "description": "x", "parameters": {"type": "object", "properties": {"path": {"type": "string"}}}}],
+                "tools": [
+                    {
+                        "name": "list_folder",
+                        "description": "x",
+                        "parameters": {"type": "object", "properties": {"path": {"type": "string"}}},
+                    }
+                ],
             }
         )
 

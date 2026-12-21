@@ -54,7 +54,10 @@ def _scope(plan: Dict[str, Any] | None) -> DelegationScope:
 
 def test_writing_and_marking_a_plan(monkeypatch):
     published: List[Any] = []
-    monkeypatch.setattr("app.agent_engine.events.EventDispatcher.dispatch", lambda self, event, **kw: published.append((event, kw["details"]["steps"])))
+    monkeypatch.setattr(
+        "app.agent_engine.events.EventDispatcher.dispatch",
+        lambda self, event, **kw: published.append((event, kw["details"]["steps"])),
+    )
     plan: Dict[str, Any] = {}
     set_delegation_scope(_scope(plan))
     try:
@@ -68,8 +71,12 @@ def test_writing_and_marking_a_plan(monkeypatch):
         asyncio.run(plan_skill.plan_steps(["Trova i file", "Riassumili in italiano", "Scrivi il report"]))
         assert [step["status"] for step in plan["steps"]] == ["done", "pending", "pending"]
 
-        for wrong in (lambda: plan_skill.plan_steps(["uno"]), lambda: plan_skill.plan_steps([str(i) for i in range(13)]),
-                      lambda: plan_skill.plan_step(9, "done"), lambda: plan_skill.plan_step(1, "pending")):
+        for wrong in (
+            lambda: plan_skill.plan_steps(["uno"]),
+            lambda: plan_skill.plan_steps([str(i) for i in range(13)]),
+            lambda: plan_skill.plan_step(9, "done"),
+            lambda: plan_skill.plan_step(1, "pending"),
+        ):
             with pytest.raises(ValueError):
                 asyncio.run(wrong())
         asyncio.run(plan_skill.plan_step(2, "skipped"))
@@ -92,7 +99,9 @@ def test_every_run_sees_the_plan_tools(monkeypatch):
 
         def get_tool_metadata(self):
             return {
-                f"tool_{word}": ToolMetadata(name=f"tool_{word}", description=f"Does {word} things.", risk_level=RiskLevel.LOW, examples=[word])
+                f"tool_{word}": ToolMetadata(
+                    name=f"tool_{word}", description=f"Does {word} things.", risk_level=RiskLevel.LOW, examples=[word]
+                )
                 for word in ("weather", "music", "lights", "mail", "notes", "maps", "news", "files")
             }
 
@@ -152,7 +161,12 @@ class Work(BaseSkill):
                 name="ping",
                 description="Ping a target.",
                 risk_level=RiskLevel.LOW,
-                input_schema={"type": "object", "properties": {"target": {"type": "string"}}, "required": ["target"], "additionalProperties": False},
+                input_schema={
+                    "type": "object",
+                    "properties": {"target": {"type": "string"}},
+                    "required": ["target"],
+                    "additionalProperties": False,
+                },
             )
         }
 
@@ -183,7 +197,11 @@ async def test_a_run_writes_works_and_keeps_its_plan(agent_infrastructure, fake_
             fake_model.function_call("c1", "plan_steps", {"steps": ["Ping a", "Ping b"]}),
             # The plan's calls ride along with the work, in the same turn.
             _calls("r2", ("c2", "plan_step", {"step": 1, "status": "doing"}), ("c3", "ping", {"target": "a"})),
-            _calls("r3", ("c4", "plan_step", {"step": 1, "status": "done", "note": "pong a"}), ("c5", "ping", {"target": "b"})),
+            _calls(
+                "r3",
+                ("c4", "plan_step", {"step": 1, "status": "done", "note": "pong a"}),
+                ("c5", "ping", {"target": "b"}),
+            ),
             fake_model.text("Pinged a and b."),
             # After the Critic's retry the plan is still there.
             fake_model.function_call("c6", "plan_step", {"step": 2, "status": "done"}),

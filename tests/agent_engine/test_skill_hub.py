@@ -51,8 +51,21 @@ MARKET = {
         {"name": "docs", "description": "Documents", "source": "./", "skills": ["./skills/pdf", "./skills/xlsx"]},
         {"name": "toolbox", "description": "Tools and more", "source": "./plugins/toolbox", "category": "dev"},
         {"name": "outside", "description": "In another repo", "source": {"source": "github", "repo": "other/place"}},
-        {"name": "subdir", "description": "A folder of another repo", "source": {"source": "git-subdir", "url": "https://github.com/other/mono.git", "path": "plugins/sub", "sha": "abc123"}},
-        {"name": "gitlab", "description": "Not on GitHub", "source": {"source": "url", "url": "https://gitlab.com/x/y.git"}},
+        {
+            "name": "subdir",
+            "description": "A folder of another repo",
+            "source": {
+                "source": "git-subdir",
+                "url": "https://github.com/other/mono.git",
+                "path": "plugins/sub",
+                "sha": "abc123",
+            },
+        },
+        {
+            "name": "gitlab",
+            "description": "Not on GitHub",
+            "source": {"source": "url", "url": "https://gitlab.com/x/y.git"},
+        },
         {"name": "escape", "description": "Leaves the repo", "source": "./../../etc"},
     ],
 }
@@ -78,8 +91,7 @@ FILES: Dict[str, Any] = {
 
 
 def github(
-    files: Optional[Dict[str, Any]] = None,
-    hook: Optional[Callable[[httpx.Request], Optional[httpx.Response]]] = None,
+    files: Optional[Dict[str, Any]] = None, hook: Optional[Callable[[httpx.Request], Optional[httpx.Response]]] = None
 ) -> httpx.MockTransport:
     files = files if files is not None else FILES
 
@@ -218,7 +230,9 @@ def test_install_downloads_everything_first_then_keeps_it():
     async def run() -> None:
         job = await _until_done(skill_hub.start("acme/market", "docs", store, transport=github()))
         assert job.state == "done" and job.total == 2 and job.done == 2
-        assert job.bytes == len(FILES["acme/market"]["skills/pdf/SKILL.md"]) + len(FILES["acme/market"]["skills/xlsx/SKILL.md"])
+        assert job.bytes == len(FILES["acme/market"]["skills/pdf/SKILL.md"]) + len(
+            FILES["acme/market"]["skills/xlsx/SKILL.md"]
+        )
         assert sorted(job.imported) == ["pdf", "xlsx"] and job.unchanged == []
 
         again = await _until_done(skill_hub.start("acme/market", "docs", store, transport=github()))
@@ -330,7 +344,10 @@ def test_install_and_uninstall_through_the_routes(agent_infrastructure, db_sessi
 
     detail = client.get("/api/skill-hub/plugin", params={"repo": "acme/market", "name": "docs"}).json()
     assert all(item["installed"] for item in detail["skills"])
-    assert {plugin["name"]: plugin["installed"] for plugin in client.get("/api/skill-hub", params={"repo": "acme/market"}).json()["plugins"]}["docs"] == 2
+    assert {
+        plugin["name"]: plugin["installed"]
+        for plugin in client.get("/api/skill-hub", params={"repo": "acme/market"}).json()["plugins"]
+    }["docs"] == 2
 
     removed = client.delete("/api/skill-hub/plugin", params={"repo": "acme/market", "name": "docs"})
     assert removed.json() == {"removed": ["pdf", "xlsx"]}

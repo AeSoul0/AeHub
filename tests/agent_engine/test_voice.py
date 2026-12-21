@@ -66,12 +66,7 @@ def voice_on(monkeypatch):
 
 
 def _schema(**properties: Dict[str, Any]) -> Dict[str, Any]:
-    return {
-        "type": "object",
-        "properties": properties,
-        "required": list(properties),
-        "additionalProperties": False,
-    }
+    return {"type": "object", "properties": properties, "required": list(properties), "additionalProperties": False}
 
 
 class HouseSkill(BaseSkill):
@@ -230,12 +225,7 @@ async def test_high_action_asked_by_voice_waits_for_approval(
 ):
     engine = single_tool_engine(fake_model, "open_garage", {"confirm": True}, "Fatto.")
 
-    await engine.run(
-        session_id=SESSION_ID,
-        task="Apri il garage.",
-        principal=admin,
-        input_channel="voice",
-    )
+    await engine.run(session_id=SESSION_ID, task="Apri il garage.", principal=admin, input_channel="voice")
 
     assert house.executed == []
 
@@ -248,9 +238,7 @@ async def test_high_action_asked_by_voice_waits_for_approval(
     # Nucleo speaks its answer.
     with patch.object(approvals_api, "_schedule_resume"):
         decided = await approvals_api.decide_approval(
-            approval_id,
-            approvals_api.ApprovalDecision(decision="allow"),
-            principal=admin,
+            approval_id, approvals_api.ApprovalDecision(decision="allow"), principal=admin
         )
 
     with patch.object(approvals_api, "get_agent_engine", return_value=engine):
@@ -273,10 +261,7 @@ async def test_low_action_asked_by_voice_runs(house, admin, fake_model):
     engine = single_tool_engine(fake_model, "turn_on_light", {"room": "soggiorno"}, "Luce accesa.")
 
     result = await engine.run(
-        session_id=SESSION_ID,
-        task="Accendi la luce del soggiorno.",
-        principal=admin,
-        input_channel="voice",
+        session_id=SESSION_ID, task="Accendi la luce del soggiorno.", principal=admin, input_channel="voice"
     )
 
     assert house.executed == ["turn_on_light"]
@@ -308,14 +293,7 @@ def _listen_client(captured: List[Dict[str, Any]], admin: Principal) -> TestClie
         delivery="full",
         command_id="",  # noqa: ARG001 - the page's command id, not checked here
     ):
-        captured.append(
-            {
-                "intent": intent,
-                "channel": input_channel,
-                "principal": principal,
-                "delivery": delivery,
-            }
-        )
+        captured.append({"intent": intent, "channel": input_channel, "principal": principal, "delivery": delivery})
         return {"transcription": "Luce accesa.", "audio_base64": "", "audio_mime": ""}
 
     app = FastAPI()
@@ -370,8 +348,12 @@ def test_listen_passes_the_live_delivery(voice_on, admin):
     client = _listen_client(captured, admin)
 
     try:
-        client.post("/api/orchestrator/listen", files={"file": ("a.webm", b"audio", "audio/webm")}, data={"delivery": "live"})
-        client.post("/api/orchestrator/listen", files={"file": ("a.webm", b"audio", "audio/webm")}, data={"delivery": "odd"})
+        client.post(
+            "/api/orchestrator/listen", files={"file": ("a.webm", b"audio", "audio/webm")}, data={"delivery": "live"}
+        )
+        client.post(
+            "/api/orchestrator/listen", files={"file": ("a.webm", b"audio", "audio/webm")}, data={"delivery": "odd"}
+        )
     finally:
         _close(client)
 

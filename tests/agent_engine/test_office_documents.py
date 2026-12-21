@@ -46,7 +46,7 @@ def pptx(*slides):
     parts = {}
     for number, lines in enumerate(slides, start=1):
         paragraphs = "".join(f"<a:p><a:r><a:t>{line}</a:t></a:r></a:p>" for line in lines)
-        parts[f"ppt/slides/slide{number}.xml"] = f"<p:sld xmlns:p=\"urn:p\" {A}><p:txBody>{paragraphs}</p:txBody></p:sld>"
+        parts[f"ppt/slides/slide{number}.xml"] = f'<p:sld xmlns:p="urn:p" {A}><p:txBody>{paragraphs}</p:txBody></p:sld>'
     return _zip(parts)
 
 
@@ -63,7 +63,9 @@ def xlsx():
 
 
 def test_word_paragraphs_and_table_rows_are_lines():
-    lines = office.docx_lines(docx("Contratto di affitto", "Canone mensile", table=[("Mese", "Euro"), ("Gennaio", "850")]))
+    lines = office.docx_lines(
+        docx("Contratto di affitto", "Canone mensile", table=[("Mese", "Euro"), ("Gennaio", "850")])
+    )
 
     assert lines == ["Contratto di affitto", "Canone mensile", "Mese | Euro", "Gennaio | 850"]
     assert extract_chunks("casa.docx", docx("Uno", "Due")) == [("L1-2", "Uno\nDue")]
@@ -77,7 +79,10 @@ def test_each_slide_is_a_page():
 
 
 def test_each_sheet_is_a_page_with_its_name():
-    assert office.xlsx_sheets(xlsx()) == [("Spese", "Voce | Importo\nAffitto | 850"), ("Note", "Pagare entro il 5 | TRUE")]
+    assert office.xlsx_sheets(xlsx()) == [
+        ("Spese", "Voce | Importo\nAffitto | 850"),
+        ("Note", "Pagare entro il 5 | TRUE"),
+    ]
     chunks = extract_chunks("conti.xlsx", xlsx())
     assert chunks[0] == ("p1", "Spese\nVoce | Importo\nAffitto | 850")
     assert chunks[1][0] == "p2"

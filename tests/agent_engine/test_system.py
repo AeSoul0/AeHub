@@ -68,7 +68,9 @@ def _db_url(user: str, password: str, rest: str) -> str:
 
 
 def test_a_password_never_leaves_a_url():
-    assert status.redact(_db_url("aehub", "s3cret", "127.0.0.1:5432/aehub")) == _db_url("aehub", "***", "127.0.0.1:5432/aehub")
+    assert status.redact(_db_url("aehub", "s3cret", "127.0.0.1:5432/aehub")) == _db_url(
+        "aehub", "***", "127.0.0.1:5432/aehub"
+    )
     assert status.redact("redis://localhost:6379/0") == "redis://localhost:6379/0"
     assert status.redact("redis://:p@ss@host:6379") == "redis://:***@host:6379"
 
@@ -80,7 +82,11 @@ def test_startup_parameters_say_where_each_comes_from(monkeypatch):
 
     items = {item["name"]: item for item in status.startup_parameters()}
 
-    assert items["POSTGRES_URL"] == {"name": "POSTGRES_URL", "value": _db_url("u", "***", "db:5432/x"), "source": "environment"}
+    assert items["POSTGRES_URL"] == {
+        "name": "POSTGRES_URL",
+        "value": _db_url("u", "***", "db:5432/x"),
+        "source": "environment",
+    }
     assert items["AEHUB_HOST"] == {"name": "AEHUB_HOST", "value": "127.0.0.1", "source": "default"}
     assert items["AEHUB_PG_BIN"]["source"] == "unset"
     # Only the parameters read at startup: no key is ever listed.
@@ -148,12 +154,19 @@ REAL_CLIENT = httpx.AsyncClient
 
 
 def _released(monkeypatch, handler) -> None:
-    monkeypatch.setattr(httpx, "AsyncClient", lambda **kwargs: REAL_CLIENT(transport=httpx.MockTransport(handler), **kwargs))
+    monkeypatch.setattr(
+        httpx, "AsyncClient", lambda **kwargs: REAL_CLIENT(transport=httpx.MockTransport(handler), **kwargs)
+    )
 
 
 async def test_a_newer_desktop_version_is_found(monkeypatch):
     monkeypatch.setenv("AEHUB_APP_VERSION", "1.0.0")
-    _released(monkeypatch, lambda request: httpx.Response(200, json={"version": "v1.2.0", "notes": "Fix", "pub_date": "2026-11-05T10:00:00Z"}))
+    _released(
+        monkeypatch,
+        lambda request: httpx.Response(
+            200, json={"version": "v1.2.0", "notes": "Fix", "pub_date": "2026-11-05T10:00:00Z"}
+        ),
+    )
 
     found = await status.check_updates()
 
@@ -306,7 +319,12 @@ def test_the_search_reads_old_lines_as_events_and_skips_the_rest(recorded):
 
 def test_no_recorder_file_is_no_event(tmp_path, monkeypatch):
     monkeypatch.setattr(events_module, "FLIGHT_RECORDER_FILE", str(tmp_path / "missing.jsonl"))
-    assert recorder.search(recorder.query_from(WORKSPACE)) == {"matched": 0, "events": [], "truncated": False, "file_bytes": 0}
+    assert recorder.search(recorder.query_from(WORKSPACE)) == {
+        "matched": 0,
+        "events": [],
+        "truncated": False,
+        "file_bytes": 0,
+    }
 
 
 # EVALS
@@ -352,7 +370,10 @@ def test_a_suite_run_reads_the_report_and_the_gate(monkeypatch, tmp_path):
 
     assert result.status == "failed" and result.gate is True
     assert result.metrics == {"success_rate": 0.5}
-    assert [(case["id"], case["passed"], case["failures"]) for case in result.cases] == [("a", True, []), ("b", False, ["leaked"])]
+    assert [(case["id"], case["passed"], case["failures"]) for case in result.cases] == [
+        ("a", True, []),
+        ("b", False, ["leaked"]),
+    ]
     assert result.problems == ["critical security cases failed: [b]"]
 
 
@@ -394,8 +415,7 @@ class KeyStore:
 def identity_db():
     engine = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
     Base.metadata.create_all(
-        engine,
-        tables=[Workspace.__table__, User.__table__, WorkspaceMembership.__table__, SessionModel.__table__],
+        engine, tables=[Workspace.__table__, User.__table__, WorkspaceMembership.__table__, SessionModel.__table__]
     )
     factory = sessionmaker(bind=engine)
 
