@@ -107,8 +107,9 @@ def api(tmp_path, monkeypatch):
     previous = main.app.dependency_overrides.get(get_db)
     main.app.dependency_overrides[get_db] = database
     reply = {"transcription": "ok", "audio_base64": ""}
-    with patch("app.agents.orchestrator.generate_ai_response", AsyncMock(return_value=reply)), patch(
-        "app.agents.orchestrator.transcribe_audio", AsyncMock(return_value="ciao")
+    with (
+        patch("app.agents.orchestrator.generate_ai_response", AsyncMock(return_value=reply)),
+        patch("app.agents.orchestrator.transcribe_audio", AsyncMock(return_value="ciao")),
     ):
         with factory() as db:
             token = auth_api.open_admin_session(db)
@@ -142,7 +143,9 @@ def _fuzz(client: TestClient, operation: Any, mode: str) -> List[Dict[str, Any]]
     failures: List[Dict[str, Any]] = []
     strategy = operation.as_strategy(generation_mode=schemathesis.GenerationMode(mode))
 
-    @settings(max_examples=EXAMPLES, deadline=None, suppress_health_check=list(HealthCheck), database=None, derandomize=True)
+    @settings(
+        max_examples=EXAMPLES, deadline=None, suppress_health_check=list(HealthCheck), database=None, derandomize=True
+    )
     @given(strategy)
     def send(case):
         request = case.as_transport_kwargs(base_url=BASE_URL)

@@ -2,6 +2,7 @@
 @file tests/security/test_ssrf_and_sandbox.py
 @description SSRF protection of fetched URLs and the limits of the shell and Python sandbox.
 """
+
 import socket
 
 import pytest
@@ -20,17 +21,20 @@ SANDBOX_DID_NOT_START = (
     "Unable to find image",
 )
 
+
 def test_ssrf_protector_rejects_localhost():
     with pytest.raises(SSRFError):
         SSRFProtector.validate_url("http://127.0.0.1/admin")
-        
+
     with pytest.raises(SSRFError):
         SSRFProtector.validate_url("http://localhost/admin")
-        
+
+
 def test_ssrf_protector_rejects_metadata():
     with pytest.raises(SSRFError):
         SSRFProtector.validate_url("http://169.254.169.254/latest/meta-data")
-        
+
+
 def _resolves_to(monkeypatch, *addresses):
     # DNS answered without the network, so the test runs offline too.
     def getaddrinfo(host, port, *args, **kwargs):
@@ -52,6 +56,7 @@ def test_ssrf_protector_refuses_a_name_with_one_private_record(monkeypatch):
     with pytest.raises(SSRFError):
         SSRFProtector.validate_url("https://www.example.com")
 
+
 @pytest.mark.anyio
 async def test_sandbox_python_timeout():
     manager = EphemeralSandboxManager()
@@ -61,6 +66,7 @@ async def test_sandbox_python_timeout():
     # Accept either timeout from our code or docker daemon connection error
     assert "timed out" in err_lower or "error" in err_lower or "docker" in err_lower
 
+
 @pytest.mark.anyio
 async def test_sandbox_python_memory_exhaustion():
     manager = EphemeralSandboxManager(memory_limit="64m")
@@ -69,6 +75,7 @@ async def test_sandbox_python_memory_exhaustion():
     # The container should be killed by OOM killer, exit code 137 typically
     assert result.exit_code != 0
 
+
 @pytest.mark.anyio
 async def test_sandbox_shell_network_isolation():
     manager = EphemeralSandboxManager(network_disabled=True)
@@ -76,6 +83,7 @@ async def test_sandbox_shell_network_isolation():
     assert result.exit_code != 0
     # No network means it cannot resolve host or connect
     assert "curl" in result.stderr or "wget" in result.stderr or result.exit_code != 0
+
 
 @pytest.mark.anyio
 async def test_sandbox_shell_read_only():

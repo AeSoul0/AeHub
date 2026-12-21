@@ -7,6 +7,7 @@ production behaviour. Unit tests must not need real credentials, so this
 module provides placeholder values before any app module is imported.
 Values already present in the environment (e.g. from CI) always win.
 """
+
 import os
 
 _TEST_ENV_DEFAULTS = {

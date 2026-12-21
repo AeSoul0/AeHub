@@ -7,6 +7,7 @@ Each test swaps something right after validate_path() (as a process racing
 the agent would): a folder becomes a link to the outside, the file becomes a
 link, or a file appears where write_file is about to create one.
 """
+
 from __future__ import annotations
 
 import os

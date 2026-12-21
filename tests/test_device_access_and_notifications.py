@@ -27,7 +27,18 @@ from app.runtime.audit_chain import verify_audit_chain
 @pytest.fixture
 def api(tmp_path, monkeypatch):
     engine = create_engine(f"sqlite:///{tmp_path / 'devices.sqlite3'}")
-    models = [Workspace, User, WorkspaceMembership, DeviceCredential, Session, Notification, NotificationReceipt, ApprovalRecord, AuditLog, AuditChainLink]
+    models = [
+        Workspace,
+        User,
+        WorkspaceMembership,
+        DeviceCredential,
+        Session,
+        Notification,
+        NotificationReceipt,
+        ApprovalRecord,
+        AuditLog,
+        AuditChainLink,
+    ]
     Base.metadata.create_all(engine, tables=[model.__table__ for model in models])
     factory = sessionmaker(bind=engine, autoflush=False)
     monkeypatch.setattr(database, "SessionLocal", factory)
@@ -71,7 +82,7 @@ def test_revoking_one_credential_closes_its_sessions_only(api):
     assert all(device["last_used_at"] and "key" not in device for device in devices)
     with database.SessionLocal() as db:
         assert phone["key"] != db.get(DeviceCredential, phone["device"]["id"]).token_hash
-    assert owner.delete(f'/api/system/access-devices/{phone["device"]["id"]}').json() == {"revoked": True}
+    assert owner.delete(f"/api/system/access-devices/{phone['device']['id']}").json() == {"revoked": True}
     assert phone_client.get("/api/auth/verify").status_code == 401
     assert phone_client.post("/api/v1/session", json={"key": phone["key"]}).status_code == 401
     assert watch_client.get("/api/auth/verify").status_code == owner.get("/api/auth/verify").status_code == 200
@@ -81,7 +92,7 @@ def test_enrolling_signing_in_and_revoking_a_device_are_audited(api):
     owner = _owner(api)
     phone = _enroll(owner, "Phone")
     _device(api, phone)
-    assert owner.delete(f'/api/system/access-devices/{phone["device"]["id"]}').status_code == 200
+    assert owner.delete(f"/api/system/access-devices/{phone['device']['id']}").status_code == 200
     # A wrong key signs nothing in and writes nothing.
     TestClient(api).post("/api/v1/session", json={"key": phone["key"]})
 
@@ -117,7 +128,7 @@ async def test_restart_and_receipts_keep_a_reminder_available_once_per_device(ap
     publish.assert_awaited_once()
     notice = owner.get("/api/v1/notifications").json()[0]
     assert notice["text"] == "Water plants"
-    receipt = f'/api/v1/notifications/{notice["id"]}/receipt'
+    receipt = f"/api/v1/notifications/{notice['id']}/receipt"
     assert owner.put(receipt).json() == {"accepted": True}
     assert owner.put(receipt).json() == {"accepted": False}
     assert owner.get("/api/v1/notifications").json() == []
@@ -130,10 +141,19 @@ def test_expired_or_decided_approvals_do_not_alert_devices(api):
     workspace = owner.get("/api/auth/verify").json()["workspace_id"]
     with database.SessionLocal() as db:
         for notice_id, minutes, decision in (("current", 5, None), ("expired", -1, None), ("decided", 5, "ALLOW")):
-            db.add(ApprovalRecord(
-                id=notice_id, session_id="run-session", workspace_id=workspace, tool="example", arguments_hash="hash",
-                requested_by="owner", risk="high", expires_at=utc_now() + timedelta(minutes=minutes), decision=decision,
-            ))
+            db.add(
+                ApprovalRecord(
+                    id=notice_id,
+                    session_id="run-session",
+                    workspace_id=workspace,
+                    tool="example",
+                    arguments_hash="hash",
+                    requested_by="owner",
+                    risk="high",
+                    expires_at=utc_now() + timedelta(minutes=minutes),
+                    decision=decision,
+                )
+            )
         db.commit()
     assert [notice["id"] for notice in owner.get("/api/v1/notifications").json()] == ["approval:current"]
     assert owner.put("/api/v1/notifications/approval:expired/receipt").status_code == 404

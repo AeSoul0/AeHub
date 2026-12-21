@@ -35,8 +35,7 @@ BACKEND = Path(__file__).resolve().parents[2] / "backend"
 def _differences(engine) -> list:
     with engine.connect() as conn:
         context = MigrationContext.configure(
-            conn,
-            opts={"compare_type": True, "compare_server_default": True, "include_object": include_object},
+            conn, opts={"compare_type": True, "compare_server_default": True, "include_object": include_object}
         )
         return compare_metadata(context, Base.metadata)
 
@@ -86,10 +85,7 @@ def test_document_search_combines_postgres_full_text_and_pgvector(empty_database
     (tmp_path / "lexical.txt").write_text("Spesa annuale.", encoding="utf-8")
     (tmp_path / "semantic.txt").write_text("Uscite mensili.", encoding="utf-8")
     index = DocumentIndex(
-        "workspace-hybrid",
-        root=tmp_path,
-        embedder=Embedder(),
-        session_factory=sessionmaker(bind=empty_database),
+        "workspace-hybrid", root=tmp_path, embedder=Embedder(), session_factory=sessionmaker(bind=empty_database)
     )
 
     assert sorted(index.sync().added) == ["lexical.txt", "semantic.txt"]
@@ -120,10 +116,15 @@ def test_a_create_all_database_is_marked_and_keeps_its_rows(empty_database):
     with empty_database.connect() as conn:
         assert current_revision(conn) == head_revision()
         assert conn.execute(text("SELECT value FROM app_settings WHERE key = 'AEHUB_MONTHLY_BUDGET'")).scalar() == "42"
-        assert conn.execute(text("SELECT content FROM memory_chunks WHERE id = 'm1'")).scalar() == "The cat is called Miso."
+        assert (
+            conn.execute(text("SELECT content FROM memory_chunks WHERE id = 'm1'")).scalar()
+            == "The cat is called Miso."
+        )
         # The lexical index still finds it.
         found = conn.execute(
-            text("SELECT id FROM memory_chunks WHERE to_tsvector('simple'::regconfig, content) @@ plainto_tsquery('simple', 'Miso')")
+            text(
+                "SELECT id FROM memory_chunks WHERE to_tsvector('simple'::regconfig, content) @@ plainto_tsquery('simple', 'Miso')"
+            )
         ).scalar()
         assert found == "m1"
 
