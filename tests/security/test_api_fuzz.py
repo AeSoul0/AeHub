@@ -22,10 +22,12 @@ the model.
 from __future__ import annotations
 
 import sys
+from contextlib import closing
 from typing import Any, Dict, List, Tuple
 from unittest.mock import AsyncMock, patch
 
 import pytest
+from catalog_servers import catalog_environment
 
 schemathesis = pytest.importorskip("schemathesis")
 
@@ -97,6 +99,7 @@ def api(tmp_path, monkeypatch):
     # Settings, cache and live events stay inside this test.
     monkeypatch.setattr(runtime_config, "_stored", {})
     monkeypatch.setattr(CacheService, "_local", None)
+    monkeypatch.setattr("app.voice.catalog._cache", {})
     monkeypatch.setattr("app.core.cache.CacheService.check_rate_limit", AsyncMock(return_value=True))
     monkeypatch.setattr("app.core.event_bus.event_bus.publish", AsyncMock())
 
@@ -104,24 +107,20 @@ def api(tmp_path, monkeypatch):
         with factory() as db:
             yield db
 
-    previous = main.app.dependency_overrides.get(get_db)
-    main.app.dependency_overrides[get_db] = database
+    monkeypatch.setitem(main.app.dependency_overrides, get_db, database)
     reply = {"transcription": "ok", "audio_base64": ""}
     with (
+        catalog_environment(tmp_path) as catalogs,
         patch("app.agents.orchestrator.generate_ai_response", AsyncMock(return_value=reply)),
         patch("app.agents.orchestrator.transcribe_audio", AsyncMock(return_value="ciao")),
     ):
         with factory() as db:
             token = auth_api.open_admin_session(db)
-        client = TestClient(main.app, base_url=BASE_URL, raise_server_exceptions=False)
-        client.cookies.set("aehub_session_token", token)
-        yield main.app, client
-
-    # Another test module may have its own (tests/test_auth.py): put it back.
-    if previous is None:
-        main.app.dependency_overrides.pop(get_db, None)
-    else:
-        main.app.dependency_overrides[get_db] = previous
+        for name, value in catalogs.items():
+            monkeypatch.setenv(name, value)
+        with closing(TestClient(main.app, base_url=BASE_URL, raise_server_exceptions=False)) as client:
+            client.cookies.set("aehub_session_token", token)
+            yield main.app, client
 
 
 def _operations(app) -> List[Tuple[str, Any]]:

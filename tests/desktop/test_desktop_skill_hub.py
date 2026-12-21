@@ -17,104 +17,14 @@ on the static export, Italian on a narrow window and English on a wide one.
 
 from __future__ import annotations
 
-import json
 import re
-import threading
 import time
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any, Dict, Iterator
 
 import desktop_harness as harness
 import pytest
+from catalog_servers import FakeGitHub
 from desktop_browser import browser_page, screenshot
-
-
-def _skill(name: str, description: str) -> str:
-    return f"---\nname: {name}\ndescription: {description}\n---\n# {name}\nFollow the steps.\n"
-
-
-MARKET = {
-    "name": "anthropic-agent-skills",
-    "metadata": {"description": "Skills for the desktop test"},
-    "plugins": [
-        {
-            "name": "document-skills",
-            "description": "Spreadsheets and PDF forms",
-            "source": "./",
-            "skills": ["./skills/pdf", "./skills/xlsx"],
-        },
-        {
-            "name": "slow-skills",
-            "description": "A download that takes its time",
-            "source": "./",
-            "skills": ["./skills/slow"],
-        },
-        {
-            "name": "gitlab-thing",
-            "description": "Lives on GitLab",
-            "source": {"source": "url", "url": "https://gitlab.com/x/y.git"},
-        },
-    ],
-}
-FILES = {
-    ".claude-plugin/marketplace.json": json.dumps(MARKET),
-    "skills/pdf/SKILL.md": _skill("pdf-forms", "Fill PDF forms."),
-    "skills/pdf/scripts/fill.py": "print('never run')",
-    "skills/xlsx/SKILL.md": _skill("spreadsheets", "Build spreadsheets."),
-    "skills/slow/SKILL.md": _skill("slow-one", "Arrives slowly."),
-    "hooks/hooks.json": "{}",
-}
-
-
-class FakeGitHub:
-    """raw.githubusercontent.com under /raw and api.github.com under /api, for anthropics/skills."""
-
-    def __init__(self) -> None:
-        self.slow = threading.Event()
-        # The details read the slow file at once; the install waits on it.
-        self.slow_reads = 0
-        owner = self
-
-        class Handler(BaseHTTPRequestHandler):
-            def log_message(self, *args: Any) -> None:
-                pass
-
-            def do_GET(self) -> None:  # noqa: N802 - http.server API
-                path = self.path.split("?")[0]
-                if path.startswith("/api/repos/anthropics/skills/git/trees/"):
-                    body = json.dumps({"tree": [{"path": item, "type": "blob"} for item in FILES], "truncated": False})
-                    return self._send(200, body)
-                prefix = "/raw/anthropics/skills/HEAD/"
-                if path.startswith(prefix) and path[len(prefix) :] in FILES:
-                    if path.endswith("slow/SKILL.md"):
-                        owner.slow_reads += 1
-                        if owner.slow_reads > 1:
-                            owner.slow.wait(15)
-                    return self._send(200, FILES[path[len(prefix) :]])
-                return self._send(404, "not found")
-
-            def _send(self, status: int, text: str) -> None:
-                data = text.encode()
-                self.send_response(status)
-                self.send_header("Content-Length", str(len(data)))
-                self.end_headers()
-                self.wfile.write(data)
-
-        self.server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
-        self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
-
-    @property
-    def origin(self) -> str:
-        return f"http://127.0.0.1:{self.server.server_address[1]}"
-
-    def __enter__(self) -> "FakeGitHub":
-        self.thread.start()
-        return self
-
-    def __exit__(self, *exc: object) -> None:
-        self.slow.set()
-        self.server.shutdown()
-        self.server.server_close()
 
 
 @pytest.fixture
@@ -169,12 +79,7 @@ def test_browse_install_cancel_and_uninstall_a_plugin(tmp_path, github, language
 
     say = TEXT[language]
     with harness.FakeModelServer() as model:
-        engine = harness.Engine(
-            tmp_path,
-            model,
-            harness.EXPORT,
-            env={"AEHUB_SKILL_HUB_RAW": f"{github.origin}/raw", "AEHUB_SKILL_HUB_API": f"{github.origin}/api"},
-        )
+        engine = harness.Engine(tmp_path, model, harness.EXPORT, env=github.env)
         with harness.running_engine(engine):
             with browser_page(language, size, check_dialogs=True) as (context, page):
                 harness.onboard_page(page, engine)
@@ -209,7 +114,7 @@ def test_browse_install_cancel_and_uninstall_a_plugin(tmp_path, github, language
                 waiting = page.get_by_role("dialog", name=say["dialog"].format("slow-skills"))
                 waiting.get_by_role("button", name=say["cancel"]).click()
                 expect(waiting.get_by_text(say["cancelled"])).to_be_visible(timeout=30_000)
-                github.slow.set()
+                github.release.set()
                 waiting.get_by_role("button", name=say["close"]).click()
                 time.sleep(0.5)
                 names = [skill["name"] for skill in context.request.get(f"{engine.origin}/api/skills").json()["skills"]]

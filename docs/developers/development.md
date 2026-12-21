@@ -70,6 +70,7 @@ Keep expectations next to the scenario they describe. Choose the smallest setup 
 | Desktop layout and interaction | Use the [static export](../../tests/support/desktop_export.py) with [localized Chromium windows](../../tests/support/desktop_browser.py) for tests with local API replies. |
 | Desktop integration | The [desktop harness](../../tests/desktop/desktop_harness.py) sets up the engine. Use `onboard_client` for direct API calls or `onboard_page` to follow the launch URL and keep the browser session. |
 | Python scripts | [load_script](../../tests/support/script_loader.py) loads a fresh module on each call. Use `register=True` when the script needs to find itself in `sys.modules` during import. |
+| Voice and skill catalogues | [Local catalogue servers](../../tests/support/catalog_servers.py) serve the Piper voices and skill marketplace used by the desktop and API tests. Pass `catalog_environment` a temporary folder to isolate downloaded voices. |
 | Installer and updates | Use [bundle helpers](../../tests/support/bundle_test_data.py) to check imports in an isolated interpreter and [Rust probes](../../tests/support/update_shell.py) to check the update window payloads. |
 
 ### Unit and integration tests

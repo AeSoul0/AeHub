@@ -19,109 +19,14 @@ narrow window and English on a wide one.
 
 from __future__ import annotations
 
-import hashlib
-import json
 import re
-import threading
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from typing import Any, Dict, Iterator, List
+from typing import Dict, Iterator, List
 
 import desktop_harness as harness
 import pytest
+from catalog_servers import MODEL, FakeHuggingFace
 from desktop_browser import browser_page, screenshot
-
-MODEL = bytes(range(256)) * 1600  # 400 KB
-CONFIG = json.dumps({"audio": {"sample_rate": 22050}, "espeak": {"voice": "it"}}).encode()
-VOICES = ("it_IT-paola-medium", "it_IT-riccardo-x_low", "it_IT-slow-low", "it_IT-broken-medium", "en_US-lessac-high")
-
-
-def _entry(key: str) -> Dict[str, Any]:
-    code, name, quality = key.split("-")
-    family = code.split("_")[0]
-    folder = f"{family}/{code}/{name}/{quality}"
-    native, english, country = (
-        ("Italiano", "Italian", "Italy") if family == "it" else ("English", "English", "United States")
-    )
-    return {
-        "key": key,
-        "name": name,
-        "language": {
-            "code": code,
-            "family": family,
-            "name_native": native,
-            "name_english": english,
-            "country_english": country,
-        },
-        "quality": quality,
-        "num_speakers": 1,
-        "files": {
-            f"{folder}/{key}.onnx": {"size_bytes": len(MODEL), "md5_digest": hashlib.md5(MODEL).hexdigest()},
-            f"{folder}/{key}.onnx.json": {"size_bytes": len(CONFIG), "md5_digest": hashlib.md5(CONFIG).hexdigest()},
-        },
-        "aliases": [],
-    }
-
-
-class FakeHuggingFace:
-    """rhasspy/piper-voices: voices.json and the voices' files."""
-
-    def __init__(self) -> None:
-        self.release = threading.Event()
-        catalogue = {key: _entry(key) for key in VOICES}
-        files: Dict[str, bytes] = {}
-        for key, entry in catalogue.items():
-            for path in entry["files"]:
-                body = MODEL if path.endswith(".onnx") else CONFIG
-                if key == "it_IT-broken-medium" and path.endswith(".onnx"):
-                    body = MODEL[:-1] + b"\x00"
-                files[path] = body
-        owner = self
-
-        class Handler(BaseHTTPRequestHandler):
-            def log_message(self, *args: Any) -> None:
-                pass
-
-            def do_GET(self) -> None:  # noqa: N802 - http.server API
-                path = self.path.split("?")[0].removeprefix("/rhasspy/piper-voices/resolve/main/")
-                if path == "voices.json":
-                    return self._send(json.dumps(catalogue).encode())
-                if path not in files:
-                    self.send_response(404)
-                    self.send_header("Content-Length", "0")
-                    self.end_headers()
-                    return None
-                return self._send(files[path], slow="it_IT-slow-low" in path)
-
-            def _send(self, data: bytes, slow: bool = False) -> None:
-                self.send_response(200)
-                self.send_header("Content-Length", str(len(data)))
-                self.end_headers()
-                if slow:
-                    self.wfile.write(data[:65536])
-                    self.wfile.flush()
-                    owner.release.wait(20)
-                    data = data[65536:]
-                try:
-                    self.wfile.write(data)
-                except (BrokenPipeError, ConnectionResetError):
-                    pass
-
-        self.server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
-        self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
-
-    @property
-    def base(self) -> str:
-        return f"http://127.0.0.1:{self.server.server_address[1]}/rhasspy/piper-voices/resolve/main"
-
-    def __enter__(self) -> "FakeHuggingFace":
-        self.thread.start()
-        return self
-
-    def __exit__(self, *exc: object) -> None:
-        self.release.set()
-        self.server.shutdown()
-        self.server.server_close()
 
 
 @pytest.fixture
@@ -193,12 +98,7 @@ def test_browse_download_cancel_use_and_delete_piper_voices(tmp_path, hugging_fa
     (stale / "it_IT-paola-medium.onnx").write_bytes(b"half")
 
     with harness.FakeModelServer() as model:
-        engine = harness.Engine(
-            tmp_path,
-            model,
-            harness.EXPORT,
-            env={"AEHUB_PIPER_VOICES_URL": hugging_face.base, "AEHUB_VOICE_MODELS_DIR": str(voices)},
-        )
+        engine = harness.Engine(tmp_path, model, harness.EXPORT, env=hugging_face.env(voices))
         with harness.running_engine(engine):
             with browser_page(language, size, check_dialogs=True) as (context, page):
 

@@ -30,6 +30,7 @@ from typing import Any, Callable, Dict, Iterator, List, Optional, Self, TypeVar
 
 import httpx
 import pytest
+from catalog_servers import catalog_environment
 from desktop_export import EXPORT as EXPORT
 
 BACKEND = Path(__file__).resolve().parents[2] / "backend"
@@ -456,8 +457,8 @@ def running_sidecar(tmp_path: Path, frontend: Path) -> Iterator[SimpleNamespace]
     The real sidecar from an empty data folder, the fake model behind it.
     On exit stdin is closed, as the window does; `app.process` is then done.
     """
-    with FakeModelServer() as model:
-        engine = Engine(tmp_path, model, frontend)
+    with FakeModelServer() as model, catalog_environment(tmp_path) as env:
+        engine = Engine(tmp_path, model, frontend, env=env)
         try:
             engine.start()
             process = engine.process
