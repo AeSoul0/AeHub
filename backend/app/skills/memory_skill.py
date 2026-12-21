@@ -17,7 +17,7 @@ from typing import Any, Callable, Dict, List, Optional
 
 from app.memory.store import MemoryKind, MemoryStore
 
-from .base import BaseSkill, RiskLevel, SkillMetadata, ToolMetadata, object_schema, tool_map
+from .base import BaseSkill, BuiltinSkill, RiskLevel, SkillMetadata, ToolMetadata, object_schema, tool_map
 
 # TRUSTED EXECUTION CONTEXT
 
@@ -217,7 +217,7 @@ def _memory_tool(name: str, description: str, examples: List[str], field: str) -
     )
 
 
-class MemorySkill(BaseSkill):
+class MemorySkill(BuiltinSkill):
     """
     Native A.U.R.O.R.A. memory skill.
 
@@ -225,18 +225,11 @@ class MemorySkill(BaseSkill):
     metadata. Runtime identity is never inferred from a global default.
     """
 
-    @property
-    def metadata(self) -> SkillMetadata:
-        """
-        Return public metadata describing this skill.
-        """
-        return SkillMetadata(
-            name="memory",
-            description=(
-                "Allows A.U.R.O.R.A. to persist facts, rules and user preferences that are recalled in later sessions."
-            ),
-            version="1.1.0",
-        )
+    _definition = SkillMetadata(
+        name="memory",
+        description="Allows A.U.R.O.R.A. to persist facts, rules and user preferences that are recalled in later sessions.",
+        version="1.1.0",
+    )
 
     @property
     def tools(self) -> List[Callable[..., Any]]:

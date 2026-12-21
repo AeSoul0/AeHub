@@ -22,7 +22,7 @@ from typing import Any, Callable, Dict, List
 from app.core.security import Permission
 from app.google import api
 
-from .base import BaseSkill, RiskLevel, SkillMetadata, ToolFactory, ToolMetadata, tool_map
+from .base import BaseSkill, BuiltinSkill, RiskLevel, SkillMetadata, ToolFactory, ToolMetadata, tool_map
 
 EXAMPLES = {
     "calendar_list_events": [
@@ -103,14 +103,12 @@ async def gmail_send(to: str, subject: str, body: str) -> str:
 TOOLS: List[Callable[..., Any]] = [calendar_list_events, calendar_create_event, gmail_search, gmail_read, gmail_send]
 
 
-class GoogleSkill(BaseSkill):
-    @property
-    def metadata(self) -> SkillMetadata:
-        return SkillMetadata(
-            name="google",
-            description="The owner's Google Calendar and Gmail: read and create events, search, read and send mail.",
-            version="1.0.0",
-        )
+class GoogleSkill(BuiltinSkill):
+    _definition = SkillMetadata(
+        name="google",
+        description="The owner's Google Calendar and Gmail: read and create events, search, read and send mail.",
+        version="1.0.0",
+    )
 
     @property
     def tools(self) -> List[Callable[..., Any]]:

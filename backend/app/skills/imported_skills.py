@@ -33,7 +33,7 @@ import re
 import uuid
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
-from .base import BaseSkill, RiskLevel, SkillMetadata, ToolMetadata, object_schema, tool_map
+from .base import BuiltinSkill, RiskLevel, SkillMetadata, ToolMetadata, object_schema, tool_map
 from .registry import SkillRegistry, skill_registry
 from .skill_md import ParsedSkill
 
@@ -69,23 +69,21 @@ def _line(name: str, description: str) -> str:
     return f"- {name}: {text}"
 
 
-class ImportedSkillsSkill(BaseSkill):
+class ImportedSkillsSkill(BuiltinSkill):
     """
     The enabled imported skills, loaded from the database.
     """
 
+    _definition = SkillMetadata(
+        name=SKILL_NAME,
+        description="Skills imported as SKILL.md files; the agent reads their instructions with use_skill.",
+        version="1.0.0",
+        author="ÆHub",
+    )
+
     def __init__(self) -> None:
         # name -> (description, SKILL.md text); replaced, never mutated.
         self._enabled: Dict[str, Tuple[str, str]] = {}
-
-    @property
-    def metadata(self) -> SkillMetadata:
-        return SkillMetadata(
-            name=SKILL_NAME,
-            description="Skills imported as SKILL.md files; the agent reads their instructions with use_skill.",
-            version="1.0.0",
-            author="ÆHub",
-        )
 
     def load(self, skills: Dict[str, Tuple[str, str]]) -> None:
         self._enabled = dict(skills)

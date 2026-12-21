@@ -33,7 +33,7 @@ from app.core.clock import utc_now
 from app.instant import reminders
 from app.instant.apps import in_container
 
-from .base import BaseSkill, RiskLevel, SkillMetadata, ToolFactory, ToolMetadata, tool_map
+from .base import BaseSkill, BuiltinSkill, RiskLevel, SkillMetadata, ToolFactory, ToolMetadata, tool_map
 
 ACTIONS = ("volume_up", "volume_down", "set_volume", "mute", "play_pause", "next", "previous")
 # Windows virtual keys of the media keys; a volume key moves it 2%, so five presses.
@@ -296,14 +296,12 @@ DESKTOP_TOOLS: List[Callable[..., Any]] = [media_control, lock_screen, take_scre
 REMINDER_TOOLS: List[Callable[..., Any]] = [set_timer, start_pomodoro, set_reminder, list_reminders]
 
 
-class SystemSkill(BaseSkill):
-    @property
-    def metadata(self) -> SkillMetadata:
-        return SkillMetadata(
-            name="system",
-            description="Volume, media keys, screen lock and screenshots of this computer; timers and reminders.",
-            version="1.0.0",
-        )
+class SystemSkill(BuiltinSkill):
+    _definition = SkillMetadata(
+        name="system",
+        description="Volume, media keys, screen lock and screenshots of this computer; timers and reminders.",
+        version="1.0.0",
+    )
 
     @staticmethod
     def desktop() -> bool:

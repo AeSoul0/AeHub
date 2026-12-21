@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from enum import Enum
-from typing import Any, Callable, Dict, List, Optional
+from typing import Any, Callable, ClassVar, Dict, List, Optional
 
 from pydantic import BaseModel, Field
 
@@ -185,3 +185,14 @@ class BaseSkill:
         SkillRegistry and AgentRuntime.
         """
         return {}
+
+
+class BuiltinSkill(BaseSkill):
+    """Skills with a fixed identity declare it once, independently of tool availability."""
+
+    _definition: ClassVar[SkillMetadata]
+
+    @property
+    def metadata(self) -> SkillMetadata:
+        # Keep mutations local to the caller, as with dynamically generated metadata.
+        return self._definition.model_copy()

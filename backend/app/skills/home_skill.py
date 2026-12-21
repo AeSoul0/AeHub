@@ -25,7 +25,7 @@ from app.home.devices import DeviceConfigError, find, light_message, lock_messag
 from app.home.mqtt import PUBLISH_TIMEOUT_SECONDS, publish
 from app.home.store import load_devices, record_command
 
-from .base import BaseSkill, RiskLevel, SkillMetadata, ToolFactory, ToolMetadata, tool_map
+from .base import BaseSkill, BuiltinSkill, RiskLevel, SkillMetadata, ToolFactory, ToolMetadata, tool_map
 
 logger = logging.getLogger(__name__)
 
@@ -103,14 +103,10 @@ async def home_unlock(device: str) -> str:
     return f"{lock.name}: unlocked."
 
 
-class HomeSkill(BaseSkill):
-    @property
-    def metadata(self) -> SkillMetadata:
-        return SkillMetadata(
-            name="home",
-            description="Controls the user's declared home devices (lights, locks) over MQTT.",
-            version="1.0.0",
-        )
+class HomeSkill(BuiltinSkill):
+    _definition = SkillMetadata(
+        name="home", description="Controls the user's declared home devices (lights, locks) over MQTT.", version="1.0.0"
+    )
 
     @staticmethod
     def configured() -> bool:

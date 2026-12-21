@@ -25,7 +25,7 @@ from app.workers import sandbox as sandbox_worker
 from app.workers import wasi_python
 from app.workers.sandbox import sandbox_manager
 
-from .base import BaseSkill, RiskLevel, SkillMetadata, ToolMetadata, object_schema, tool_map
+from .base import BaseSkill, BuiltinSkill, RiskLevel, SkillMetadata, ToolMetadata, object_schema, tool_map
 
 logger = logging.getLogger(__name__)
 
@@ -93,21 +93,16 @@ def _sandbox_tool(
     )
 
 
-class SandboxSkill(BaseSkill):
+class SandboxSkill(BuiltinSkill):
     """
     Provides isolated code and shell execution capabilities.
     """
 
-    @property
-    def metadata(self) -> SkillMetadata:
-        """
-        Return the sandbox skill metadata.
-        """
-        return SkillMetadata(
-            name="sandbox",
-            description=("Provides isolated Python and shell execution through the A.U.R.O.R.A. sandbox manager."),
-            version="1.0.0",
-        )
+    _definition = SkillMetadata(
+        name="sandbox",
+        description="Provides isolated Python and shell execution through the A.U.R.O.R.A. sandbox manager.",
+        version="1.0.0",
+    )
 
     @property
     def tools(self) -> List[Callable[..., Any]]:

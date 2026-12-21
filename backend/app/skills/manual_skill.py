@@ -20,7 +20,7 @@ from typing import Any, Callable, Dict, List
 
 from app.manual import library
 
-from .base import BaseSkill, RiskLevel, SkillMetadata, ToolFactory, ToolMetadata, tool_map
+from .base import BaseSkill, BuiltinSkill, RiskLevel, SkillMetadata, ToolFactory, ToolMetadata, tool_map
 
 API_GROUPS = ("developers",)
 MAX_HITS = 8
@@ -88,14 +88,12 @@ async def read_docs(page: str, heading: str = "") -> str:
 TOOLS: List[Callable[..., Any]] = [search_docs, read_docs]
 
 
-class ManualSkill(BaseSkill):
-    @property
-    def metadata(self) -> SkillMetadata:
-        return SkillMetadata(
-            name="manual",
-            description="ÆHub's own documentation: the HTTP API reference and the guides, searched and read by section.",
-            version="1.0.0",
-        )
+class ManualSkill(BuiltinSkill):
+    _definition = SkillMetadata(
+        name="manual",
+        description="ÆHub's own documentation: the HTTP API reference and the guides, searched and read by section.",
+        version="1.0.0",
+    )
 
     @property
     def tools(self) -> List[Callable[..., Any]]:

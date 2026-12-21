@@ -47,7 +47,7 @@ from app.core.stopping import check_stop, run_stoppable
 from app.documents.office import OFFICE_SUFFIXES, office_text
 from app.files import drafts
 
-from .base import BaseSkill, RiskLevel, SkillMetadata, ToolFactory, ToolMetadata, tool_map
+from .base import BaseSkill, BuiltinSkill, RiskLevel, SkillMetadata, ToolFactory, ToolMetadata, tool_map
 
 MAX_READ_BYTES = 200_000
 # A PDF is read whole to extract its text; past this it is not opened.
@@ -586,14 +586,12 @@ TOOLS: List[Callable[..., Any]] = [
 ]
 
 
-class FilesSkill(BaseSkill):
-    @property
-    def metadata(self) -> SkillMetadata:
-        return SkillMetadata(
-            name="files",
-            description="Lists, finds, searches inside, reads, writes, moves and deletes the user's files in the allowed folders.",
-            version="1.0.0",
-        )
+class FilesSkill(BuiltinSkill):
+    _definition = SkillMetadata(
+        name="files",
+        description="Lists, finds, searches inside, reads, writes, moves and deletes the user's files in the allowed folders.",
+        version="1.0.0",
+    )
 
     @property
     def tools(self) -> List[Callable[..., Any]]:

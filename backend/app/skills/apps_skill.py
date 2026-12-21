@@ -22,7 +22,7 @@ from typing import Any, Callable, Dict, List
 from app.instant.apps import FOLDERS, configured_apps, in_container, launch
 from app.instant.apps import open_folder as open_known_folder
 
-from .base import BaseSkill, RiskLevel, SkillMetadata, ToolFactory, ToolMetadata, tool_map
+from .base import BaseSkill, BuiltinSkill, RiskLevel, SkillMetadata, ToolFactory, ToolMetadata, tool_map
 
 # Words that pick these tools in the skill index, Italian and English.
 EXAMPLES = {
@@ -88,12 +88,10 @@ async def force_close_app(app: str) -> str:
     return await asyncio.to_thread(_close, app, True)
 
 
-class AppsSkill(BaseSkill):
-    @property
-    def metadata(self) -> SkillMetadata:
-        return SkillMetadata(
-            name="apps", description="Opens the user's own apps and folders on this computer.", version="1.0.0"
-        )
+class AppsSkill(BuiltinSkill):
+    _definition = SkillMetadata(
+        name="apps", description="Opens the user's own apps and folders on this computer.", version="1.0.0"
+    )
 
     @staticmethod
     def available() -> bool:

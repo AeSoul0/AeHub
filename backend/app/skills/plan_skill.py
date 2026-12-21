@@ -24,7 +24,7 @@ from app.agent_engine.delegation import current_delegation_scope
 from app.agent_engine.planning.plan_view import FINISHED, STATUSES, next_step, render
 from app.core.clock import utc_now
 
-from .base import BaseSkill, RiskLevel, SkillMetadata, ToolFactory, ToolMetadata, tool_map
+from .base import BaseSkill, BuiltinSkill, RiskLevel, SkillMetadata, ToolFactory, ToolMetadata, tool_map
 
 MAX_STEPS = 12
 MIN_STEPS = 2
@@ -97,14 +97,12 @@ async def plan_step(step: int, status: str, note: str = "") -> str:
 TOOLS: List[Callable[..., Any]] = [plan_steps, plan_step]
 
 
-class PlanSkill(BaseSkill):
-    @property
-    def metadata(self) -> SkillMetadata:
-        return SkillMetadata(
-            name="plan",
-            description="A plan in steps for the long tasks, saved with the run and shown in the Nucleo.",
-            version="1.0.0",
-        )
+class PlanSkill(BuiltinSkill):
+    _definition = SkillMetadata(
+        name="plan",
+        description="A plan in steps for the long tasks, saved with the run and shown in the Nucleo.",
+        version="1.0.0",
+    )
 
     @property
     def tools(self) -> List[Callable[..., Any]]:

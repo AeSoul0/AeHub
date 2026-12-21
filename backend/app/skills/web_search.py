@@ -16,7 +16,7 @@ from typing import Any, Callable, Dict, List
 from duckduckgo_search import DDGS
 
 from app.core.security import Permission
-from app.skills.base import BaseSkill, RiskLevel, SkillMetadata, ToolMetadata, object_schema, tool_map
+from app.skills.base import BaseSkill, BuiltinSkill, RiskLevel, SkillMetadata, ToolMetadata, object_schema, tool_map
 
 # WEB SEARCH TOOL
 
@@ -47,21 +47,16 @@ def perform_web_search(query: str) -> str:
 # WEB SEARCH SKILL
 
 
-class WebSearchSkill(BaseSkill):
+class WebSearchSkill(BuiltinSkill):
     """
     Provides controlled access to public web search.
     """
 
-    @property
-    def metadata(self) -> SkillMetadata:
-        """
-        Return web-search skill metadata.
-        """
-        return SkillMetadata(
-            name="web_search",
-            description=("Searches public web content for current or externally verified information."),
-            version="1.0.0",
-        )
+    _definition = SkillMetadata(
+        name="web_search",
+        description="Searches public web content for current or externally verified information.",
+        version="1.0.0",
+    )
 
     @property
     def tools(self) -> List[Callable[..., Any]]:

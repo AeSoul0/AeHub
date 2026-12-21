@@ -27,7 +27,7 @@ from app.core.interface import (
 from app.core.principal import Permission
 from app.core.runtime_config import ATTACHMENT_SETTINGS, SPEC_BY_NAME, config_value
 
-from .base import BaseSkill, RiskLevel, SkillMetadata, ToolMetadata, object_schema, tool_map
+from .base import BuiltinSkill, RiskLevel, SkillMetadata, ToolMetadata, object_schema, tool_map
 
 SKILL_NAME = "interface"
 PIPER_VOICE = "AEHUB_TTS_VOICE"
@@ -149,15 +149,13 @@ async def set_app_setting(name: str, value: str) -> str:
     return f"{SPEC_BY_NAME[name].label} is now {config_value(name, SPEC_BY_NAME[name].default)}."
 
 
-class InterfaceSkill(BaseSkill):
-    @property
-    def metadata(self) -> SkillMetadata:
-        return SkillMetadata(
-            name=SKILL_NAME,
-            description="The app itself: its language, voice settings and voice language notice.",
-            version="1.0.0",
-            author="ÆHub",
-        )
+class InterfaceSkill(BuiltinSkill):
+    _definition = SkillMetadata(
+        name=SKILL_NAME,
+        description="The app itself: its language, voice settings and voice language notice.",
+        version="1.0.0",
+        author="ÆHub",
+    )
 
     @property
     def tools(self) -> List[Callable[..., Any]]:

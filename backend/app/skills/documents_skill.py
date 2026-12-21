@@ -15,7 +15,7 @@ from typing import Any, Callable, Dict, List
 from app.documents import background
 from app.documents.index import DocumentHit, DocumentIndex, SyncReport
 
-from .base import BaseSkill, RiskLevel, SkillMetadata, ToolMetadata, object_schema, tool_map
+from .base import BaseSkill, BuiltinSkill, RiskLevel, SkillMetadata, ToolMetadata, object_schema, tool_map
 from .memory_skill import current_memory_scope
 
 # Part of the tool's runtime spent on indexing changed files; what is left
@@ -75,18 +75,16 @@ def search_documents(query: str) -> str:
     return format_results(hits, report)
 
 
-class DocumentsSkill(BaseSkill):
+class DocumentsSkill(BuiltinSkill):
     """
     Read-only search over the working folder.
     """
 
-    @property
-    def metadata(self) -> SkillMetadata:
-        return SkillMetadata(
-            name="documents",
-            description="Searches the user's documents in the working folder and cites the source.",
-            version="1.0.0",
-        )
+    _definition = SkillMetadata(
+        name="documents",
+        description="Searches the user's documents in the working folder and cites the source.",
+        version="1.0.0",
+    )
 
     @property
     def tools(self) -> List[Callable[..., Any]]:

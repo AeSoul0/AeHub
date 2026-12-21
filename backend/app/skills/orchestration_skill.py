@@ -23,7 +23,7 @@ from typing import Any, Callable, Dict, List, Optional
 
 from app.agent_engine.delegation import DELEGATE_TOOL, UNCAPPED_SUBAGENT_BUDGET, current_delegation_scope
 
-from .base import BaseSkill, RiskLevel, SkillMetadata, ToolMetadata, object_schema, tool_map
+from .base import BaseSkill, BuiltinSkill, RiskLevel, SkillMetadata, ToolMetadata, object_schema, tool_map
 
 # Roles a subagent may take: the implementers, never the Critic.
 SUBAGENT_ROLES = ("architect", "research", "fast_worker", "triage")
@@ -98,21 +98,16 @@ async def delegate_task(task: str, role: str = "", budget_usd: float = 0.0, tool
     )
 
 
-class OrchestrationSkill(BaseSkill):
+class OrchestrationSkill(BuiltinSkill):
     """
     Delegation of part of a task to a subagent.
     """
 
-    @property
-    def metadata(self) -> SkillMetadata:
-        return SkillMetadata(
-            name="orchestration",
-            description=(
-                "Lets A.U.R.O.R.A. hand a self-contained part of a task to a "
-                "subagent with its own budget and the same Critic."
-            ),
-            version="1.0.0",
-        )
+    _definition = SkillMetadata(
+        name="orchestration",
+        description="Lets A.U.R.O.R.A. hand a self-contained part of a task to a subagent with its own budget and the same Critic.",
+        version="1.0.0",
+    )
 
     @property
     def tools(self) -> List[Callable[..., Any]]:
