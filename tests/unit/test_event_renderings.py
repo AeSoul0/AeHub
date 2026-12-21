@@ -70,7 +70,14 @@ def handled() -> Set[str]:
 
 
 def test_the_scans_find_the_events():
-    assert {"run.started", "answer.final", "checker.accepted", "budget.exceeded", "engine.event", "stream.open"} <= published()
+    assert {
+        "run.started",
+        "answer.final",
+        "checker.accepted",
+        "budget.exceeded",
+        "engine.event",
+        "stream.open",
+    } <= published()
     assert {"run.started", "answer.final", "engine.event"} <= handled()
 
 

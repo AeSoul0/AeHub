@@ -50,7 +50,9 @@ def test_the_reference_links_the_shapes():
                     "tags": ["things"],
                     "description": "One thing.",
                     "parameters": [{"name": "id", "in": "path", "required": True, "schema": {"type": "string"}}],
-                    "responses": {"200": {"content": {"application/json": {"schema": {"$ref": "#/components/schemas/Thing"}}}}},
+                    "responses": {
+                        "200": {"content": {"application/json": {"schema": {"$ref": "#/components/schemas/Thing"}}}}
+                    },
                 }
             }
         },
@@ -83,5 +85,9 @@ def test_every_picture_in_the_docs_is_a_screenshot_the_script_takes():
         for target in re.findall(r"!\[[^\]]*\]\(([^)\s]+\.(?:jpg|png))\)", text):
             picture = (document.parent / target).resolve()
             assert picture.exists(), f"{document.relative_to(ROOT)}: {target} does not exist"
-            assert picture.parent == ROOT / "docs" / "images", f"{document.relative_to(ROOT)}: {target} is outside docs/images"
-            assert picture.name in taken, f"{document.relative_to(ROOT)}: {target} is not taken by scripts/screenshots.py"
+            assert picture.parent == ROOT / "docs" / "images", (
+                f"{document.relative_to(ROOT)}: {target} is outside docs/images"
+            )
+            assert picture.name in taken, (
+                f"{document.relative_to(ROOT)}: {target} is not taken by scripts/screenshots.py"
+            )

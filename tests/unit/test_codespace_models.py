@@ -29,7 +29,14 @@ spec = importlib.util.spec_from_file_location("codespace_models", SCRIPT)
 models = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(models)
 
-CLAUDE = {"data": [{"id": "claude-sonnet-5-5"}, {"id": "claude-haiku-5-5"}, {"id": "claude-opus-5-5"}, {"id": "claude-opus-5"}]}
+CLAUDE = {
+    "data": [
+        {"id": "claude-sonnet-5-5"},
+        {"id": "claude-haiku-5-5"},
+        {"id": "claude-opus-5-5"},
+        {"id": "claude-opus-5"},
+    ]
+}
 GEMINI = {
     "models": [
         {"name": "models/gemini-3.5-pro", "supportedGenerationMethods": ["generateContent"]},
@@ -93,7 +100,10 @@ def test_claude_and_gemini(providers, capsys, monkeypatch):
     assert set(out["prices"]) == {"claude-sonnet-5-5", "claude-haiku-5-5", "claude-opus-5-5"}
     valid(out["roles"], monkeypatch)
     # Each key goes only to its own provider; OpenRouter is not asked.
-    assert providers == [("api.anthropic.com", ["anthropic-version", "x-api-key"]), ("generativelanguage.googleapis.com", ["x-goog-api-key"])]
+    assert providers == [
+        ("api.anthropic.com", ["anthropic-version", "x-api-key"]),
+        ("generativelanguage.googleapis.com", ["x-goog-api-key"]),
+    ]
 
 
 def test_one_provider(providers, capsys, monkeypatch):
@@ -128,7 +138,20 @@ def test_openrouter_free_models_with_tools(providers, capsys, monkeypatch):
 
 
 def test_aliases_newest_family_and_nothing(providers, capsys, monkeypatch):
-    monkeypatch.setattr(models, "_get", lambda url, headers: {"data": [{"id": "claude-sonnet-6", "created_at": "2027"}, {"id": "claude-sonnet-5-0", "created_at": "2026"}]} if "anthropic" in url else {"models": [{"name": "models/gemini-flash-latest", "supportedGenerationMethods": ["generateContent"]}]})
+    monkeypatch.setattr(
+        models,
+        "_get",
+        lambda url, headers: (
+            {
+                "data": [
+                    {"id": "claude-sonnet-6", "created_at": "2027"},
+                    {"id": "claude-sonnet-5-0", "created_at": "2026"},
+                ]
+            }
+            if "anthropic" in url
+            else {"models": [{"name": "models/gemini-flash-latest", "supportedGenerationMethods": ["generateContent"]}]}
+        ),
+    )
     assert models.anthropic_models("k") == {"sonnet": "claude-sonnet-6"}
     assert models.gemini_models("k") == {"flash": "gemini-flash-latest"}
 

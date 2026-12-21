@@ -183,7 +183,12 @@ async def test_a_missing_key_fails_the_call(monkeypatch):
 
 def test_every_provider_builds_its_model(monkeypatch):
     for variable in (
-        "OPENAI_API_KEY", "OPENROUTER_API_KEY", "GROQ_API_KEY", "ANTHROPIC_API_KEY", "GEMINI_API_KEY", "MISTRAL_API_KEY"
+        "OPENAI_API_KEY",
+        "OPENROUTER_API_KEY",
+        "GROQ_API_KEY",
+        "ANTHROPIC_API_KEY",
+        "GEMINI_API_KEY",
+        "MISTRAL_API_KEY",
     ):
         monkeypatch.setenv(variable, "test-only")
     # The ChatGPT plan is signed in, not keyed (ADR-092): tokens in memory.

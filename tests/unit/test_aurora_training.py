@@ -5,6 +5,7 @@ voice and no network. The features follow the browser's pipeline step by
 step; the network learns, and its ONNX file scores as it does in numpy with
 the shapes the page uses; the two measures count as the page triggers.
 """
+
 from __future__ import annotations
 
 import importlib.util

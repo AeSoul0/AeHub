@@ -6,6 +6,7 @@ the committed corpus, the gate catches a drop, a lost question and a
 citation to the wrong place, and the stem matches word forms the same way
 in Python and in the PostgreSQL query.
 """
+
 from __future__ import annotations
 
 import json

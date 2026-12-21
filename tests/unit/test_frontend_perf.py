@@ -4,6 +4,7 @@
 prerendered page loads at once, gzip-compressed, and fails a page over a
 ceiling or one that names the ONNX runtime's .wasm at load.
 """
+
 from __future__ import annotations
 
 import importlib.util

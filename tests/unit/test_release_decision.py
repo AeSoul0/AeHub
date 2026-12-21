@@ -37,7 +37,9 @@ def test_only_docs_tests_and_ci_never_release():
 
 
 def test_dev_only_dependency_bumps_do_not_ship():
-    commits = _log(("build(deps-dev): bump vitest from 5.1.1 to 5.1.2 in /frontend", [("M", "frontend/package-lock.json")]))
+    commits = _log(
+        ("build(deps-dev): bump vitest from 5.1.1 to 5.1.2 in /frontend", [("M", "frontend/package-lock.json")])
+    )
     assert rd.decide("v1.0.1", commits, 30).release is False
     runtime = _log(("build(deps): bump next in /frontend", [("M", "frontend/package-lock.json")]))
     assert rd.decide("v1.0.1", runtime, 30).release is True
@@ -68,9 +70,7 @@ def test_a_shipped_change_waits_for_the_cadence_unless_security_or_forced():
 
 
 def test_a_new_adr_makes_a_minor_and_the_config_can_choose_higher():
-    commits = _log(
-        ("Device access (ADR-089)", [("M", "backend/app/api/auth.py"), ("A", "docs/adr/ADR-089-Remote.md")]),
-    )
+    commits = _log(("Device access (ADR-089)", [("M", "backend/app/api/auth.py"), ("A", "docs/adr/ADR-089-Remote.md")]))
     assert rd.decide("v1.0.1", commits, 5).version == "1.1.0"
 
     patch = _log(("Fix a label", [("M", "frontend/src/lib/i18n.tsx")]))
@@ -83,7 +83,9 @@ def test_a_new_adr_makes_a_minor_and_the_config_can_choose_higher():
     edited = _log(("Fix ADR typo", [("M", "docs/adr/ADR-089-Remote.md"), ("M", "backend/app/api/auth.py")]))
     assert rd.decide("v1.0.1", edited, 5).version == "1.0.2"
     # An ADR about CI or docs only, next to a small fix, is not a feature of the app.
-    ci_adr = patch + _log(("Automatic releases (ADR-090)", [("A", "docs/adr/ADR-090-X.md"), ("A", ".github/workflows/release.yml")]))
+    ci_adr = patch + _log(
+        ("Automatic releases (ADR-090)", [("A", "docs/adr/ADR-090-X.md"), ("A", ".github/workflows/release.yml")])
+    )
     assert rd.decide("v1.0.1", ci_adr, 5).version == "1.0.2"
 
 
@@ -143,7 +145,9 @@ def test_a_major_only_when_asked():
     huge = _log(("feat!: rewrite the engine", [("M", "backend/app/core/orchestrator.py")]))
     assert rd.decide("v1.7.3", huge, 5, size=50_000).version == "1.8.0"
     # The marker on a commit that ships nothing does not count.
-    docs = _log(("Plan v2 [major]", [("M", "docs/roadmap.md")])) + _log(("Fix a label", [("M", "frontend/src/lib/i18n.tsx")]))
+    docs = _log(("Plan v2 [major]", [("M", "docs/roadmap.md")])) + _log(
+        ("Fix a label", [("M", "frontend/src/lib/i18n.tsx")])
+    )
     assert rd.decide("v1.7.3", docs, 5).version == "1.7.4"
 
 
@@ -159,15 +163,41 @@ def test_the_command_line_writes_github_outputs(tmp_path):
     config = tmp_path / "tauri.conf.json"
     config.write_text('{"version": "1.0.2"}', encoding="utf-8")
     out = subprocess.run(
-        [sys.executable, str(SCRIPT), "--last-tag", "v1.0.1", "--days", "3", "--log", str(log), "--tauri-config", str(config)],
-        capture_output=True, text=True, check=True,
+        [
+            sys.executable,
+            str(SCRIPT),
+            "--last-tag",
+            "v1.0.1",
+            "--days",
+            "3",
+            "--log",
+            str(log),
+            "--tauri-config",
+            str(config),
+        ],
+        capture_output=True,
+        text=True,
+        check=True,
     ).stdout.splitlines()
     assert out[0] == "release=true" and out[1] == "version=1.0.2" and out[2].startswith("reason=")
 
     sizes = tmp_path / "sizes.txt"
     sizes.write_text("2400\t100\tfrontend/src/components/nucleo/CommandDock.tsx\n", encoding="utf-8")
     out = subprocess.run(
-        [sys.executable, str(SCRIPT), "--last-tag", "v1.0.1", "--days", "3", "--log", str(log), "--numstat", str(sizes)],
-        capture_output=True, text=True, check=True,
+        [
+            sys.executable,
+            str(SCRIPT),
+            "--last-tag",
+            "v1.0.1",
+            "--days",
+            "3",
+            "--log",
+            str(log),
+            "--numstat",
+            str(sizes),
+        ],
+        capture_output=True,
+        text=True,
+        check=True,
     ).stdout.splitlines()
     assert out[1] == "version=1.1.0" and "2500 shipped lines" in out[2]
