@@ -37,18 +37,6 @@ OWNER = Principal(id="owner", role=RoleEnum.ADMIN, workspace_id="workspace-voice
 FAKE_KEY = "gsk_" + "t" * 24
 
 
-@pytest.fixture
-def published(monkeypatch) -> List[tuple]:
-    events: List[tuple] = []
-
-    async def publish(session_id: str, event_type: str, data: Any, workspace_id: str = "") -> None:
-        events.append((event_type, data))
-
-    monkeypatch.setattr("app.core.event_bus.event_bus.publish", publish)
-    monkeypatch.setattr(streaming, "DRAFT_INTERVAL", 0.0)
-    return events
-
-
 def said(events: List[tuple]) -> List[str]:
     return [data["text"] for kind, data in events if kind == "answer.speak"]
 
@@ -66,16 +54,16 @@ async def write(draft: DraftStream, *pieces: str) -> None:
 # THE STATE OF A DRAFT
 
 
-async def test_a_draft_says_its_state(published):
+async def test_a_draft_says_its_state(draft_events):
     draft = DraftStream("s", "w", "c-1")
     await draft.delta("Penso")
-    assert published[-1] == ("answer.delta", {"text": "Penso", "state": PROCESSING, "command_id": "c-1"})
+    assert draft_events[-1] == ("answer.delta", {"text": "Penso", "state": PROCESSING, "command_id": "c-1"})
 
     await draft.set_state(REFINING)
     await draft.set_state(REFINING)
     await draft.set_state("other")
     # One event per change, and nothing for a state that is not one.
-    assert [data for kind, data in published if kind == "answer.state"] == [{"state": REFINING, "command_id": "c-1"}]
+    assert [data for kind, data in draft_events if kind == "answer.state"] == [{"state": REFINING, "command_id": "c-1"}]
 
 
 def worker(role: Role) -> Any:
@@ -105,83 +93,83 @@ def test_the_state_of_the_text_the_worker_writes(monkeypatch):
 # THE LIVE VOICE
 
 
-async def test_a_final_answer_is_said_sentence_by_sentence(published):
+async def test_a_final_answer_is_said_sentence_by_sentence(draft_events):
     draft = DraftStream("s", "w", "c-1")
     await draft.set_state(FINAL)
 
     await draft.delta("Ciao! Sono **ÆHub**")
     # The first sentence goes as soon as it ends; the second waits for its end.
-    assert said(published) == ["Ciao!"]
+    assert said(draft_events) == ["Ciao!"]
     await draft.delta(". Ti aiuto")
-    assert said(published) == ["Ciao!", "Sono ÆHub."]
+    assert said(draft_events) == ["Ciao!", "Sono ÆHub."]
     await draft.finish()
     # The last one, with no mark after it, goes when the model ends.
-    assert said(published) == ["Ciao!", "Sono ÆHub.", "Ti aiuto"]
-    assert [data["index"] for kind, data in published if kind == "answer.speak"] == [0, 1, 2]
+    assert said(draft_events) == ["Ciao!", "Sono ÆHub.", "Ti aiuto"]
+    assert [data["index"] for kind, data in draft_events if kind == "answer.speak"] == [0, 1, 2]
     assert draft.spoken_whole
 
 
-async def test_each_sentence_passes_the_output_guardrail(published):
+async def test_each_sentence_passes_the_output_guardrail(draft_events):
     draft = DraftStream("s", "w")
     await draft.set_state(FINAL)
     await write(draft, f"La chiave è {FAKE_KEY}. Fine.")
-    assert FAKE_KEY not in " ".join(said(published))
-    assert said(published)[1] == "Fine."
+    assert FAKE_KEY not in " ".join(said(draft_events))
+    assert said(draft_events)[1] == "Fine."
 
 
-async def test_only_final_text_is_spoken(published):
+async def test_only_final_text_is_spoken(draft_events):
     for state in (PROCESSING, REFINING):
         draft = DraftStream("s", "w")
         await draft.set_state(state)
         await write(draft, "Una frase. Un'altra.")
         assert not draft.spoken_whole
-    assert said(published) == []
+    assert said(draft_events) == []
 
 
-async def test_code_or_a_list_stops_the_live_voice(published):
+async def test_code_or_a_list_stops_the_live_voice(draft_events):
     draft = DraftStream("s", "w")
     await draft.set_state(FINAL)
     await write(draft, "Ecco la funzione. ", "```python\nprint(1)\n```\nFatto.")
-    assert said(published) == ["Ecco la funzione."]
-    assert kinds(published).count("answer.hush") == 1
+    assert said(draft_events) == ["Ecco la funzione."]
+    assert kinds(draft_events).count("answer.hush") == 1
     # The spoken version at the end says it instead.
     assert not draft.spoken_whole
 
-    published.clear()
+    draft_events.clear()
     draft = DraftStream("s", "w")
     await draft.set_state(FINAL)
     await write(draft, "Tre cose:\n- una\n- due")
     # Nothing was said yet: nothing to stop.
-    assert said(published) == [] and "answer.hush" not in kinds(published)
+    assert said(draft_events) == [] and "answer.hush" not in kinds(draft_events)
 
 
-async def test_a_very_long_answer_is_not_read_whole(published, monkeypatch):
+async def test_a_very_long_answer_is_not_read_whole(draft_events, monkeypatch):
     monkeypatch.setattr(streaming, "LIVE_MAX_CHARS", 40)
     draft = DraftStream("s", "w")
     await draft.set_state(FINAL)
     await write(draft, "Prima frase corta. ", "Seconda frase che supera il limite di lettura.")
-    assert said(published) == ["Prima frase corta."]
-    assert "answer.hush" in kinds(published)
+    assert said(draft_events) == ["Prima frase corta."]
+    assert "answer.hush" in kinds(draft_events)
 
 
-async def test_the_spoken_block_is_never_said_live(published):
+async def test_the_spoken_block_is_never_said_live(draft_events):
     draft = DraftStream("s", "w")
     await draft.set_state(FINAL)
     await write(draft, "La risposta è pronta. <spoken>Detto a parte.</spoken>")
-    assert said(published) == ["La risposta è pronta."]
+    assert said(draft_events) == ["La risposta è pronta."]
 
 
-async def test_a_draft_that_was_not_the_answer_stops_its_voice(published):
+async def test_a_draft_that_was_not_the_answer_stops_its_voice(draft_events):
     draft = DraftStream("s", "w")
     await draft.set_state(FINAL)
     await draft.delta("Controllo subito. ")
     await draft.reset()
-    assert said(published) == ["Controllo subito."]
-    assert kinds(published)[-1] == "answer.reset"
+    assert said(draft_events) == ["Controllo subito."]
+    assert kinds(draft_events)[-1] == "answer.reset"
     # The next turn starts afresh.
     assert draft.said == [] and not draft.hushed
     await write(draft, "La luce è accesa.")
-    assert said(published)[-1] == "La luce è accesa." and draft.spoken_whole
+    assert said(draft_events)[-1] == "La luce è accesa." and draft.spoken_whole
 
 
 # THE FAST WORKER'S LINES
@@ -256,7 +244,7 @@ async def test_a_voice_command_is_answered_done(fast, monkeypatch):
     assert await voice_version.done_line("Luce accesa.", "it") == "Luce accesa."
 
 
-async def test_the_fast_worker_never_writes_into_the_draft(fast, published):
+async def test_the_fast_worker_never_writes_into_the_draft(fast, draft_events):
     class Drafting(FastWorker):
         async def generate(self, context: Dict[str, Any]) -> Dict[str, Any]:
             assert streaming.current_draft() is None
@@ -293,7 +281,7 @@ def quiet(monkeypatch):
     monkeypatch.setattr(respond, "_instant_reply", AsyncMock(return_value=None))
 
 
-async def test_a_reply_said_live_is_not_said_again(monkeypatch, published, quiet):
+async def test_a_reply_said_live_is_not_said_again(monkeypatch, draft_events, quiet):
     monkeypatch.setattr(
         respond, "get_agent_engine", AsyncMock(return_value=engine("Sono ÆHub.", live_text="Sono ÆHub."))
     )
@@ -301,10 +289,10 @@ async def test_a_reply_said_live_is_not_said_again(monkeypatch, published, quiet
         "chi sei?", "", "", "s", principal=OWNER, delivery="live", command_id="c-1"
     )
     assert reply["spoken_live"] is True
-    assert said(published) == ["Sono ÆHub."]
+    assert said(draft_events) == ["Sono ÆHub."]
 
 
-async def test_a_report_without_a_spoken_version_is_rewritten(monkeypatch, published, quiet, fast):
+async def test_a_report_without_a_spoken_version_is_rewritten(monkeypatch, draft_events, quiet, fast):
     report = "## Risultato\n\n- file A sistemato\n- file B sistemato\n- test verdi"
     fast(FastWorker("Ho sistemato due file e i test sono verdi."))
     slot = {"spoken": "Risultato. Il resto è nello storico della run.", "more": True, "full": report, "by_rule": True}
@@ -350,7 +338,7 @@ def test_the_slot_keeps_the_full_answer_and_the_rule():
 # THE TIME TO THE FIRST WORD SAID
 
 
-async def test_the_first_sentence_is_said_before_the_answer_ends(published):
+async def test_the_first_sentence_is_said_before_the_answer_ends(draft_events):
     """
     A model that writes for 0.6 s: the first sentence goes out when it is
     written (about 0.1 s), not when the whole answer is (ADR-079). Before,

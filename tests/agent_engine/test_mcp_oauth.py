@@ -20,7 +20,6 @@ MCP SDK's), on this computer.
 from __future__ import annotations
 
 import asyncio
-import threading
 import time
 from types import SimpleNamespace
 from typing import Any, Dict, List, Optional
@@ -28,9 +27,8 @@ from urllib.parse import parse_qs, urlsplit
 
 import httpx
 import pytest
-import uvicorn
 from fastapi import HTTPException
-from mcp_test_server import Provider, free_port
+from mcp_test_server import Provider, free_port, secure_server_app, serve_mcp
 
 from app.api import mcp_oauth as routes
 from app.core.runtime_config import replace_stored
@@ -49,8 +47,6 @@ RETURN_TO = "http://localhost:3000/control-plane/tools"
 
 @pytest.fixture
 def secure_server(monkeypatch):
-    from mcp.server.auth.settings import AuthSettings, ClientRegistrationOptions
-    from mcp.server.mcpserver import MCPServer
 
     # Tokens in this process only: no keyring, no vault in tests.
     monkeypatch.setattr("app.core.vault.key_store", lambda: None)
@@ -61,40 +57,20 @@ def secure_server(monkeypatch):
     port = free_port()
     base = f"http://127.0.0.1:{port}"
     provider = Provider()
-    server = MCPServer(
-        "secure",
-        auth_server_provider=provider,
-        auth=AuthSettings(
-            issuer_url=base,
-            resource_server_url=f"{base}/mcp",
-            validate_token_resource=False,
-            client_registration_options=ClientRegistrationOptions(enabled=True),
-        ),
-    )
+    server = secure_server_app(base, provider)
 
     @server.tool()
     def whoami() -> str:
         """Who is calling."""
         return "signed in"
 
-    runner = uvicorn.Server(
-        uvicorn.Config(server.streamable_http_app(), host="127.0.0.1", port=port, log_level="warning")
-    )
-    thread = threading.Thread(target=runner.run, daemon=True)
-    thread.start()
-    deadline = time.monotonic() + 15
-    while not runner.started:
-        if time.monotonic() > deadline:
-            raise RuntimeError("The test MCP server did not start.")
-        time.sleep(0.05)
-
-    yield SimpleNamespace(url=f"{base}/mcp", port=port, provider=provider)
-
-    runner.should_exit = True
-    thread.join(timeout=10)
-    mcp_oauth._memory.clear()
-    mcp_oauth._flows.clear()
-    mcp_oauth._providers.clear()
+    try:
+        with serve_mcp(server.streamable_http_app(), port):
+            yield SimpleNamespace(url=f"{base}/mcp", port=port, provider=provider)
+    finally:
+        mcp_oauth._memory.clear()
+        mcp_oauth._flows.clear()
+        mcp_oauth._providers.clear()
 
 
 @pytest.fixture
@@ -150,14 +126,18 @@ async def test_a_server_that_wants_a_sign_in_is_signed_in_once(secure_server, re
     assert secure_server.provider.sign_ins == 1
 
 
-async def test_a_run_never_opens_a_sign_in_page(secure_server, registry):
+async def _signed_in_tool(secure_server, registry):
     _allow(secure_server.url)
     await mcp_bridge.refresh_mcp_servers(registry)
     page = await mcp_oauth.start(secure_server.url, CALLBACK, RETURN_TO)
     back = await _browser(page)
     await mcp_oauth.finish(back["state"], back["code"])
     await mcp_bridge.refresh_mcp_servers(registry)
-    whoami = registry.get_tool(f"mcp_local{secure_server.port}_whoami")
+    return registry.get_tool(f"mcp_local{secure_server.port}_whoami")
+
+
+async def test_a_run_never_opens_a_sign_in_page(secure_server, registry):
+    whoami = await _signed_in_tool(secure_server, registry)
 
     # The server forgets every token: the kept ones no longer work, and the
     # refresh token is gone too. A call must fail, not wait on a page.
@@ -175,13 +155,7 @@ async def test_concurrent_calls_renew_the_token_once(secure_server, registry):
     renews under its lock. Two calls that both find the token expired spend
     the rotating refresh token once; the second uses the new token.
     """
-    _allow(secure_server.url)
-    await mcp_bridge.refresh_mcp_servers(registry)
-    page = await mcp_oauth.start(secure_server.url, CALLBACK, RETURN_TO)
-    back = await _browser(page)
-    await mcp_oauth.finish(back["state"], back["code"])
-    await mcp_bridge.refresh_mcp_servers(registry)
-    whoami = registry.get_tool(f"mcp_local{secure_server.port}_whoami")
+    whoami = await _signed_in_tool(secure_server, registry)
     assert await whoami() == "signed in"
 
     shared = mcp_oauth.provider(secure_server.url)

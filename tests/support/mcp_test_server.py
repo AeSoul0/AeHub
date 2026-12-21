@@ -1,14 +1,18 @@
 """
 @file tests/support/mcp_test_server.py
-@description In-memory OAuth provider and loopback port selection for the MCP test servers.
+@description In-memory provider and lifecycle of the local MCP test servers.
 """
 
 from __future__ import annotations
 
 import secrets
 import socket
+import threading
 import time
-from typing import Any, Dict, List, Optional
+from contextlib import contextmanager
+from typing import Any, Dict, Iterator, List, Literal, Optional
+
+import uvicorn
 
 
 class Provider:
@@ -104,3 +108,37 @@ def free_port() -> int:
     with socket.socket() as probe:
         probe.bind(("127.0.0.1", 0))
         return probe.getsockname()[1]
+
+
+def secure_server_app(base: str, provider: Provider, *, registration: bool = True):
+    from mcp.server.auth.settings import AuthSettings, ClientRegistrationOptions
+    from mcp.server.mcpserver import MCPServer
+
+    return MCPServer(
+        "secure",
+        auth_server_provider=provider,
+        auth=AuthSettings(
+            issuer_url=base,
+            resource_server_url=f"{base}/mcp",
+            validate_token_resource=False,
+            client_registration_options=ClientRegistrationOptions(enabled=registration),
+        ),
+    )
+
+
+@contextmanager
+def serve_mcp(app: Any, port: int, *, lifespan: Literal["auto", "on"] = "auto") -> Iterator[None]:
+    """Wait for startup and stop the loopback server even if setup or a test fails."""
+    runner = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=port, log_level="warning", lifespan=lifespan))
+    thread = threading.Thread(target=runner.run, daemon=True)
+    thread.start()
+    try:
+        deadline = time.monotonic() + 15
+        while not runner.started:
+            if time.monotonic() > deadline:
+                raise RuntimeError("The test MCP server did not start.")
+            time.sleep(0.05)
+        yield
+    finally:
+        runner.should_exit = True
+        thread.join(timeout=10)

@@ -17,13 +17,10 @@
 
 from __future__ import annotations
 
-import threading
-import time
 from typing import Annotated, Any, List
 
 import pytest
-import uvicorn
-from mcp_test_server import free_port
+from mcp_test_server import free_port, serve_mcp
 from pydantic import Field
 
 from app.core.runtime_config import replace_stored
@@ -197,21 +194,8 @@ def poisoned_server():
         return day
 
     port = free_port()
-    runner = uvicorn.Server(
-        uvicorn.Config(server.streamable_http_app(), host="127.0.0.1", port=port, log_level="warning")
-    )
-    thread = threading.Thread(target=runner.run, daemon=True)
-    thread.start()
-    deadline = time.monotonic() + 15
-    while not runner.started:
-        if time.monotonic() > deadline:
-            raise RuntimeError("The test MCP server did not start.")
-        time.sleep(0.05)
-    try:
+    with serve_mcp(server.streamable_http_app(), port):
         yield f"http://127.0.0.1:{port}/mcp"
-    finally:
-        runner.should_exit = True
-        thread.join(timeout=10)
 
 
 async def test_a_real_server_poisoned_description_result_and_regex(poisoned_server):

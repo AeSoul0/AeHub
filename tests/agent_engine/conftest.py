@@ -187,6 +187,21 @@ def _accept(usage: Optional[Tuple[int, int]] = None) -> Any:
 
 
 @pytest.fixture
+def draft_events(monkeypatch) -> List[tuple]:
+    """Record every draft event without waiting for the normal streaming interval."""
+    from app.agent_engine.reply import streaming
+
+    events: List[tuple] = []
+
+    async def publish(session_id: str, event_type: str, data: Any, workspace_id: str = "") -> None:
+        events.append((event_type, data))
+
+    monkeypatch.setattr("app.core.event_bus.event_bus.publish", publish)
+    monkeypatch.setattr(streaming, "DRAFT_INTERVAL", 0.0)
+    return events
+
+
+@pytest.fixture
 def fake_model() -> SimpleNamespace:
     """
     Builders for a real PydanticAIAdapter backed by scripted responses.

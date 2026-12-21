@@ -13,15 +13,12 @@ registered beforehand (as Google's authorization server wants).
 from __future__ import annotations
 
 import json
-import threading
-import time
 from contextlib import contextmanager
 from types import SimpleNamespace
 from typing import Any, Dict, Iterator, List, Optional
 
-import uvicorn
 from mcp.server.mcpserver import Context
-from mcp_test_server import Provider, free_port
+from mcp_test_server import Provider, free_port, secure_server_app, serve_mcp
 from pydantic import BaseModel
 
 PRE_REGISTERED_ID = "aehub-test.apps.googleusercontent.com"
@@ -76,8 +73,6 @@ def mcp_server(pre_registered_redirect: Optional[str] = None, wrong_issuer: bool
     with a secret, for that return address. With `wrong_issuer` its
     metadata names another issuer. `paths` are the addresses it was asked.
     """
-    from mcp.server.auth.settings import AuthSettings, ClientRegistrationOptions
-    from mcp.server.mcpserver import MCPServer
     from mcp.shared.auth import OAuthClientInformationFull
 
     port = free_port()
@@ -92,16 +87,7 @@ def mcp_server(pre_registered_redirect: Optional[str] = None, wrong_issuer: bool
             grant_types=["authorization_code", "refresh_token"],
             response_types=["code"],
         )
-    server = MCPServer(
-        "secure",
-        auth_server_provider=provider,
-        auth=AuthSettings(
-            issuer_url=base,
-            resource_server_url=f"{base}/mcp",
-            validate_token_resource=False,
-            client_registration_options=ClientRegistrationOptions(enabled=not pre_registered_redirect),
-        ),
-    )
+    server = secure_server_app(base, provider, registration=not pre_registered_redirect)
 
     @server.tool()
     def list_pages() -> str:
@@ -109,20 +95,8 @@ def mcp_server(pre_registered_redirect: Optional[str] = None, wrong_issuer: bool
         return "signed in"
 
     recorder = _Recorder(server.streamable_http_app(), wrong_issuer)
-    runner = uvicorn.Server(uvicorn.Config(recorder, host="127.0.0.1", port=port, log_level="warning"))
-    thread = threading.Thread(target=runner.run, daemon=True)
-    thread.start()
-    deadline = time.monotonic() + 15
-    while not runner.started:
-        if time.monotonic() > deadline:
-            raise RuntimeError("The test MCP server did not start.")
-        time.sleep(0.05)
-
-    try:
+    with serve_mcp(recorder, port):
         yield SimpleNamespace(url=f"{base}/mcp", port=port, provider=provider, paths=recorder.paths, recorder=recorder)
-    finally:
-        runner.should_exit = True
-        thread.join(timeout=10)
 
 
 class Count(BaseModel):
@@ -207,19 +181,8 @@ def plain_server(legacy: bool = False) -> Iterator[SimpleNamespace]:
 
     port = free_port()
     watched = _Watched(server.streamable_http_app(), legacy)
-    runner = uvicorn.Server(uvicorn.Config(watched, host="127.0.0.1", port=port, log_level="warning", lifespan="on"))
-    thread = threading.Thread(target=runner.run, daemon=True)
-    thread.start()
-    deadline = time.monotonic() + 15
-    while not runner.started:
-        if time.monotonic() > deadline:
-            raise RuntimeError("The test MCP server did not start.")
-        time.sleep(0.05)
-    try:
+    with serve_mcp(watched, port, lifespan="on"):
         yield SimpleNamespace(url=f"http://127.0.0.1:{port}/mcp", port=port, methods=watched.methods)
-    finally:
-        runner.should_exit = True
-        thread.join(timeout=10)
 
 
 __all__ = ["PRE_REGISTERED_ID", "PRE_REGISTERED_SECRET", "Provider", "mcp_server", "plain_server"]

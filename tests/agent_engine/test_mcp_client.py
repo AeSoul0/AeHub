@@ -23,14 +23,12 @@ from __future__ import annotations
 import asyncio
 import json
 import socket
-import threading
 import time
 from types import SimpleNamespace
 from typing import Any, Dict, List
 
 import pytest
-import uvicorn
-from mcp_test_server import free_port
+from mcp_test_server import free_port, serve_mcp
 
 from app.agent_engine.application import AgentEngine
 from app.agent_engine.runtime import AgentRuntime
@@ -97,23 +95,10 @@ def mcp_server():
     app = Recorder(server.streamable_http_app())
     app.calls = calls
     port = free_port()
-    runner = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=port, log_level="warning"))
-    thread = threading.Thread(target=runner.run, daemon=True)
-    thread.start()
-
-    deadline = time.monotonic() + 15
-    while not runner.started:
-        if time.monotonic() > deadline:
-            raise RuntimeError("The test MCP server did not start.")
-        time.sleep(0.05)
-
-    app.url = f"http://127.0.0.1:{port}/mcp"
-    app.port = port
-    try:
+    with serve_mcp(app, port):
+        app.url = f"http://127.0.0.1:{port}/mcp"
+        app.port = port
         yield app
-    finally:
-        runner.should_exit = True
-        thread.join(timeout=10)
 
 
 @pytest.fixture
