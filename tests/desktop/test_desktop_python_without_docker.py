@@ -332,7 +332,7 @@ def _zip(entries: dict[str, bytes], links: tuple[str, ...] = ()) -> bytes:
             bundle.writestr(name, data)
         for name in links:
             info = zipfile.ZipInfo(name)
-            info.external_attr = (0o120777 << 16)
+            info.external_attr = 0o120777 << 16
             bundle.writestr(info, "/etc/passwd")
     return buffer.getvalue()
 
@@ -461,9 +461,18 @@ def test_the_sandbox_service_image_still_imports_with_only_its_two_files(tmp_pat
         shutil.copy2(workers / name, target / name)
 
     probe = subprocess.run(
-        [sys.executable, "-I", "-c", "import sys; sys.path.insert(0, sys.argv[1]); import app.workers.sandbox_service; "
-         "from app.workers import sandbox; print(sandbox._wasi_enabled())", str(tmp_path)],
-        capture_output=True, text=True, timeout=60, check=False,
+        [
+            sys.executable,
+            "-I",
+            "-c",
+            "import sys; sys.path.insert(0, sys.argv[1]); import app.workers.sandbox_service; "
+            "from app.workers import sandbox; print(sandbox._wasi_enabled())",
+            str(tmp_path),
+        ],
+        capture_output=True,
+        text=True,
+        timeout=60,
+        check=False,
     )
 
     assert probe.returncode == 0, probe.stderr

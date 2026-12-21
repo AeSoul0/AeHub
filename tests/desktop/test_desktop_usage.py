@@ -42,7 +42,9 @@ class TalkingModel(harness.FakeModelServer):
 
 def _only_the_worker_priced(put: Any) -> None:
     """The Critic's price removed: its cost becomes an estimate."""
-    priced = put("/api/settings", {"values": {"AEHUB_MODEL_PRICES": json.dumps({harness.WORKER: {"input": 1.0, "output": 2.0}})}})
+    priced = put(
+        "/api/settings", {"values": {"AEHUB_MODEL_PRICES": json.dumps({harness.WORKER: {"input": 1.0, "output": 2.0}})}}
+    )
     assert "settings" in priced, priced
 
 
@@ -139,7 +141,9 @@ def test_usage_opens_from_the_nucleo_and_shows_limits_and_use(tmp_path, language
                 harness.set_language(context, engine, language)
 
                 page.goto(f"{engine.origin}/")
-                expect(page.get_by_test_id("engine-state").locator("[data-state='live']")).to_have_count(1, timeout=30_000)
+                expect(page.get_by_test_id("engine-state").locator("[data-state='live']")).to_have_count(
+                    1, timeout=30_000
+                )
                 command = page.get_by_role("textbox", name=say["command"])
                 command.fill("Tell me about apples")
                 command.press("Enter")
@@ -174,7 +178,9 @@ def test_usage_opens_from_the_nucleo_and_shows_limits_and_use(tmp_path, language
                 expect(page.get_by_role("region", name=say["limits"])).to_have_count(0)
                 moved.click()
                 page.wait_for_url(f"{engine.origin}/control-plane/usage**")
-                expect(page.get_by_role("link", name=say["title"], exact=True)).to_have_attribute("aria-current", "page")
+                expect(page.get_by_role("link", name=say["title"], exact=True)).to_have_attribute(
+                    "aria-current", "page"
+                )
             finally:
                 context.close()
                 browser.close()

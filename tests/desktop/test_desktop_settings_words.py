@@ -132,11 +132,15 @@ def test_settings_in_everyday_words(tmp_path, language, size):
                 failing = advanced.get_by_role("region", name=say["failing"])
                 failing.get_by_label(say["breaker"]).fill("2")
                 failing.get_by_role("button", name=say["save"]).click()
-                harness.wait_for(lambda: stored("AEHUB_BREAKER_THRESHOLD")["value"] == "2" or None, 30, "the setting to be stored")
+                harness.wait_for(
+                    lambda: stored("AEHUB_BREAKER_THRESHOLD")["value"] == "2" or None, 30, "the setting to be stored"
+                )
                 advanced.scroll_into_view_if_needed()
                 overflow = page.evaluate("() => document.documentElement.scrollWidth - innerWidth")
                 assert overflow <= 0, f"{overflow} px wider than the window"
-                screenshot(advanced, f"settings-advanced-{language}-{size[0]}.png", static_header=page, animations="disabled")
+                screenshot(
+                    advanced, f"settings-advanced-{language}-{size[0]}.png", static_header=page, animations="disabled"
+                )
             finally:
                 context.close()
                 browser.close()

@@ -75,7 +75,9 @@ def test_slash_commands_run_with_no_model(tmp_path, language, size):
         with harness.running_engine(engine), sync_playwright() as playwright:
             errors: List[str] = []
             dialogs: List[str] = []
-            browser, context, page = launch_page(playwright, language, size, errors, dialogs=dialogs, init_script=harness.AGENT_ON)
+            browser, context, page = launch_page(
+                playwright, language, size, errors, dialogs=dialogs, init_script=harness.AGENT_ON
+            )
 
             try:
                 page.goto(engine.launch_url)

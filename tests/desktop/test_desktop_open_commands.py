@@ -158,7 +158,9 @@ def test_store_apps_keep_only_packaged_app_ids(monkeypatch):
 
 
 def test_one_store_app_is_an_object_not_a_list(monkeypatch):
-    _powershell_answers(monkeypatch, json.dumps({"Name": "Foto", "AppID": "Microsoft.Windows.Photos_8wekyb3d8bbwe!App"}).encode())
+    _powershell_answers(
+        monkeypatch, json.dumps({"Name": "Foto", "AppID": "Microsoft.Windows.Photos_8wekyb3d8bbwe!App"}).encode()
+    )
     assert store_apps() == [("Foto", "Microsoft.Windows.Photos_8wekyb3d8bbwe!App")]
 
 
@@ -230,7 +232,9 @@ def test_a_volume_level_is_instant(sentence, level, language):
     )  # fmt: skip
 
 
-@pytest.mark.parametrize("sentence", ["volume 101", "volume 1000", "volume -5", "volume al 40 e apri spotify", "volume 4 0"])
+@pytest.mark.parametrize(
+    "sentence", ["volume 101", "volume 1000", "volume -5", "volume al 40 e apri spotify", "volume 4 0"]
+)
 def test_a_wrong_level_goes_to_the_engine(sentence):
     command = match(sentence)
     assert command is None or command.arguments.get("action") != "set_volume", sentence
@@ -260,8 +264,7 @@ def test_terminal_levels_and_durations(line, said):
 
 
 @pytest.mark.parametrize(
-    "line, minutes",
-    [("timer 1h30m", 90.0), ("timer 45s", 0.75), ("timer 1h30m15s", 90.25), ("timer 2h", 120.0)],
+    "line, minutes", [("timer 1h30m", 90.0), ("timer 45s", 0.75), ("timer 1h30m15s", 90.25), ("timer 2h", 120.0)]
 )
 def test_a_duration_starts_the_right_timer(line, minutes):
     said = terminal_sentence(line, "it")

@@ -37,9 +37,23 @@ MARKET = {
     "name": "anthropic-agent-skills",
     "metadata": {"description": "Skills for the desktop test"},
     "plugins": [
-        {"name": "document-skills", "description": "Spreadsheets and PDF forms", "source": "./", "skills": ["./skills/pdf", "./skills/xlsx"]},
-        {"name": "slow-skills", "description": "A download that takes its time", "source": "./", "skills": ["./skills/slow"]},
-        {"name": "gitlab-thing", "description": "Lives on GitLab", "source": {"source": "url", "url": "https://gitlab.com/x/y.git"}},
+        {
+            "name": "document-skills",
+            "description": "Spreadsheets and PDF forms",
+            "source": "./",
+            "skills": ["./skills/pdf", "./skills/xlsx"],
+        },
+        {
+            "name": "slow-skills",
+            "description": "A download that takes its time",
+            "source": "./",
+            "skills": ["./skills/slow"],
+        },
+        {
+            "name": "gitlab-thing",
+            "description": "Lives on GitLab",
+            "source": {"source": "url", "url": "https://gitlab.com/x/y.git"},
+        },
     ],
 }
 FILES = {
@@ -71,12 +85,12 @@ class FakeGitHub:
                     body = json.dumps({"tree": [{"path": item, "type": "blob"} for item in FILES], "truncated": False})
                     return self._send(200, body)
                 prefix = "/raw/anthropics/skills/HEAD/"
-                if path.startswith(prefix) and path[len(prefix):] in FILES:
+                if path.startswith(prefix) and path[len(prefix) :] in FILES:
                     if path.endswith("slow/SKILL.md"):
                         owner.slow_reads += 1
                         if owner.slow_reads > 1:
                             owner.slow.wait(15)
-                    return self._send(200, FILES[path[len(prefix):]])
+                    return self._send(200, FILES[path[len(prefix) :]])
                 return self._send(404, "not found")
 
             def _send(self, status: int, text: str) -> None:

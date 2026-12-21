@@ -40,11 +40,19 @@ def _entry(key: str) -> Dict[str, Any]:
     code, name, quality = key.split("-")
     family = code.split("_")[0]
     folder = f"{family}/{code}/{name}/{quality}"
-    native, english, country = ("Italiano", "Italian", "Italy") if family == "it" else ("English", "English", "United States")
+    native, english, country = (
+        ("Italiano", "Italian", "Italy") if family == "it" else ("English", "English", "United States")
+    )
     return {
         "key": key,
         "name": name,
-        "language": {"code": code, "family": family, "name_native": native, "name_english": english, "country_english": country},
+        "language": {
+            "code": code,
+            "family": family,
+            "name_native": native,
+            "name_english": english,
+            "country_english": country,
+        },
         "quality": quality,
         "num_speakers": 1,
         "files": {
@@ -225,7 +233,11 @@ def test_browse_download_cancel_use_and_delete_piper_voices(tmp_path, hugging_fa
                 card.get_by_role("button", name=say["cancel"]).click()
                 expect(card.get_by_text(say["cancelled"], exact=True)).to_be_visible(timeout=30_000)
                 hugging_face.release.set()
-                harness.wait_for(lambda: not any(name.startswith(".download-") for name in _on_disk(piper)) or None, 20, "the cancelled download to clean up")
+                harness.wait_for(
+                    lambda: not any(name.startswith(".download-") for name in _on_disk(piper)) or None,
+                    20,
+                    "the cancelled download to clean up",
+                )
                 assert not any(name.startswith("it_IT-slow-low") for name in _on_disk(piper))
                 card.get_by_role("button", name=say["close"]).click()
 

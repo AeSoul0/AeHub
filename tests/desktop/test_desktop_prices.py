@@ -135,8 +135,25 @@ def test_the_engine_reads_the_table_by_itself_and_a_bad_update_keeps_the_last_co
             assert _missing(view) == ["desk-new"]
 
             # The owner's price wins.
-            put("/api/settings", {"values": {"AEHUB_MODEL_PRICES": json.dumps({harness.WORKER: {"input": 1, "output": 2}, harness.CRITIC: {"input": 0.5, "output": 1}, "gpt-5.5": {"input": 4, "output": 20}})}})
-            assert _prices(client.get("/api/settings").json())["gpt-5.5"] == {"input": 4.0, "output": 20.0, "source": "manual"}
+            put(
+                "/api/settings",
+                {
+                    "values": {
+                        "AEHUB_MODEL_PRICES": json.dumps(
+                            {
+                                harness.WORKER: {"input": 1, "output": 2},
+                                harness.CRITIC: {"input": 0.5, "output": 1},
+                                "gpt-5.5": {"input": 4, "output": 20},
+                            }
+                        )
+                    }
+                },
+            )
+            assert _prices(client.get("/api/settings").json())["gpt-5.5"] == {
+                "input": 4.0,
+                "output": 20.0,
+                "source": "manual",
+            }
 
             # Bad updates: each says why, and the copy stays.
             before = (engine.data_dir / "prices-litellm.json").read_bytes()
@@ -203,7 +220,9 @@ def test_settings_shows_the_price_in_use_and_where_it_comes_from(tmp_path, langu
 
     say = TEXT[language]
     with harness.FakeModelServer() as model, TableServer() as table:
-        engine = harness.Engine(tmp_path, model, harness.EXPORT, env={"AEHUB_PRICE_UPDATES": "on", "AEHUB_PRICE_CATALOG_URL": table.url})
+        engine = harness.Engine(
+            tmp_path, model, harness.EXPORT, env={"AEHUB_PRICE_UPDATES": "on", "AEHUB_PRICE_CATALOG_URL": table.url}
+        )
 
         with harness.running_engine(engine), sync_playwright() as playwright:
             errors: List[str] = []
