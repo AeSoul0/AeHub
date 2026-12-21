@@ -23,6 +23,7 @@ through the "local" provider. Needs PostgreSQL with pgvector
 from __future__ import annotations
 
 import json
+from contextlib import contextmanager
 from typing import Any, Dict, List
 
 import desktop_harness as harness
@@ -105,6 +106,17 @@ def test_install_to_first_approved_run(tmp_path):
 # BROWSER SMOKE (M11 leftover, done in M15)
 
 
+@contextmanager
+def _browser_session(tmp_path, **options):
+    """Keep the sidecar alive until the browser and its authenticated context close."""
+    from playwright.sync_api import sync_playwright
+
+    with harness.running_sidecar(tmp_path, harness.EXPORT) as app, sync_playwright() as playwright:
+        with playwright.chromium.launch() as browser, browser.new_context(**options) as context:
+            context.add_init_script(harness.AGENT_ON)
+            yield app, browser, context, context.new_page()
+
+
 @harness.requires_browser()
 def test_browser_smoke(tmp_path):
     """
@@ -113,54 +125,46 @@ def test_browser_smoke(tmp_path):
     live, the HIGH call is allowed from the Nucleo, the run shows as
     completed. No page script is blocked by the CSP.
     """
-    from playwright.sync_api import expect, sync_playwright
+    from playwright.sync_api import expect
 
-    with harness.running_sidecar(tmp_path, harness.EXPORT) as app, sync_playwright() as playwright:
-        browser = playwright.chromium.launch()
-        context = browser.new_context()
-        context.add_init_script(harness.AGENT_ON)
-        page = context.new_page()
+    with _browser_session(tmp_path) as (app, _, context, page):
         console_errors: List[str] = []
         page.on("console", lambda message: message.type == "error" and console_errors.append(message.text))
 
-        try:
-            # 1. The launch URL opens the Control Plane, logged in.
-            page.goto(app.launch_url)
-            page.wait_for_url(f"{app.origin}/control-plane**")
-            expect(page.get_by_text("APPROVALS").first).to_be_visible()
+        # 1. The launch URL opens the Control Plane, logged in.
+        page.goto(app.launch_url)
+        page.wait_for_url(f"{app.origin}/control-plane**")
+        expect(page.get_by_text("APPROVALS").first).to_be_visible()
 
-            # 2. Models and budget, as the setup page saves them.
-            harness.configure_browser(context, app.origin)
+        # 2. Models and budget, as the setup page saves them.
+        harness.configure_browser(context, app.origin)
 
-            # 3. A typed command in the Nucleo, the home page (F1), once its
-            # live stream is open.
-            page.goto(f"{app.origin}/")
-            expect(page.get_by_test_id("engine-state").locator("[data-state='live']")).to_be_visible(timeout=30_000)
-            command = page.get_by_role("textbox", name="Command")
-            command.fill("Run echo hello in the sandbox shell.")
-            # The run parks on the approval before the request returns.
-            with page.expect_response("**/api/orchestrator/ask", timeout=120_000) as asked:
-                command.press("Enter")
-            assert asked.value.ok, asked.value.text()
+        # 3. A typed command in the Nucleo, the home page (F1), once its
+        # live stream is open.
+        page.goto(f"{app.origin}/")
+        expect(page.get_by_test_id("engine-state").locator("[data-state='live']")).to_be_visible(timeout=30_000)
+        command = page.get_by_role("textbox", name="Command")
+        command.fill("Run echo hello in the sandbox shell.")
+        # The run parks on the approval before the request returns.
+        with page.expect_response("**/api/orchestrator/ask", timeout=120_000) as asked:
+            command.press("Enter")
+        assert asked.value.ok, asked.value.text()
 
-            # 4. The engine's events arrive live; the HIGH call waits in the
-            # Nucleo and the owner allows it there.
-            expect(page.get_by_text("tool.approval_required").first).to_be_visible(timeout=60_000)
-            allow = page.get_by_role("button", name="Allow", exact=True)
-            expect(allow).to_be_visible(timeout=60_000)
-            expect(page.get_by_text("execute_shell_script").first).to_be_visible()
-            allow.click()
-            expect(allow).to_be_hidden(timeout=60_000)
+        # 4. The engine's events arrive live; the HIGH call waits in the
+        # Nucleo and the owner allows it there.
+        expect(page.get_by_text("tool.approval_required").first).to_be_visible(timeout=60_000)
+        allow = page.get_by_role("button", name="Allow", exact=True)
+        expect(allow).to_be_visible(timeout=60_000)
+        expect(page.get_by_text("execute_shell_script").first).to_be_visible()
+        allow.click()
+        expect(allow).to_be_hidden(timeout=60_000)
 
-            # 5. The run completes.
-            page.goto(f"{app.origin}/control-plane/runs/")
-            expect(page.get_by_role("cell", name="completed").first).to_be_visible(timeout=120_000)
+        # 5. The run completes.
+        page.goto(f"{app.origin}/control-plane/runs/")
+        expect(page.get_by_role("cell", name="completed").first).to_be_visible(timeout=120_000)
 
-            blocked = [text for text in console_errors if "Content Security Policy" in text]
-            assert blocked == [], blocked
-        finally:
-            context.close()
-            browser.close()
+        blocked = [text for text in console_errors if "Content Security Policy" in text]
+        assert blocked == [], blocked
 
     assert app.process.returncode == 0, app.log.read_text(encoding="utf-8")[-4000:]
 
@@ -172,14 +176,7 @@ PAGES = [
     "/control-plane/approvals/",
     "/control-plane/runs/",
     None,  # the view of the run made by the test
-    "/control-plane/memory/",
-    "/control-plane/documents/",
-    "/control-plane/home/",
-    "/control-plane/tools/",
-    "/control-plane/skills/",
-    "/control-plane/security/",
-    "/control-plane/voice/",
-    "/control-plane/settings/",
+    *harness.CONTROL_PAGES,
     "/control-plane/setup/",
     "/control-plane/system/",
 ]
@@ -211,68 +208,59 @@ def test_browser_smoke_every_page_fits(tmp_path):
     by hand (2026-11-25) found the Nucleo's command bar wider than a phone
     and the general rate limit refusing the owner after about ten pages.
     """
-    from playwright.sync_api import expect, sync_playwright
+    from playwright.sync_api import expect
 
     problems: List[str] = []
 
-    with harness.running_sidecar(tmp_path, harness.EXPORT) as app, sync_playwright() as playwright:
-        browser = playwright.chromium.launch()
-        context = browser.new_context()
-        context.add_init_script(harness.AGENT_ON)
-        page = context.new_page()
+    with _browser_session(tmp_path) as (app, browser, context, page):
+        page.goto(app.launch_url)
+        page.wait_for_url(f"{app.origin}/control-plane**")
+        harness.configure_browser(context, app.origin)
 
-        try:
-            page.goto(app.launch_url)
-            page.wait_for_url(f"{app.origin}/control-plane**")
-            harness.configure_browser(context, app.origin)
+        page.goto(f"{app.origin}/")
+        expect(page.get_by_test_id("engine-state").locator("[data-state='live']")).to_be_visible(timeout=30_000)
+        command = page.get_by_role("textbox", name="Command")
+        command.fill("Run echo hello in the sandbox shell.")
+        with page.expect_response("**/api/orchestrator/ask", timeout=120_000):
+            command.press("Enter")
+        allow = page.get_by_role("button", name="Allow", exact=True)
+        expect(allow).to_be_visible(timeout=60_000)
+        allow.click()
+        expect(allow).to_be_hidden(timeout=60_000)
+        run_id = context.request.get(f"{app.origin}/api/runs").json()["runs"][0]["run_id"]
+        page.close()
 
-            page.goto(f"{app.origin}/")
-            expect(page.get_by_test_id("engine-state").locator("[data-state='live']")).to_be_visible(timeout=30_000)
-            command = page.get_by_role("textbox", name="Command")
-            command.fill("Run echo hello in the sandbox shell.")
-            with page.expect_response("**/api/orchestrator/ask", timeout=120_000):
-                command.press("Enter")
-            allow = page.get_by_role("button", name="Allow", exact=True)
-            expect(allow).to_be_visible(timeout=60_000)
-            allow.click()
-            expect(allow).to_be_hidden(timeout=60_000)
-            run_id = context.request.get(f"{app.origin}/api/runs").json()["runs"][0]["run_id"]
-            page.close()
+        for width, height in ((1280, 860), (375, 812)):
+            sized = browser.new_context(
+                viewport={"width": width, "height": height}, storage_state=context.storage_state()
+            )
 
-            for width, height in ((1280, 860), (375, 812)):
-                sized = browser.new_context(
-                    viewport={"width": width, "height": height}, storage_state=context.storage_state()
+            for path in PAGES:
+                path = path or f"/control-plane/runs/view/?id={run_id}"
+                sized.add_init_script(harness.AGENT_ON)
+                view = sized.new_page()
+                seen: List[str] = []
+                view.on("pageerror", lambda error, seen=seen: seen.append(f"script error: {error}"))
+                view.on(
+                    "response",
+                    lambda response, seen=seen: (
+                        response.status >= 400
+                        and not any(part in response.url for part in EXPECTED_FAILURES)
+                        and seen.append(f"{response.status} {response.url.replace(app.origin, '')}")
+                    ),
                 )
+                view.goto(f"{app.origin}{path}")
+                view.wait_for_load_state("networkidle")
+                view.wait_for_timeout(500)
 
-                for path in PAGES:
-                    path = path or f"/control-plane/runs/view/?id={run_id}"
-                    sized.add_init_script(harness.AGENT_ON)
-                    view = sized.new_page()
-                    seen: List[str] = []
-                    view.on("pageerror", lambda error, seen=seen: seen.append(f"script error: {error}"))
-                    view.on(
-                        "response",
-                        lambda response, seen=seen: (
-                            response.status >= 400
-                            and not any(part in response.url for part in EXPECTED_FAILURES)
-                            and seen.append(f"{response.status} {response.url.replace(app.origin, '')}")
-                        ),
-                    )
-                    view.goto(f"{app.origin}{path}")
-                    view.wait_for_load_state("networkidle")
-                    view.wait_for_timeout(500)
+                scroll, inner, wide = view.evaluate(WIDE_ELEMENTS)
+                if scroll > inner:
+                    seen.append(f"{scroll} px wide on a {inner} px screen: {wide}")
 
-                    scroll, inner, wide = view.evaluate(WIDE_ELEMENTS)
-                    if scroll > inner:
-                        seen.append(f"{scroll} px wide on a {inner} px screen: {wide}")
+                problems.extend(f"{path} at {width} px: {item}" for item in seen)
+                view.close()
 
-                    problems.extend(f"{path} at {width} px: {item}" for item in seen)
-                    view.close()
-
-                sized.close()
-        finally:
-            context.close()
-            browser.close()
+            sized.close()
 
     assert problems == [], "\n".join(problems)
 
@@ -293,64 +281,53 @@ def test_browser_tools_page_fits_a_phone_in_every_docker_state(tmp_path):
     """
     from urllib.parse import urlparse
 
-    from playwright.sync_api import sync_playwright
-
     problems: List[str] = []
     served: List[str] = []
 
-    with harness.running_sidecar(tmp_path, harness.EXPORT) as app, sync_playwright() as playwright:
-        browser = playwright.chromium.launch()
-        context = browser.new_context()
-        context.add_init_script(harness.AGENT_ON)
-        page = context.new_page()
+    with _browser_session(tmp_path) as (app, browser, context, page):
+        page.goto(app.launch_url)
+        page.wait_for_url(f"{app.origin}/control-plane**")
+        page.close()
 
-        try:
-            page.goto(app.launch_url)
-            page.wait_for_url(f"{app.origin}/control-plane**")
-            page.close()
+        for language in ("en", "it"):
+            for state in DOCKER_STATES:
+                sized = browser.new_context(
+                    viewport={"width": 375, "height": 812}, storage_state=context.storage_state()
+                )
 
-            for language in ("en", "it"):
-                for state in DOCKER_STATES:
-                    sized = browser.new_context(
-                        viewport={"width": 375, "height": 812}, storage_state=context.storage_state()
-                    )
+                def tools(route, _request, state=state, language=language):
+                    body = route.fetch().json()
+                    body["sandbox"]["state"] = state
+                    body["sandbox"]["docker"] = state in ("service", "ready")
+                    body["sandbox"]["python_without_docker"].update(available=True, downloaded=False)
+                    route.fulfill(json=body)
+                    served.append(f"{language} {state}")
 
-                    def tools(route, _request, state=state, language=language):
-                        body = route.fetch().json()
-                        body["sandbox"]["state"] = state
-                        body["sandbox"]["docker"] = state in ("service", "ready")
-                        body["sandbox"]["python_without_docker"].update(available=True, downloaded=False)
-                        route.fulfill(json=body)
-                        served.append(f"{language} {state}")
+                def interface(route, _request, language=language):
+                    if route.request.method != "GET":
+                        route.continue_()
+                        return
+                    body = route.fetch().json()
+                    body["language"] = language
+                    route.fulfill(json=body)
 
-                    def interface(route, _request, language=language):
-                        if route.request.method != "GET":
-                            route.continue_()
-                            return
-                        body = route.fetch().json()
-                        body["language"] = language
-                        route.fulfill(json=body)
+                # Playwright passes (route, request): the defaults bind this pass.
+                sized.route(lambda url: urlparse(url).path == "/api/tools", tools)
+                sized.route(lambda url: urlparse(url).path == "/api/interface", interface)
 
-                    # Playwright passes (route, request): the defaults bind this pass.
-                    sized.route(lambda url: urlparse(url).path == "/api/tools", tools)
-                    sized.route(lambda url: urlparse(url).path == "/api/interface", interface)
+                sized.add_init_script(harness.AGENT_ON)
 
-                    sized.add_init_script(harness.AGENT_ON)
+                view = sized.new_page()
+                view.goto(f"{app.origin}/control-plane/tools/")
+                view.wait_for_load_state("networkidle")
+                view.get_by_text("Docker", exact=True).wait_for(timeout=30_000)
+                view.wait_for_timeout(300)
 
-                    view = sized.new_page()
-                    view.goto(f"{app.origin}/control-plane/tools/")
-                    view.wait_for_load_state("networkidle")
-                    view.get_by_text("Docker", exact=True).wait_for(timeout=30_000)
-                    view.wait_for_timeout(300)
-
-                    scroll, inner, wide = view.evaluate(WIDE_ELEMENTS)
-                    if scroll > inner:
-                        problems.append(f"{language} {state}: {scroll} px on {inner} px: {wide}")
-                    view.close()
-                    sized.close()
-        finally:
-            context.close()
-            browser.close()
+                scroll, inner, wide = view.evaluate(WIDE_ELEMENTS)
+                if scroll > inner:
+                    problems.append(f"{language} {state}: {scroll} px on {inner} px: {wide}")
+                view.close()
+                sized.close()
 
     # Every state really reached the page, in both languages.
     assert sorted(set(served)) == sorted(f"{lang} {state}" for lang in ("en", "it") for state in DOCKER_STATES)
@@ -370,13 +347,9 @@ def test_browser_smoke_daily_use(tmp_path):
     the RUN page. Only the role chains and prices are written through the
     API, because the setup's default model always uses the "openai" provider.
     """
-    from playwright.sync_api import expect, sync_playwright
+    from playwright.sync_api import expect
 
-    with harness.running_sidecar(tmp_path, harness.EXPORT) as app, sync_playwright() as playwright:
-        browser = playwright.chromium.launch()
-        context = browser.new_context(viewport={"width": 1280, "height": 900})
-        context.add_init_script(harness.AGENT_ON)
-        page = context.new_page()
+    with _browser_session(tmp_path, viewport={"width": 1280, "height": 900}) as (app, _, context, page):
         script_errors: List[str] = []
         page.on("pageerror", lambda error: script_errors.append(str(error)))
 
@@ -390,105 +363,97 @@ def test_browser_smoke_daily_use(tmp_path):
                 command.press("Enter")
             assert asked.value.ok, asked.value.text()
 
-        try:
-            # 1. First start: the launch URL opens the setup, three steps.
-            page.goto(app.launch_url)
-            page.wait_for_url(f"{app.origin}/control-plane/setup**")
-            expect(page.get_by_role("heading", name="FIRST START")).to_be_visible()
-            roles = {r: [f"local:{harness.WORKER}"] for r in ("architect", "research", "fast_worker", "triage")}
-            roles["critic"] = [f"local:{harness.CRITIC}"]
-            put_settings(
-                {
-                    "AEHUB_MODEL_ROLES": json.dumps(roles),
-                    "AEHUB_MODEL_PRICES": json.dumps(
-                        {harness.WORKER: {"input": 1.0, "output": 2.0}, harness.CRITIC: {"input": 0.5, "output": 1.0}}
-                    ),
-                }
-            )
-            page.get_by_role("button", name="Check again").click()
-            page.get_by_role("button", name="Continue", exact=True).click()
-            expect(page.get_by_role("button", name="2. Folders")).to_have_attribute("aria-current", "step")
-            page.get_by_role("button", name="Continue", exact=True).click()
-            finish = page.get_by_role("button", name="Finish the first start")
-            expect(finish).to_be_enabled(timeout=30_000)
-            finish.click()
-            expect(page.get_by_text("FIRST START DONE")).to_be_visible()
-
-            # 2. A rule for every next run, written by the owner.
-            page.goto(f"{app.origin}/control-plane/memory/")
-            add = page.get_by_role("form", name="Add a memory")
-            add.get_by_label("Kind").select_option("rule")
-            add.get_by_label("Text").fill("Answer in one short sentence.")
-            add.get_by_role("button", name="Save").click()
-            expect(page.get_by_text("Rule saved")).to_be_visible()
-            memories = page.get_by_role("region", name="Memories")
-            expect(memories.get_by_role("heading", name="Memories 1")).to_be_visible()
-            expect(memories.get_by_text("Answer in one short sentence.")).to_be_visible()
-
-            # 3. A document uploaded, indexed and found.
-            page.goto(f"{app.origin}/control-plane/documents/")
-            upload = page.get_by_role("form", name="Upload a document")
-            upload.locator("input[type=file]").set_input_files(
-                files=[{"name": "field-notes.md", "mimeType": "text/markdown", "buffer": DOCUMENT}]
-            )
-            upload.get_by_role("button", name="Upload").click()
-            expect(page.get_by_text("field-notes.md uploaded")).to_be_visible(timeout=30_000)
-            search = page.get_by_role("region", name="Search the documents")
-            search.get_by_role("searchbox").fill("zebra gate code")
-            search.get_by_role("button", name="Search").click()
-            expect(search.get_by_text("4417").first).to_be_visible(timeout=30_000)
-
-            # 4. A command from the Nucleo, allowed there, and its answer.
-            page.goto(f"{app.origin}/")
-            expect(page.get_by_test_id("engine-state").locator("[data-state='live']")).to_be_visible(timeout=30_000)
-            send("Run echo hello in the sandbox shell.")
-            allow = page.get_by_role("button", name="Allow", exact=True)
-            expect(allow).to_be_visible(timeout=60_000)
-            allow.click()
-            expect(allow).to_be_hidden(timeout=60_000)
-            conversation = page.get_by_role("complementary", name="Conversation")
-            expect(conversation.get_by_text("The command ran after your approval.").first).to_be_visible(
-                timeout=120_000
-            )
-
-            # 5. The conversation is in the history.
-            conversation.get_by_role("button", name="HISTORY").click()
-            expect(conversation.get_by_text("Run echo hello in the sandbox shell.").first).to_be_visible(timeout=30_000)
-            conversation.get_by_role("group", name="Conversation view").get_by_role("button").first.click()
-
-            # 6. STOP EVERYTHING on a run waiting for approval, then resume.
-            send("Run echo bye in the sandbox shell.")
-            expect(allow).to_be_visible(timeout=60_000)
-            page.get_by_role("button", name="STOP EVERYTHING", exact=True).click()
-            page.get_by_role("button", name="SURE? STOP EVERYTHING").click()
-            resume = page.get_by_role("button", name="ENGINE STOPPED · RESUME")
-            expect(resume).to_be_visible(timeout=30_000)
-            runs = harness.wait_for(
-                lambda: (
-                    listed
-                    if len(listed := context.request.get(f"{app.origin}/api/runs").json()["runs"]) >= 2
-                    and all(run["status"] not in ("running", "waiting_approval") for run in listed)
-                    else None
+        # 1. First start: the launch URL opens the setup, three steps.
+        page.goto(app.launch_url)
+        page.wait_for_url(f"{app.origin}/control-plane/setup**")
+        expect(page.get_by_role("heading", name="FIRST START")).to_be_visible()
+        roles = {r: [f"local:{harness.WORKER}"] for r in ("architect", "research", "fast_worker", "triage")}
+        roles["critic"] = [f"local:{harness.CRITIC}"]
+        put_settings(
+            {
+                "AEHUB_MODEL_ROLES": json.dumps(roles),
+                "AEHUB_MODEL_PRICES": json.dumps(
+                    {harness.WORKER: {"input": 1.0, "output": 2.0}, harness.CRITIC: {"input": 0.5, "output": 1.0}}
                 ),
-                60,
-                "both runs to have stopped",
-            )
-            assert sorted(run["status"] for run in runs) == ["cancelled", "completed"], runs
-            resume.click()
-            expect(resume).to_be_hidden(timeout=30_000)
-            expect(page.get_by_test_id("engine-state").locator("[data-state='live']")).to_be_visible(timeout=30_000)
+            }
+        )
+        page.get_by_role("button", name="Check again").click()
+        page.get_by_role("button", name="Continue", exact=True).click()
+        expect(page.get_by_role("button", name="2. Folders")).to_have_attribute("aria-current", "step")
+        page.get_by_role("button", name="Continue", exact=True).click()
+        finish = page.get_by_role("button", name="Finish the first start")
+        expect(finish).to_be_enabled(timeout=30_000)
+        finish.click()
+        expect(page.get_by_text("FIRST START DONE")).to_be_visible()
 
-            # 7. Both runs on the RUN page, with their outcome.
-            page.goto(f"{app.origin}/control-plane/runs/")
-            history = page.get_by_role("table")
-            expect(
-                history.get_by_role("row").filter(has_text="Run echo hello").filter(has_text="completed")
-            ).to_be_visible(timeout=30_000)
-            expect(
-                history.get_by_role("row").filter(has_text="Run echo bye").filter(has_text="stopped")
-            ).to_be_visible()
-        finally:
-            context.close()
-            browser.close()
+        # 2. A rule for every next run, written by the owner.
+        page.goto(f"{app.origin}/control-plane/memory/")
+        add = page.get_by_role("form", name="Add a memory")
+        add.get_by_label("Kind").select_option("rule")
+        add.get_by_label("Text").fill("Answer in one short sentence.")
+        add.get_by_role("button", name="Save").click()
+        expect(page.get_by_text("Rule saved")).to_be_visible()
+        memories = page.get_by_role("region", name="Memories")
+        expect(memories.get_by_role("heading", name="Memories 1")).to_be_visible()
+        expect(memories.get_by_text("Answer in one short sentence.")).to_be_visible()
+
+        # 3. A document uploaded, indexed and found.
+        page.goto(f"{app.origin}/control-plane/documents/")
+        upload = page.get_by_role("form", name="Upload a document")
+        upload.locator("input[type=file]").set_input_files(
+            files=[{"name": "field-notes.md", "mimeType": "text/markdown", "buffer": DOCUMENT}]
+        )
+        upload.get_by_role("button", name="Upload").click()
+        expect(page.get_by_text("field-notes.md uploaded")).to_be_visible(timeout=30_000)
+        search = page.get_by_role("region", name="Search the documents")
+        search.get_by_role("searchbox").fill("zebra gate code")
+        search.get_by_role("button", name="Search").click()
+        expect(search.get_by_text("4417").first).to_be_visible(timeout=30_000)
+
+        # 4. A command from the Nucleo, allowed there, and its answer.
+        page.goto(f"{app.origin}/")
+        expect(page.get_by_test_id("engine-state").locator("[data-state='live']")).to_be_visible(timeout=30_000)
+        send("Run echo hello in the sandbox shell.")
+        allow = page.get_by_role("button", name="Allow", exact=True)
+        expect(allow).to_be_visible(timeout=60_000)
+        allow.click()
+        expect(allow).to_be_hidden(timeout=60_000)
+        conversation = page.get_by_role("complementary", name="Conversation")
+        expect(conversation.get_by_text("The command ran after your approval.").first).to_be_visible(timeout=120_000)
+
+        # 5. The conversation is in the history.
+        conversation.get_by_role("button", name="HISTORY").click()
+        expect(conversation.get_by_text("Run echo hello in the sandbox shell.").first).to_be_visible(timeout=30_000)
+        conversation.get_by_role("group", name="Conversation view").get_by_role("button").first.click()
+
+        # 6. STOP EVERYTHING on a run waiting for approval, then resume.
+        send("Run echo bye in the sandbox shell.")
+        expect(allow).to_be_visible(timeout=60_000)
+        page.get_by_role("button", name="STOP EVERYTHING", exact=True).click()
+        page.get_by_role("button", name="SURE? STOP EVERYTHING").click()
+        resume = page.get_by_role("button", name="ENGINE STOPPED · RESUME")
+        expect(resume).to_be_visible(timeout=30_000)
+        runs = harness.wait_for(
+            lambda: (
+                listed
+                if len(listed := context.request.get(f"{app.origin}/api/runs").json()["runs"]) >= 2
+                and all(run["status"] not in ("running", "waiting_approval") for run in listed)
+                else None
+            ),
+            60,
+            "both runs to have stopped",
+        )
+        assert sorted(run["status"] for run in runs) == ["cancelled", "completed"], runs
+        resume.click()
+        expect(resume).to_be_hidden(timeout=30_000)
+        expect(page.get_by_test_id("engine-state").locator("[data-state='live']")).to_be_visible(timeout=30_000)
+
+        # 7. Both runs on the RUN page, with their outcome.
+        page.goto(f"{app.origin}/control-plane/runs/")
+        history = page.get_by_role("table")
+        expect(history.get_by_role("row").filter(has_text="Run echo hello").filter(has_text="completed")).to_be_visible(
+            timeout=30_000
+        )
+        expect(history.get_by_role("row").filter(has_text="Run echo bye").filter(has_text="stopped")).to_be_visible()
 
     assert script_errors == []

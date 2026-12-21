@@ -36,6 +36,18 @@ BACKEND = Path(__file__).resolve().parents[2] / "backend"
 WORKER = "desk-worker"
 # The Nucleo with the agent switch on (ADR-117): the commands typed in the page go to the agents.
 AGENT_ON = "try { localStorage.setItem('aehub.nucleo.agent', 'on'); } catch (e) {}"
+
+# Shared menu order. Individual journeys add the run detail, setup or guide.
+CONTROL_PAGES = (
+    "/control-plane/memory/",
+    "/control-plane/documents/",
+    "/control-plane/home/",
+    "/control-plane/tools/",
+    "/control-plane/skills/",
+    "/control-plane/security/",
+    "/control-plane/voice/",
+    "/control-plane/settings/",
+)
 CRITIC = "desk-critic"
 STARTUP_SECONDS = 180
 COMMAND = "Run echo hello in the sandbox shell."
@@ -59,7 +71,9 @@ def has_pgvector(bin_dir: Path) -> bool:
     candidates = [bin_dir.parent / "share" / "extension"]
 
     if pg_config.is_file():
-        share = subprocess.run([str(pg_config), "--sharedir"], capture_output=True, text=True, check=False).stdout.strip()
+        share = subprocess.run(
+            [str(pg_config), "--sharedir"], capture_output=True, text=True, check=False
+        ).stdout.strip()
         if share:
             candidates.append(Path(share) / "extension")
 
@@ -167,10 +181,7 @@ class FakeModelServer:
                 {
                     "id": "call_shell_1",
                     "type": "function",
-                    "function": {
-                        "name": "execute_shell_script",
-                        "arguments": json.dumps({"command": "echo hello"}),
-                    },
+                    "function": {"name": "execute_shell_script", "arguments": json.dumps({"command": "echo hello"})},
                 }
             ]
 
@@ -192,7 +203,7 @@ class FakeModelServer:
         self.server.server_close()
 
 
-FAKE_LAUNCHER = '''
+FAKE_LAUNCHER = """
 import json
 from pathlib import Path
 
@@ -227,7 +238,7 @@ def open_store():
 def ensure_login_key(store):
     if not store.get("AEHUB_SECRET_KEY"):
         store.set("AEHUB_SECRET_KEY", "desktop-test-login-key")
-'''
+"""
 
 
 # THE ENGINE
@@ -288,7 +299,12 @@ def pg_ctl_status(data_dir: Path) -> bool:
     """True while a Postgres server runs on the data folder's cluster."""
     assert PG_BIN is not None
     status = subprocess.run(
-        [str(PG_BIN / ("pg_ctl.exe" if sys.platform == "win32" else "pg_ctl")), "status", "-D", str(data_dir / "pgdata")],
+        [
+            str(PG_BIN / ("pg_ctl.exe" if sys.platform == "win32" else "pg_ctl")),
+            "status",
+            "-D",
+            str(data_dir / "pgdata"),
+        ],
         check=False,
         capture_output=True,
         text=True,
@@ -356,9 +372,12 @@ class Engine:
                 [
                     sys.executable,
                     str(BACKEND / "desktop.py"),
-                    "--data-dir", str(self.data_dir),
-                    "--pg-bin", str(PG_BIN),
-                    "--frontend-dir", str(self.frontend),
+                    "--data-dir",
+                    str(self.data_dir),
+                    "--pg-bin",
+                    str(PG_BIN),
+                    "--frontend-dir",
+                    str(self.frontend),
                 ],
                 stdin=subprocess.PIPE,
                 stdout=subprocess.PIPE,
