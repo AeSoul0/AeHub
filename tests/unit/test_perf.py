@@ -9,15 +9,14 @@ reads the containers and the real commands' times.
 
 from __future__ import annotations
 
-import importlib.util
 import json
 import subprocess
 import sys
 from pathlib import Path
 
-from app.evaluation import perf
+from script_loader import ROOT, load_script
 
-ROOT = Path(__file__).resolve().parents[2]
+from app.evaluation import perf
 
 
 def run_in_own_process(folder: Path, concurrent: int) -> dict:
@@ -99,15 +98,8 @@ def test_the_gate_catches_each_breach():
     assert perf.own_budget("instant") == 0.3 and perf.own_budget("simple") == 0.3
 
 
-def _launcher():
-    spec = importlib.util.spec_from_file_location("aehub_launcher_perf", ROOT / "scripts" / "aehub.py")
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
-
-
 def test_the_launcher_reads_the_containers_and_the_real_times(monkeypatch):
-    aehub = _launcher()
+    aehub = load_script(ROOT / "scripts" / "aehub.py", name="aehub_launcher_perf")
 
     def run(command, **kwargs):
         if command[:3] == ["docker", "compose", "ps"]:

@@ -15,30 +15,19 @@ scripts/live_accounts.py), against a fake app on this system's loopback:
 
 from __future__ import annotations
 
-import importlib.util
 import json
-import sys
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from pathlib import Path
 from typing import Any, Dict
 
 import pytest
+from script_loader import ROOT, load_script
 
-SCRIPT = Path(__file__).resolve().parents[2] / "scripts" / "live_accounts.py"
+SCRIPT = ROOT / "scripts" / "live_accounts.py"
 KEY = "aehub_dev_" + "k" * 43
 
 
-def _module():
-    spec = importlib.util.spec_from_file_location("live_accounts", SCRIPT)
-    module = importlib.util.module_from_spec(spec)
-    # Registered first: its dataclass looks itself up by module name.
-    sys.modules["live_accounts"] = module
-    spec.loader.exec_module(module)
-    return module
-
-
-live = _module()
+live = load_script(SCRIPT, register=True)
 
 
 def connected() -> Dict[str, Any]:

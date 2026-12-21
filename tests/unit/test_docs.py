@@ -10,23 +10,13 @@
 
 from __future__ import annotations
 
-import importlib.util
 import json
 import re
-from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[2]
+from script_loader import ROOT, load_script
 
-
-def _script(name: str):
-    spec = importlib.util.spec_from_file_location(name, ROOT / "scripts" / f"{name}.py")
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
-
-
-api_docs = _script("api_docs")
-screenshots = _script("screenshots")
+api_docs = load_script(ROOT / "scripts" / "api_docs.py")
+screenshots = load_script(ROOT / "scripts" / "screenshots.py")
 
 
 def test_the_api_reference_matches_the_schema():

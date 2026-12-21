@@ -8,18 +8,11 @@ the shapes the page uses; the two measures count as the page triggers.
 
 from __future__ import annotations
 
-import importlib.util
-import sys
-from pathlib import Path
-
 import numpy as np
 import pytest
+from script_loader import ROOT, load_script
 
-ROOT = Path(__file__).resolve().parents[2]
-spec = importlib.util.spec_from_file_location("aurora_wake", ROOT / "scripts" / "aurora_wake.py")
-aw = importlib.util.module_from_spec(spec)
-sys.modules["aurora_wake"] = aw
-spec.loader.exec_module(aw)
+aw = load_script(ROOT / "scripts" / "aurora_wake.py", register=True)
 
 
 def test_resampling_to_16_khz_int16_scaled():

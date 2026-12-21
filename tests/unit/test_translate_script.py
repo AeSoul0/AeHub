@@ -9,17 +9,14 @@ index of the generated languages are written.
 from __future__ import annotations
 
 import asyncio
-import importlib.util
 import json
 from pathlib import Path
 from typing import Dict, List
 
 import pytest
+from script_loader import ROOT, load_script
 
-ROOT = Path(__file__).resolve().parents[2]
-spec = importlib.util.spec_from_file_location("translate", ROOT / "scripts" / "translate.py")
-translate = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(translate)
+translate = load_script(ROOT / "scripts" / "translate.py")
 
 ENGLISH = {"nucleo.TEXT.draft": "draft", "nucleo.TEXT.expires": "Expires in {0} min", "nucleo.TEXT.of": "{1} of {0}"}
 FRENCH = {

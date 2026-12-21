@@ -10,26 +10,14 @@ checked by hand against the real store and the `keyring` package.
 
 from __future__ import annotations
 
-import importlib.util
 import subprocess
 import sys
-from pathlib import Path
 from typing import Dict, List, Optional
 
 import pytest
+from script_loader import ROOT, load_script
 
-ROOT = Path(__file__).resolve().parents[2]
-
-
-def load_launcher():
-    spec = importlib.util.spec_from_file_location("aehub_launcher", ROOT / "scripts" / "aehub.py")
-    module = importlib.util.module_from_spec(spec)
-    sys.modules["aehub_launcher"] = module
-    spec.loader.exec_module(module)
-    return module
-
-
-aehub = load_launcher()
+aehub = load_script(ROOT / "scripts" / "aehub.py", name="aehub_launcher", register=True)
 
 
 @pytest.fixture(autouse=True)

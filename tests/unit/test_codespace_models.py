@@ -16,18 +16,15 @@ codespace, from the providers' own model lists (faked here, no network).
 
 from __future__ import annotations
 
-import importlib.util
 import json
-from pathlib import Path
 
 import pytest
+from script_loader import ROOT, load_script
 
 from app.agent_engine.routing import RoutingConfig, validate_critic_independence
 
-SCRIPT = Path(__file__).resolve().parents[2] / "scripts" / "codespace_models.py"
-spec = importlib.util.spec_from_file_location("codespace_models", SCRIPT)
-models = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(models)
+SCRIPT = ROOT / "scripts" / "codespace_models.py"
+models = load_script(SCRIPT)
 
 CLAUDE = {
     "data": [

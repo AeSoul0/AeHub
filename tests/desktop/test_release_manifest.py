@@ -5,28 +5,20 @@
 
 from __future__ import annotations
 
-import importlib.util
 import json
 from pathlib import Path
 
 import pytest
+from script_loader import release_manifest
 
-SCRIPT = Path(__file__).resolve().parents[2] / "desktop" / "scripts" / "release_manifest.py"
 CONF = Path(__file__).resolve().parents[2] / "desktop" / "src-tauri" / "tauri.conf.json"
-
-
-def _module():
-    spec = importlib.util.spec_from_file_location("release_manifest", SCRIPT)
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
 
 
 def test_manifest_points_to_the_signed_installer(tmp_path):
     (tmp_path / "AEHub_1.0.0_x64-setup.exe").write_bytes(b"MZ")
     (tmp_path / "AEHub_1.0.0_x64-setup.exe.sig").write_text("c2lnbmF0dXJl\n", encoding="utf-8")
 
-    manifest = _module().manifest("v1.0.0", tmp_path)
+    manifest = release_manifest().manifest("v1.0.0", tmp_path)
 
     assert manifest["version"] == "1.0.0"
     windows = manifest["platforms"]["windows-x86_64"]
@@ -38,7 +30,7 @@ def test_unsigned_installer_is_refused(tmp_path):
     (tmp_path / "AEHub_1.0.0_x64-setup.exe").write_bytes(b"MZ")
 
     with pytest.raises(SystemExit, match="signing key"):
-        _module().manifest("v1.0.0", tmp_path)
+        release_manifest().manifest("v1.0.0", tmp_path)
 
 
 def test_manifest_routes_fedora_to_the_signed_rpm(tmp_path):
@@ -48,7 +40,7 @@ def test_manifest_routes_fedora_to_the_signed_rpm(tmp_path):
     signature = tmp_path / "AEHub-1.0.1-1.x86_64.rpm.sig"
     signature.write_text("fedora-signature", encoding="utf-8")
 
-    platforms = _module().manifest("v1.0.1", tmp_path, tmp_path)["platforms"]
+    platforms = release_manifest().manifest("v1.0.1", tmp_path, tmp_path)["platforms"]
     assert platforms["windows-x86_64"]["signature"] == "windows-signature"
     assert platforms["linux-x86_64-rpm"] == {
         "signature": "fedora-signature",
@@ -57,7 +49,7 @@ def test_manifest_routes_fedora_to_the_signed_rpm(tmp_path):
 
     signature.unlink()
     with pytest.raises(SystemExit, match="signing key"):
-        _module().manifest("v1.0.1", tmp_path, tmp_path)
+        release_manifest().manifest("v1.0.1", tmp_path, tmp_path)
 
 
 def test_manifest_routes_ubuntu_to_the_signed_deb(tmp_path):
@@ -69,7 +61,7 @@ def test_manifest_routes_ubuntu_to_the_signed_deb(tmp_path):
         (tmp_path / name).touch()
         (tmp_path / f"{name}.sig").write_text(signature, encoding="utf-8")
 
-    platforms = _module().manifest("v1.0.2", tmp_path, tmp_path)["platforms"]
+    platforms = release_manifest().manifest("v1.0.2", tmp_path, tmp_path)["platforms"]
 
     assert platforms["linux-x86_64-deb"] == {
         "signature": "ubuntu-signature",
@@ -80,7 +72,7 @@ def test_manifest_routes_ubuntu_to_the_signed_deb(tmp_path):
     # An unsigned .deb is refused like an unsigned RPM: no app would accept it.
     (tmp_path / "AEHub_1.0.2_amd64.deb.sig").unlink()
     with pytest.raises(SystemExit, match="signing key"):
-        _module().manifest("v1.0.2", tmp_path, tmp_path)
+        release_manifest().manifest("v1.0.2", tmp_path, tmp_path)
 
 
 def test_an_older_linux_bundle_without_a_deb_still_has_its_rpm(tmp_path):
@@ -88,7 +80,7 @@ def test_an_older_linux_bundle_without_a_deb_still_has_its_rpm(tmp_path):
         (tmp_path / name).touch()
         (tmp_path / f"{name}.sig").write_text("signature", encoding="utf-8")
 
-    platforms = _module().manifest("v1.0.1", tmp_path, tmp_path)["platforms"]
+    platforms = release_manifest().manifest("v1.0.1", tmp_path, tmp_path)["platforms"]
 
     assert set(platforms) == {"windows-x86_64", "linux-x86_64-rpm"}
 

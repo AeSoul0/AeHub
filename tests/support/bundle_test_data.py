@@ -3,7 +3,6 @@
 @description Installer paths and isolated Python checks for the packaged engine and manual.
 """
 
-import importlib.util
 import json
 import os
 import subprocess
@@ -11,7 +10,8 @@ import sys
 from pathlib import Path
 from types import ModuleType
 
-ROOT = Path(__file__).resolve().parents[2]
+from script_loader import ROOT, load_script
+
 BUNDLE_SCRIPT = ROOT / "desktop" / "scripts" / "bundle.py"
 # The per-user Windows install with a 20-character user name.
 WINDOWS_RESOURCES = "C:\\Users\\" + "u" * 20 + "\\AppData\\Local\\AEHub\\resources\\"
@@ -19,11 +19,7 @@ WINDOWS_MAX_PATH = 260
 
 
 def bundle_module() -> ModuleType:
-    spec = importlib.util.spec_from_file_location("desktop_bundle", BUNDLE_SCRIPT)
-    assert spec is not None and spec.loader is not None
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
+    return load_script(BUNDLE_SCRIPT, name="desktop_bundle")
 
 
 def run_in_bundle(backend: Path, cwd: Path, script: str, *, clear_docs: bool = False) -> dict:

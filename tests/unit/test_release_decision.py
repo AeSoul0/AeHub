@@ -5,17 +5,13 @@
 
 from __future__ import annotations
 
-import importlib.util
 import subprocess
 import sys
-from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[2]
+from script_loader import ROOT, load_script
+
 SCRIPT = ROOT / "scripts" / "release_decision.py"
-_spec = importlib.util.spec_from_file_location("release_decision", SCRIPT)
-rd = importlib.util.module_from_spec(_spec)  # type: ignore[arg-type]
-sys.modules["release_decision"] = rd
-_spec.loader.exec_module(rd)  # type: ignore[union-attr]
+rd = load_script(SCRIPT, register=True)
 
 
 def _log(*commits: tuple) -> list:

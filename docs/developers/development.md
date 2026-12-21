@@ -69,6 +69,7 @@ Keep expectations next to the scenario they describe. Choose the smallest setup 
 | Frontend | Start with [runs](../../frontend/tests/runFixtures.ts), [settings](../../frontend/tests/settingsFixtures.ts), [tools](../../frontend/tests/toolFixtures.ts) or [voice and delayed replies](../../frontend/tests/voiceFixtures.tsx). [stubFetch](../../frontend/tests/helpers.ts) defaults to HTTP 200 and rejects unexpected routes. |
 | Desktop layout and interaction | Use the [static export](../../tests/support/desktop_export.py) with [localized Chromium windows](../../tests/support/desktop_browser.py) for tests with local API replies. |
 | Desktop integration | The [desktop harness](../../tests/desktop/desktop_harness.py) sets up the engine. Use `onboard_client` for direct API calls or `onboard_page` to follow the launch URL and keep the browser session. |
+| Python scripts | [load_script](../../tests/support/script_loader.py) loads a fresh module on each call. Use `register=True` when the script needs to find itself in `sys.modules` during import. |
 | Installer and updates | Use [bundle helpers](../../tests/support/bundle_test_data.py) to check imports in an isolated interpreter and [Rust probes](../../tests/support/update_shell.py) to check the update window payloads. |
 
 ### Unit and integration tests

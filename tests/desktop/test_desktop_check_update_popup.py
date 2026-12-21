@@ -27,7 +27,6 @@ links and pull request numbers, or an install section.
 
 from __future__ import annotations
 
-import importlib.util
 import io
 import json
 import re
@@ -35,9 +34,9 @@ import sys
 import threading
 
 import pytest
+from script_loader import release_manifest
 from update_shell import MAIN, ROOT, run_update_tests, rust_function
 
-MANIFEST = ROOT / "desktop" / "scripts" / "release_manifest.py"
 PUBLISH = ROOT / ".github" / "workflows" / "desktop-publish.yml"
 RELEASES = ROOT / "docs" / "releases"
 
@@ -219,13 +218,6 @@ def test_the_dialog_rules_pass_their_own_tests(tmp_path):
 # THE NOTES (release_manifest.py, docs/releases/)
 
 
-def _manifest():
-    spec = importlib.util.spec_from_file_location("release_manifest", MANIFEST)
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
-
-
 NOTES = """# ÆHub 1.0.3
 
 The app offers the update at start: nothing to do on your side.
@@ -253,7 +245,7 @@ Some text between the lists.
 
 
 def test_the_notes_are_plain_text_without_the_install_section():
-    assert _manifest().plain_notes(NOTES) == (
+    assert release_manifest().plain_notes(NOTES) == (
         "• Update progress: a window shows the download and the installation.\n"
         "• Check now opens the update dialog, with these notes.\n"
         "• See the guide for AEHUB_PORT.\n"
@@ -262,17 +254,17 @@ def test_the_notes_are_plain_text_without_the_install_section():
 
 
 def test_notes_written_on_windows_read_the_same():
-    module = _manifest()
+    module = release_manifest()
     assert module.plain_notes(NOTES.replace("\n", "\r\n")) == module.plain_notes(NOTES)
 
 
 def test_an_italian_install_section_is_left_out_too():
     notes = "## Installazione\n\n* `sudo dnf install ./AEHub.rpm`\n\n## Novità\n\n* Finestra di avanzamento\n"
-    assert _manifest().plain_notes(notes) == "• Finestra di avanzamento"
+    assert release_manifest().plain_notes(notes) == "• Finestra di avanzamento"
 
 
 def test_long_notes_are_cut_between_points():
-    module = _manifest()
+    module = release_manifest()
     many = "\n".join(f"* Point {i}" for i in range(1, 30))
     notes = module.plain_notes(many)
     assert notes.splitlines()[-2:] == ["• Point 12", "…"]
@@ -288,7 +280,7 @@ def test_long_notes_are_cut_between_points():
 
 
 def test_a_release_without_notes_keeps_the_bare_title(tmp_path):
-    module = _manifest()
+    module = release_manifest()
     (tmp_path / "AEHub_1.0.3_x64-setup.exe").write_bytes(b"MZ")
     (tmp_path / "AEHub_1.0.3_x64-setup.exe.sig").write_text("c2lnbmF0dXJl\n", encoding="utf-8")
 

@@ -9,21 +9,11 @@ backend-windows"), or the one before ("backend-windows").
 
 from __future__ import annotations
 
-import importlib.util
 import json
-from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[2]
+from script_loader import ROOT, load_script
 
-
-def _gate():
-    spec = importlib.util.spec_from_file_location("ci_tested", ROOT / "scripts" / "ci_tested.py")
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
-
-
-GATE = _gate()
+GATE = load_script(ROOT / "scripts" / "ci_tested.py")
 NOW = {
     "build-and-test": "linux / test",
     "docker-images": "docker / images",

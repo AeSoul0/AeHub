@@ -31,7 +31,6 @@ import asyncio
 import json
 import sys
 import time
-from pathlib import Path
 from types import SimpleNamespace
 from typing import Any, Dict, Iterator, List, Optional
 from urllib.parse import parse_qs, urlsplit
@@ -40,6 +39,7 @@ import httpx
 import pytest
 from fastapi import HTTPException
 from mcp_auth_server import PRE_REGISTERED_ID, PRE_REGISTERED_SECRET, mcp_server
+from script_loader import ROOT, load_script
 
 from app.api import mcp_connect as connect
 from app.api import mcp_oauth as oauth_routes
@@ -525,14 +525,7 @@ async def test_tokens_longer_than_windows_credential_manager_holds(desktop, monk
 
 
 def _real_store() -> Any:
-    import importlib.util
-
-    script = Path(__file__).resolve().parents[2] / "scripts" / "aehub.py"
-    spec = importlib.util.spec_from_file_location("aehub_launcher_mcp_test", script)
-    assert spec and spec.loader
-    module = importlib.util.module_from_spec(spec)
-    sys.modules[spec.name] = module
-    spec.loader.exec_module(module)
+    module = load_script(ROOT / "scripts" / "aehub.py", name="aehub_launcher_mcp_test", register=True)
     try:
         return module.open_store()
     except Exception as exc:  # noqa: BLE001 - no key store on this system: said in the skip
