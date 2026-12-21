@@ -268,18 +268,7 @@ class AgentRuntime(
             if ended is not None:
                 return ended.value
 
-            ended = await self._critic_verdict(
-                loop,
-                cancellation_token=run.cancellation_token,
-                checker=run.checker,
-                limits=limits,
-                max_attempts=run.max_attempts,
-                principal=principal,
-                run_id=run_id,
-                session_id=session_id,
-                workspace_id=workspace_id,
-            )
-
+            ended = await self._critic_verdict(loop, run, limits)
             if ended is not None:
                 return ended.value
 
