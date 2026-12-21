@@ -39,7 +39,7 @@ class RuntimeHost:
         _delegation_scope: Callable[..., Any]
         _record_observation: Callable[..., Any]
         _record_effects: Callable[..., Any]
-        _build_tool_spec: Callable[..., Any]
+        _resolve_tool: Callable[..., Any]
         _file_target: Callable[..., Any]
         execute_task: Callable[..., Any]
         context_manager: Any

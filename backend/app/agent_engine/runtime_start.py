@@ -60,6 +60,53 @@ def _record_recovery(run_id: str, source_run_id: str, mode: str, session_id: str
 class StartMixin(RuntimeHost):
     """Build fresh worker state or restore it after checking the persisted owner."""
 
+    async def _worker_context(self, run: _Execution, task: Dict[str, Any]) -> Dict[str, Any]:
+        """Scope memory, tools and delegation to the validated task before saving the run."""
+        description = task["description"]
+        subagent = run.parent_run_id is not None or run.capabilities is not None
+        preferences, recalled = await self._recall(
+            workspace_id=run.workspace_id, principal_id=run.principal.id, query=description, session_id=run.session_id
+        )
+
+        # Only the owner's task can request delegation. Recalled text never selects tools.
+        selected = select_tools(skill_registry, description)
+        registered = skill_registry.get_registered_tool_names()
+        exposed = scope_app_tools(
+            description,
+            selected,
+            registered,
+            subagent=subagent,
+            file_writes=skill_registry.get_skill("files") is not None,
+        )
+        requested = not subagent and asks_for_subagents(description)
+        worker_context: Dict[str, Any] = {
+            **run.identity(),
+            "task": task,
+            "feedback": None,
+            "observations": [],
+            "resuming": False,
+            "preferences": preferences,
+            "recalled": recalled,
+            "subagent_capabilities": (run.capabilities.model_dump() if run.capabilities is not None else None),
+            "max_cost": run.max_cost,
+            # A subagent starts tainted when its parent has read
+            # untrusted content, and so does a run that recalls an
+            # untrusted memory: an injection read in an earlier session
+            # (a web page, a document) is back in the prompt.
+            "untrusted_context": bool(run.inherit_untrusted or task.get("attachments") or task.get("recovery"))
+            or any(not item.get("trusted", False) for item in recalled),
+            "subagents_requested": requested,
+            "exposed_tools": with_delegation(exposed, registered, requested=requested),
+        }
+        recovery_mode = (task.get("recovery") or {}).get("mode")
+        if recovery_mode == "analyze":
+            worker_context["exposed_tools"] = []
+        if not recovery_mode and not subagent and (task.get("retry_of") or wants_run_status(description)):
+            if summary := previous_run_summary(run.principal.id, run.workspace_id):
+                worker_context["previous_run_summary"] = summary
+
+        return worker_context
+
     async def _start_run(self, run: _Execution) -> _RunLoop:
         """
         A new run: the task through the input guardrail, preferences and
@@ -70,62 +117,14 @@ class StartMixin(RuntimeHost):
         start_time = utc_now()
         run_id, session_id, workspace_id = run.run_id, run.session_id, run.workspace_id
         principal, task = run.principal, run.task
-        capabilities, parent_run_id = run.capabilities, run.parent_run_id
+        parent_run_id = run.parent_run_id
 
         validated_description = InputGuardrail.validate(str(task.get("description", task)))
 
         task = {**task, "description": validated_description}
 
-        preferences, recalled = await self._recall(
-            workspace_id=workspace_id, principal_id=principal.id, query=validated_description, session_id=session_id
-        )
-
-        worker_context: Dict[str, Any] = {
-            **run.identity(),
-            "task": task,
-            "feedback": None,
-            "observations": [],
-            "resuming": False,
-            "preferences": preferences,
-            "recalled": recalled,
-            "subagent_capabilities": (capabilities.model_dump() if capabilities is not None else None),
-            "max_cost": run.max_cost,
-            # A subagent starts tainted when its parent has read
-            # untrusted content, and so does a run that recalls an
-            # untrusted memory: an injection read in an earlier session
-            # (a web page, a document) is back in the prompt.
-            "untrusted_context": bool(run.inherit_untrusted or task.get("attachments") or task.get("recovery"))
-            or any(not item.get("trusted", False) for item in recalled),
-            # The tools this run may see and call, picked from the
-            # user's task alone (never from content read later); None
-            # means all of them (M15, ADR-021).
-            "exposed_tools": scope_app_tools(
-                validated_description,
-                select_tools(skill_registry, validated_description),
-                skill_registry.get_registered_tool_names(),
-                subagent=parent_run_id is not None or capabilities is not None,
-                file_writes=skill_registry.get_skill("files") is not None,
-            ),
-        }
-        # Asked for subagents in the owner's own words: the run may delegate
-        # whatever the index picked, and must say so if it does not.
-        requested = parent_run_id is None and capabilities is None and asks_for_subagents(validated_description)
-        worker_context["subagents_requested"] = requested
-        worker_context["exposed_tools"] = with_delegation(
-            worker_context["exposed_tools"], skill_registry.get_registered_tool_names(), requested=requested
-        )
+        worker_context = await self._worker_context(run, task)
         recovery_mode = (task.get("recovery") or {}).get("mode")
-        if recovery_mode == "analyze":
-            worker_context["exposed_tools"] = []
-        if (
-            not recovery_mode
-            and parent_run_id is None
-            and capabilities is None
-            and (task.get("retry_of") or wants_run_status(validated_description))
-        ):
-            if summary := previous_run_summary(principal.id, workspace_id):
-                worker_context["previous_run_summary"] = summary
-
         agent_run = AgentRun(
             run_id=run_id,
             # The run tree (F8): a subagent keeps its parent.

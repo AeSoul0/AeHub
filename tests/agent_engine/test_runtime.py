@@ -11,7 +11,6 @@ from __future__ import annotations
 
 import asyncio
 from contextlib import ExitStack, contextmanager
-from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
 import pytest
@@ -166,13 +165,8 @@ def isolated_runtime(tool_spec: ToolSpec | None = None):
             stack.enter_context(patch(f"app.agent_engine.state.manager.AgentStateManager.{method}", return_value=None))
         if tool_spec is not None:
             stack.enter_context(
-                patch.object(
-                    AgentRuntime,
-                    "_resolve_tool",
-                    return_value=(lambda **_: "tool_success", SimpleNamespace(name=tool_spec.name)),
-                )
+                patch.object(AgentRuntime, "_resolve_tool", return_value=(lambda **_: "tool_success", tool_spec))
             )
-            stack.enter_context(patch.object(AgentRuntime, "_build_tool_spec", return_value=tool_spec))
         stack.enter_context(patch("app.agent_engine.events.EventDispatcher.dispatch", return_value=None))
         yield
 

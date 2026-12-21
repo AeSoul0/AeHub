@@ -122,7 +122,7 @@ class LimitsMixin(RuntimeHost):
         The file a call would change, for tools that modify files.
         """
         try:
-            spec = cls._build_tool_spec(proposal.tool_name)
+            _, spec = cls._resolve_tool(proposal.tool_name)
         except ValueError:
             return None
 

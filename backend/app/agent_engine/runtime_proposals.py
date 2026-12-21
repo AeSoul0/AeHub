@@ -68,14 +68,9 @@ class ProposalsMixin(RuntimeHost):
                 observation = await run_interruptible(
                     self._execute_proposal(
                         proposal=proposal,
-                        principal=principal,
-                        session_id=session_id,
-                        workspace_id=workspace_id,
-                        run_id=run_id,
-                        untrusted_context=bool(context.get("untrusted_context")),
+                        run=run,
+                        context=context,
                         capabilities=capability_set,
-                        input_channel=self._input_channel(context),
-                        exposed_tools=context.get("exposed_tools"),
                         delegation=self._delegation_scope(
                             loop.agent_run, principal, limits, capability_set, plan=context.setdefault("plan", {})
                         ),

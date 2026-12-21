@@ -19,8 +19,8 @@ def tool_spec(tool_name: str) -> Any:
     """The ToolSpec of a registered tool. ValueError when it is not available."""
     from app.agent_engine.runtime import AgentRuntime
 
-    AgentRuntime._resolve_tool(tool_name)
-    return AgentRuntime._build_tool_spec(tool_name)
+    _, spec = AgentRuntime._resolve_tool(tool_name)
+    return spec
 
 
 def needs_approval(spec: Any) -> bool:
@@ -44,8 +44,7 @@ async def run_tool(
     """
     from app.agent_engine.runtime import AgentRuntime
 
-    tool, _ = AgentRuntime._resolve_tool(tool_name)
-    spec = AgentRuntime._build_tool_spec(tool_name)
+    tool, spec = AgentRuntime._resolve_tool(tool_name)
 
     async def executor(**call: Any) -> Any:
         return await AgentRuntime._execute_registered_tool(
