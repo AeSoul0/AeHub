@@ -14,7 +14,7 @@ from __future__ import annotations
 import asyncio
 
 import pytest
-from plan_cli import WINDOWS, ask, clock_conversation, fake_program, seen, streamed_greeting
+from plan_cli import WINDOWS, ask, cli_source, clock_conversation, fake_program, seen, streamed_greeting
 from pydantic_ai.direct import model_request
 from pydantic_ai.messages import TextPart
 from pydantic_ai.models import ModelRequestParameters
@@ -26,18 +26,9 @@ from app.llm_config import gemini_plan as plan
 # What the fake does on a turn, by the word in the conversation. The prompt
 # arrives on stdin; the answer is one JSON envelope on stdout (the
 # diagnostics of the program, if any, go to stderr).
-FAKE = r"""
-import json
-import os
-import sys
-import time
-from pathlib import Path
-
-HERE = Path(__file__).resolve().parent
-args = sys.argv[1:]
-if args[:1] == ["--version"]:
-    print("1.6.2 (Antigravity CLI)")
-    sys.exit(0)
+FAKE = cli_source(
+    "1.6.2 (Antigravity CLI)",
+    r"""
 if args[:1] == ["usage"]:
     assert args == ["usage", "--json"]
     print(json.dumps({"status": "SUCCESS", "command": {"name": "usage", "data": {"groups": [
@@ -78,7 +69,8 @@ if "EXIT3" in prompt:
     sys.exit(3)
 envelope("SUCCESS", "Hello from Antigravity.",
          usage={"input_tokens": 12, "output_tokens": 5, "total_tokens": 17})
-"""
+""",
+)
 
 
 @pytest.fixture

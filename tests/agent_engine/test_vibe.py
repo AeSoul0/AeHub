@@ -13,7 +13,7 @@ from __future__ import annotations
 import asyncio
 
 import pytest
-from plan_cli import ask, clock_conversation, clock_params, fake_program, seen, streamed_greeting
+from plan_cli import ask, cli_source, clock_conversation, clock_params, fake_program, seen, streamed_greeting
 from pydantic_ai.direct import model_request
 from pydantic_ai.messages import TextPart, ToolCallPart
 
@@ -23,18 +23,9 @@ from app.llm_config import vibe as plan
 # What the fake does on a turn, by the word in the conversation. The prompt
 # arrives on stdin (the whole of it: the program is started with the prompt
 # not on the command line).
-FAKE = r"""
-import json
-import os
-import sys
-import time
-from pathlib import Path
-
-HERE = Path(__file__).resolve().parent
-args = sys.argv[1:]
-if args[:1] == ["--version"]:
-    print("2.9.4 (Vibe)")
-    sys.exit(0)
+FAKE = cli_source(
+    "2.9.4 (Vibe)",
+    r"""
 
 prompt = sys.stdin.read()
 (HERE / "seen.json").write_text(json.dumps({
@@ -72,7 +63,8 @@ if "TOOLS" in prompt:
 out({"role": "assistant", "content": "Hello "})
 out({"role": "assistant", "content": "from Vibe."})
 out("not json, ignored")
-"""
+""",
+)
 
 
 @pytest.fixture

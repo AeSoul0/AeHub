@@ -29,6 +29,7 @@ from dataclasses import dataclass
 from typing import Any, Dict, Optional, Tuple
 
 from app.core.runtime_config import config_value
+from app.llm_config.providers import PLAN_PROVIDERS
 
 logger = logging.getLogger(__name__)
 
@@ -134,7 +135,7 @@ def _fallback_price() -> Tuple[float, float]:
 # plan through Vibe (ADR-101) and the Gemini plan through Antigravity
 # (ADR-102).
 PLAN_PREFIX = "chatgpt:"
-PLAN_PREFIXES = (PLAN_PREFIX, "claude_code:", "vibe:", "gemini_plan:")
+PLAN_PREFIXES = tuple(f"{name}:" for name in PLAN_PROVIDERS)
 
 
 def _providers_of_models() -> Dict[str, str]:
@@ -164,7 +165,7 @@ def price_source(model: str, provider: str = "") -> Optional[str]:
     Where a model's price comes from: "plan" (it costs the plan), "manual"
     (AEHUB_MODEL_PRICES), "litellm" (published), or None: price unknown.
     """
-    if model.startswith(PLAN_PREFIXES) or provider in {prefix[:-1] for prefix in PLAN_PREFIXES}:
+    if model.startswith(PLAN_PREFIXES) or provider in PLAN_PROVIDERS:
         return "plan"
     configured = _configured_prices()
     if f"{provider}:{model}" in configured or model in configured:

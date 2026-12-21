@@ -18,7 +18,7 @@ from pathlib import Path
 from typing import Any, Dict
 
 import pytest
-from plan_cli import CLOCK, WINDOWS, ask, clock_params, fake_program, seen, streamed_greeting
+from plan_cli import CLOCK, WINDOWS, ask, cli_source, clock_params, fake_program, seen, streamed_greeting
 from pydantic_ai.direct import model_request, model_request_stream
 from pydantic_ai.messages import (
     BinaryContent,
@@ -38,18 +38,9 @@ from app.api import claude_code as claude_code_api
 from app.llm_config import claude_code, pricing, provider_limits
 
 # What the fake does on a turn, by the word in the conversation.
-FAKE = r"""
-import json
-import os
-import sys
-import time
-from pathlib import Path
-
-HERE = Path(__file__).resolve().parent
-args = sys.argv[1:]
-if args[:1] == ["--version"]:
-    print("2.1.346 (Claude Code)")
-    sys.exit(0)
+FAKE = cli_source(
+    "2.1.346 (Claude Code)",
+    r"""
 if args[:2] == ["auth", "status"]:
     print((HERE / "status.txt").read_text(encoding="utf-8"))
     sys.exit(0)
@@ -105,7 +96,8 @@ for piece in ("Hello ", "from the plan."):
 out({"type": "assistant", "message": {"content": [{"type": "text", "text": "Hello from the plan."}]}})
 out({"type": "result", "subtype": "success", "is_error": False,
      "usage": {"input_tokens": 30, "cache_read_input_tokens": 70, "output_tokens": 5}})
-"""
+""",
+)
 
 
 def fake_claude(folder: Path, status: Dict[str, Any]) -> Path:

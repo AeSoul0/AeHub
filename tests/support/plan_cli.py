@@ -17,6 +17,23 @@ from pydantic_ai.tools import ToolDefinition
 WINDOWS = os.name == "nt"
 
 
+def cli_source(version: str, commands: str) -> str:
+    """Give each simulated CLI the same arguments, working directory and version check."""
+    return f"""
+import json
+import os
+import sys
+import time
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+args = sys.argv[1:]
+if args[:1] == ["--version"]:
+    print({version!r})
+    sys.exit(0)
+{commands}"""
+
+
 def fake_program(folder: Path, name: str, source: str) -> Path:
     folder.mkdir(parents=True, exist_ok=True)
     script = folder / f"fake_{name}.py"
