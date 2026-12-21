@@ -1,15 +1,30 @@
 """
 @file tests/support/agent_test_data.py
-@description Scripted engine, note skill and tool names used across runtime tests.
+@description Scripted engine, test skills and tool names used across runtime tests.
 """
 
 from __future__ import annotations
 
-from typing import Any, Dict, List
+from typing import Any, Callable, Dict, Iterable, List
 
 from app.agent_engine.application import AgentEngine
 from app.agent_engine.runtime import AgentRuntime
-from app.skills.base import BaseSkill, SkillMetadata, ToolMetadata
+from app.skills.base import BaseSkill, RiskLevel, SkillMetadata, ToolMetadata
+
+
+class ScriptedEndpoint:
+    """Record every request, including calls made after the last scripted answer."""
+
+    def __init__(self, scripted: Iterable[Any], *, exhausted: Callable[[], Exception]) -> None:
+        self.scripted = list(scripted)
+        self.requests: List[Dict[str, Any]] = []
+        self.exhausted = exhausted
+
+    async def create(self, **request: Any) -> Any:
+        self.requests.append(request)
+        if not self.scripted:
+            raise self.exhausted()
+        return self.scripted.pop(0)
 
 
 class NoteSkill(BaseSkill):
@@ -37,6 +52,39 @@ class NoteSkill(BaseSkill):
                     "type": "object",
                     "properties": {"text": {"type": "string"}},
                     "required": ["text"],
+                    "additionalProperties": False,
+                },
+            )
+        }
+
+
+class PingSkill(BaseSkill):
+    def __init__(self, *, name: str, description: str) -> None:
+        self.calls: List[str] = []
+        self._metadata = SkillMetadata(name=name, description=description)
+
+    @property
+    def metadata(self) -> SkillMetadata:
+        return self._metadata
+
+    @property
+    def tools(self):
+        def ping(target: str) -> str:
+            self.calls.append(target)
+            return f"pong {target}"
+
+        return [ping]
+
+    def get_tool_metadata(self) -> Dict[str, ToolMetadata]:
+        return {
+            "ping": ToolMetadata(
+                name="ping",
+                description="Ping a target.",
+                risk_level=RiskLevel.LOW,
+                input_schema={
+                    "type": "object",
+                    "properties": {"target": {"type": "string"}},
+                    "required": ["target"],
                     "additionalProperties": False,
                 },
             )

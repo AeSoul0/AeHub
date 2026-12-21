@@ -11,10 +11,11 @@ from __future__ import annotations
 
 import json
 from types import SimpleNamespace
-from typing import Any, Dict, List
+from typing import Any, List
 from unittest.mock import AsyncMock, Mock
 
 import pytest
+from agent_test_data import PingSkill, ScriptedEndpoint
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from openai import AsyncOpenAI
@@ -42,7 +43,6 @@ from app.agents.command import respond
 from app.contracts.errors import MaxTurnsReachedError
 from app.core.security import Principal, RoleEnum
 from app.domain.models.runtime_state import AgentRun as DbAgentRun
-from app.skills.base import BaseSkill, RiskLevel, SkillMetadata, ToolMetadata
 
 SESSION_ID = "session-m5"
 WORKSPACE_ID = "workspace-m5"
@@ -51,64 +51,11 @@ WORKSPACE_ID = "workspace-m5"
 # TEST DOUBLES
 
 
-class PingSkill(BaseSkill):
-    def __init__(self) -> None:
-        self.calls: List[str] = []
-
-    @property
-    def metadata(self) -> SkillMetadata:
-        return SkillMetadata(name="pinger", description="Ping tool.")
-
-    @property
-    def tools(self):
-        def ping(target: str) -> str:
-            self.calls.append(target)
-            return f"pong {target}"
-
-        return [ping]
-
-    def get_tool_metadata(self) -> Dict[str, ToolMetadata]:
-        return {
-            "ping": ToolMetadata(
-                name="ping",
-                description="Ping a target.",
-                risk_level=RiskLevel.LOW,
-                input_schema={
-                    "type": "object",
-                    "properties": {"target": {"type": "string"}},
-                    "required": ["target"],
-                    "additionalProperties": False,
-                },
-            )
-        }
-
-
-class FlakyResponses:
-    """
-    Responses endpoint that answers from a script, then fails.
-    """
-
-    def __init__(self, scripted: List[Any]) -> None:
-        self.scripted = list(scripted)
-        self.requests: List[Dict[str, Any]] = []
-
-    async def create(self, **request: Any) -> Any:
-        self.requests.append(request)
-        if not self.scripted:
-            raise ConnectionError("provider A is down")
-        return self.scripted.pop(0)
-
-
-class FakeChatCompletions:
-    def __init__(self, scripted: List[Any]) -> None:
-        self.scripted = list(scripted)
-        self.requests: List[Dict[str, Any]] = []
-
-    async def create(self, **request: Any) -> Any:
-        self.requests.append(request)
-        if not self.scripted:
-            raise AssertionError("Unexpected extra chat call.")
-        return self.scripted.pop(0)
+def flaky_adapter(fake_model, *answers):
+    """Provider A fails as soon as its scripted replies run out."""
+    adapter = fake_model.adapter([], model_name="model-a")
+    adapter._client.responses = ScriptedEndpoint(answers, exhausted=lambda: ConnectionError("provider A is down"))
+    return adapter
 
 
 def chat_text(text: str, usage=(1, 1)) -> ChatCompletion:
@@ -127,7 +74,8 @@ def chat_text(text: str, usage=(1, 1)) -> ChatCompletion:
 def chat_adapter(model: str, scripted: List[Any]) -> PydanticAIAdapter:
     # A real client (Pydantic AI reads its options, P1) with a fake endpoint.
     client = AsyncOpenAI(api_key="test-only", base_url="http://chat.invalid/v1", max_retries=0)
-    client.chat = SimpleNamespace(completions=FakeChatCompletions(scripted))
+    completions = ScriptedEndpoint(scripted, exhausted=lambda: AssertionError("Unexpected extra chat call."))
+    client.chat = SimpleNamespace(completions=completions)
     return PydanticAIAdapter(model_name=model, provider="openrouter", api_key="test-only", client=client)
 
 
@@ -143,7 +91,7 @@ def clean_breakers():
 
 @pytest.fixture
 def pinger(agent_infrastructure) -> PingSkill:
-    skill = PingSkill()
+    skill = PingSkill(name="pinger", description="Ping tool.")
     agent_infrastructure.use_skills(skill)
     return skill
 
@@ -169,12 +117,7 @@ def routing(**chains: List[str]) -> RoutingConfig:
 
 
 async def test_failover_mid_run_finishes_on_b_without_repeating_tools(pinger, user, fake_model, db_session_factory):
-    provider_a = fake_model.adapter(
-        [fake_model.function_call("call_1", "ping", {"target": "a"}, usage=(2, 1))], model_name="model-a"
-    )
-    flaky = FlakyResponses(provider_a._client.responses.scripted)
-    provider_a._client.responses = flaky
-
+    provider_a = flaky_adapter(fake_model, fake_model.function_call("call_1", "ping", {"target": "a"}, usage=(2, 1)))
     provider_b = chat_adapter("model-b", [chat_text("Pinged a.")])
     critic = fake_model.checker([fake_model.accept()])
 
@@ -193,7 +136,7 @@ async def test_failover_mid_run_finishes_on_b_without_repeating_tools(pinger, us
 
     # The tool ran exactly once, on A's proposal; B did not re-run it.
     assert pinger.calls == ["a"]
-    assert len(flaky.requests) == 2
+    assert len(provider_a._client.responses.requests) == 2
 
     # B received the executed call and its output, converted to Chat format.
     [chat_request] = provider_b._client.chat.completions.requests
@@ -213,9 +156,7 @@ async def test_failover_mid_run_finishes_on_b_without_repeating_tools(pinger, us
 
 
 async def test_run_fails_closed_when_every_provider_is_down(pinger, user, fake_model):
-    down = FlakyResponses([])
-    provider_a = fake_model.adapter([], model_name="model-a")
-    provider_a._client.responses = down
+    provider_a = flaky_adapter(fake_model)
 
     router = ModelRouter(
         routing(architect=["openai:model-a"], critic=["local:fake-critic"]),
@@ -265,9 +206,7 @@ def test_breaker_opens_after_threshold_and_half_opens_after_cooldown():
 async def test_open_breaker_skips_the_provider(fake_model, monkeypatch):
     monkeypatch.setenv("AEHUB_BREAKER_THRESHOLD", "1")
 
-    down = FlakyResponses([])
-    provider_a = fake_model.adapter([], model_name="model-a")
-    provider_a._client.responses = down
+    provider_a = flaky_adapter(fake_model)
     provider_b = chat_adapter("model-b", [chat_text("one"), chat_text("two")])
 
     failover = FailoverProvider(Role.FAST_WORKER, [("openai:model-a", provider_a), ("openrouter:model-b", provider_b)])
@@ -278,13 +217,11 @@ async def test_open_breaker_skips_the_provider(fake_model, monkeypatch):
     assert first["output"] == "one" and first["failed_over"] is True
     assert second["output"] == "two"
     # The open breaker kept the second call away from provider A.
-    assert len(down.requests) == 1
+    assert len(provider_a._client.responses.requests) == 1
 
 
 async def test_failover_raises_when_the_chain_is_exhausted(fake_model):
-    down = FlakyResponses([])
-    provider_a = fake_model.adapter([], model_name="model-a")
-    provider_a._client.responses = down
+    provider_a = flaky_adapter(fake_model)
 
     failover = FailoverProvider(Role.TRIAGE, [("openai:model-a", provider_a)])
 

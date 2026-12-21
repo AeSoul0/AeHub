@@ -36,21 +36,12 @@ async def test_checker_accepts_valid_response():
     """
     A valid ACCEPT response must be preserved.
     """
-    provider = StubModelProvider(
-        response={
-            "output": (
-                '{"decision":"ACCEPT",'
-                '"issues":[]}'
-            )
-        }
-    )
+    provider = StubModelProvider(response={"output": ('{"decision":"ACCEPT","issues":[]}')})
 
     checker = AgentChecker(provider)
 
     decision = await checker.evaluate(
-        task={"description": "Return a valid answer"},
-        result={"answer": "valid"},
-        trace=[],
+        task={"description": "Return a valid answer"}, result={"answer": "valid"}, trace=[]
     )
 
     assert decision.status is CheckerDecisionEnum.ACCEPT
@@ -76,9 +67,7 @@ async def test_checker_returns_retry_for_valid_retry_response():
     checker = AgentChecker(provider)
 
     decision = await checker.evaluate(
-        task={"description": "Return all required fields"},
-        result={"answer": "partial"},
-        trace=[{"tool": "example"}],
+        task={"description": "Return all required fields"}, result={"answer": "partial"}, trace=[{"tool": "example"}]
     )
 
     assert decision.status is CheckerDecisionEnum.RETRY
@@ -96,10 +85,7 @@ async def test_checker_fails_closed_on_provider_error():
     provider = StubModelProvider(error=RuntimeError("provider unavailable"))
     checker = AgentChecker(provider)
 
-    decision = await checker.evaluate(
-        task={"description": "test"},
-        result="result",
-    )
+    decision = await checker.evaluate(task={"description": "test"}, result="result")
 
     assert decision.status is CheckerDecisionEnum.FAIL
     assert decision.issues[0].code == "CHECKER_PROVIDER_ERROR"
@@ -107,43 +93,21 @@ async def test_checker_fails_closed_on_provider_error():
 
 
 @pytest.mark.asyncio
-async def test_checker_fails_closed_on_invalid_json():
-    """
-    Malformed model output must result in FAIL.
-    """
-    provider = StubModelProvider(
-        response={"output": "this is not valid checker json"}
-    )
-    checker = AgentChecker(provider)
-
-    decision = await checker.evaluate(
-        task={"description": "test"},
-        result="result",
-    )
-
-    assert decision.status is CheckerDecisionEnum.FAIL
-    assert decision.issues[0].code == "CHECKER_INVALID_JSON"
-
-
-@pytest.mark.asyncio
-async def test_checker_fails_closed_on_unknown_decision():
-    """
-    Unsupported decision values must not be interpreted as ACCEPT.
-    """
-    provider = StubModelProvider(
-        response={
-            "output": '{"decision":"MAYBE","issues":[]}'
-        }
-    )
-    checker = AgentChecker(provider)
-
-    decision = await checker.evaluate(
-        task={"description": "test"},
-        result="result",
-    )
+@pytest.mark.parametrize(
+    ("output", "code"),
+    [
+        ("this is not valid checker json", "CHECKER_INVALID_JSON"),
+        ('{"decision":"MAYBE","issues":[]}', "CHECKER_UNKNOWN_DECISION"),
+        ('{"decision":"ACCEPT","issues":"not-a-list"}', "CHECKER_INVALID_ISSUES"),
+    ],
+    ids=["invalid-json", "unknown-decision", "invalid-issues"],
+)
+async def test_checker_fails_closed_on_invalid_response(output, code):
+    checker = AgentChecker(StubModelProvider(response={"output": output}))
+    decision = await checker.evaluate(task={"description": "test"}, result="result")
 
     assert decision.status is CheckerDecisionEnum.FAIL
-    assert decision.issues[0].code == "CHECKER_UNKNOWN_DECISION"
+    assert decision.issues[0].code == code
 
 
 @pytest.mark.asyncio
@@ -153,46 +117,13 @@ async def test_checker_parses_fenced_json():
     """
     provider = StubModelProvider(
         response={
-            "output": (
-                "```json\n"
-                '{"decision":"FAIL",'
-                '"issues":[{"code":"POLICY_VIOLATION","severity":"HIGH"}]}'
-                "\n```"
-            )
+            "output": ('```json\n{"decision":"FAIL","issues":[{"code":"POLICY_VIOLATION","severity":"HIGH"}]}\n```')
         }
     )
 
     checker = AgentChecker(provider)
 
-    decision = await checker.evaluate(
-        task={"description": "test"},
-        result="unsafe result",
-    )
+    decision = await checker.evaluate(task={"description": "test"}, result="unsafe result")
 
     assert decision.status is CheckerDecisionEnum.FAIL
     assert decision.issues[0].code == "POLICY_VIOLATION"
-
-
-@pytest.mark.asyncio
-async def test_checker_rejects_invalid_issue_shape():
-    """
-    Malformed issue entries must fail closed instead of being silently ignored.
-    """
-    provider = StubModelProvider(
-        response={
-            "output": (
-                '{"decision":"ACCEPT",'
-                '"issues":"not-a-list"}'
-            )
-        }
-    )
-
-    checker = AgentChecker(provider)
-
-    decision = await checker.evaluate(
-        task={"description": "test"},
-        result="result",
-    )
-
-    assert decision.status is CheckerDecisionEnum.FAIL
-    assert decision.issues[0].code == "CHECKER_INVALID_ISSUES"

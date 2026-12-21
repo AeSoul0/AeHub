@@ -20,6 +20,7 @@ import json
 from typing import Any, Dict, List
 
 import pytest
+from agent_test_data import PingSkill
 from openai.types.responses import Response, ResponseFunctionToolCall
 
 from app.agent_engine.application import AgentEngine
@@ -141,36 +142,6 @@ def test_the_model_reads_the_plan_and_gets_more_turns():
 # END TO END
 
 
-class Work(BaseSkill):
-    def __init__(self) -> None:
-        self.calls: List[str] = []
-
-    metadata = SkillMetadata(name="work", description="Work tools.")
-
-    @property
-    def tools(self):
-        def ping(target: str) -> str:
-            self.calls.append(target)
-            return f"pong {target}"
-
-        return [ping]
-
-    def get_tool_metadata(self):
-        return {
-            "ping": ToolMetadata(
-                name="ping",
-                description="Ping a target.",
-                risk_level=RiskLevel.LOW,
-                input_schema={
-                    "type": "object",
-                    "properties": {"target": {"type": "string"}},
-                    "required": ["target"],
-                    "additionalProperties": False,
-                },
-            )
-        }
-
-
 def _calls(response_id: str, *calls: tuple) -> Response:
     return Response(
         id=response_id,
@@ -190,7 +161,7 @@ def _calls(response_id: str, *calls: tuple) -> Response:
 
 async def test_a_run_writes_works_and_keeps_its_plan(agent_infrastructure, fake_model, db_session_factory, monkeypatch):
     monkeypatch.setenv("AEHUB_CRITIC_SIMPLE", "check")
-    work = Work()
+    work = PingSkill(name="work", description="Work tools.")
     agent_infrastructure.use_skills(work, PlanSkill())
     worker = fake_model.adapter(
         [

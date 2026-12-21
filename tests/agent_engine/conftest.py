@@ -21,6 +21,7 @@ from typing import Any, Dict, List, Optional, Tuple
 from unittest.mock import AsyncMock, patch
 
 import pytest
+from agent_test_data import ScriptedEndpoint
 from db_test_data import memory_database
 from openai import AsyncOpenAI
 from openai.types.responses import (
@@ -46,22 +47,12 @@ from app.skills.registry import SkillRegistry
 # FAKE MODEL
 
 
-class FakeResponses:
-    """
-    Fake `client.responses` endpoint returning scripted responses.
-    """
-
+class FakeResponses(ScriptedEndpoint):
     def __init__(self, scripted: List[Any]) -> None:
-        self.scripted = list(scripted)
-        self.requests: List[Dict[str, Any]] = []
+        super().__init__(scripted, exhausted=lambda: AssertionError("Unexpected extra model call."))
 
     async def create(self, **request: Any) -> Any:
-        self.requests.append(request)
-
-        if not self.scripted:
-            raise AssertionError("Unexpected extra model call.")
-
-        return as_response(self.scripted.pop(0))
+        return as_response(await super().create(**request))
 
 
 FAKE_BASE_URL = "http://openai.invalid/v1"
