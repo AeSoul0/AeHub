@@ -82,6 +82,13 @@ export function commandEnded(id: string): void {
     }
 }
 
+/** Only the first reply (HTTP, live stream or background stream) can finish a command. */
+export function finishCommand(id: string): boolean {
+    if (!liveCommands.delete(id)) return false;
+    commandEnded(id);
+    return true;
+}
+
 export function onCommandEnded(listener: (id: string) => void): () => void {
     endListeners.add(listener);
     return () => {
@@ -186,8 +193,7 @@ export function keepBackgroundOutcome(
 ): void {
     const id = String(data.command_id ?? "");
     const command = liveCommands.get(id);
-    if (receiver || !command || !liveCommands.delete(id)) return;
-    commandEnded(id);
+    if (receiver || !command || !finishCommand(id)) return;
     if (type === "answer.failed") {
         keepLine({ who: "system", text: `${failureLabel} ${String(data.detail ?? "")}`.trim() });
     } else if (data.reply && typeof data.reply === "object") {
