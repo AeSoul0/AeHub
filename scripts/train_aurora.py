@@ -25,6 +25,7 @@ Out: aurora.onnx and report.json in --out. The model goes to
 <AEHUB_VOICE_MODELS_DIR>/wake/aurora.onnx (the VOCE page says where).
 The GitHub workflow «Train Aurora» runs this by hand and keeps both files.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -50,19 +51,44 @@ TRAIN_VOICES: List[Tuple[str, int]] = [
     ("en_US-lessac-medium", 1),
     ("en_GB-alba-medium", 1),
 ]
-HELD_OUT_VOICES: List[Tuple[str, int]] = [
-    ("it_IT-riccardo-x_low", 1),
-    ("en_US-amy-medium", 1),
-]
+HELD_OUT_VOICES: List[Tuple[str, int]] = [("it_IT-riccardo-x_low", 1), ("en_US-amy-medium", 1)]
 QUICK_TRAIN = [("it_IT-paola-medium", 1), ("en_US-libritts_r-medium", 6)]
 QUICK_HELD_OUT = [("it_IT-riccardo-x_low", 1)]
 
 WAKE_PHRASES = ["Aurora", "Aurora.", "Aurora!", "Aurora?", "Aurora,", "aurora"]
 CONFUSERS = [
-    "ora", "allora", "Laura", "aurore", "autore", "aula", "oro", "aurea", "Dora", "Flora",
-    "a ora", "ancora", "dorata", "Aurelio", "Aurelia", "horror", "Laurora", "or a", "Cora",
-    "a rare", "or are", "Lora", "auroral", "a roar", "aura",
-    "auricolare", "auricolari", "un'ora", "all'ora", "aureola", "aureo", "aurico",
+    "ora",
+    "allora",
+    "Laura",
+    "aurore",
+    "autore",
+    "aula",
+    "oro",
+    "aurea",
+    "Dora",
+    "Flora",
+    "a ora",
+    "ancora",
+    "dorata",
+    "Aurelio",
+    "Aurelia",
+    "horror",
+    "Laurora",
+    "or a",
+    "Cora",
+    "a rare",
+    "or are",
+    "Lora",
+    "auroral",
+    "a roar",
+    "aura",
+    "auricolare",
+    "auricolari",
+    "un'ora",
+    "all'ora",
+    "aureola",
+    "aureo",
+    "aurico",
 ]
 WORDS_IT = (
     "casa luce porta finestra cucina musica tempo domani oggi sera mattina accendi spegni apri chiudi "
@@ -182,7 +208,9 @@ def build(
         log(f"{name}: {len(ids)} speakers")
         for speaker_id in ids:
             for _ in range(max(1, takes // len(ids))):
-                near, every = positive_windows(stream, speaker.say(name, rng.choice(WAKE_PHRASES), speaker_id, rng), nrng)
+                near, every = positive_windows(
+                    stream, speaker.say(name, rng.choice(WAKE_PHRASES), speaker_id, rng), nrng
+                )
                 positives.append(near)
                 clip_windows.append(every)
             for word in rng.sample(CONFUSERS, 4):
@@ -265,7 +293,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     log(f"training on {len(train['positives'])} positive and {len(train['negatives'])} negative windows")
     model = aw.WordModel()
     # All negatives together weigh twice the positives: a false alarm costs more than a miss.
-    model.train(x, y, epochs=epochs, negative_weight=2 * len(train["positives"]) / max(1, len(train["negatives"])), log=log)
+    model.train(
+        x, y, epochs=epochs, negative_weight=2 * len(train["positives"]) / max(1, len(train["negatives"])), log=log
+    )
 
     model_path = args.out / "aurora.onnx"
     model.export_onnx(str(model_path))

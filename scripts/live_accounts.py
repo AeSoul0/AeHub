@@ -136,10 +136,14 @@ def check_memory(client: Client) -> Check:
     if not status.get("enabled"):
         return Check("memory", SKIP, "the memory is off: MEMORY → on")
     if status.get("embedder_kind") != "sentence-transformers":
-        return Check("memory", FAIL, f"embedder {status.get('embedder_kind')!r}: MEMORY → Embedder → sentence-transformers")
+        return Check(
+            "memory", FAIL, f"embedder {status.get('embedder_kind')!r}: MEMORY → Embedder → sentence-transformers"
+        )
     stale = int(status.get("stale_vectors") or 0)
     if stale:
-        return Check("memory", FAIL, f"{stale} memory vector(s) still to remake: wait a few minutes, or MEMORY → Recompute")
+        return Check(
+            "memory", FAIL, f"{stale} memory vector(s) still to remake: wait a few minutes, or MEMORY → Recompute"
+        )
     return Check("memory", PASS, f"{status.get('embedder')}, {status.get('total', 0)} memories")
 
 

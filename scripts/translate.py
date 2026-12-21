@@ -105,7 +105,7 @@ async def translate_keys(english: Dict[str, str], keys: List[str], prompt: str, 
     """Every key the model translated well; a batch's misses are asked once more, alone."""
     done: Dict[str, str] = {}
     for start in range(0, len(keys), BATCH):
-        batch = {key: english[key] for key in keys[start:start + BATCH]}
+        batch = {key: english[key] for key in keys[start : start + BATCH]}
         done.update(accepted(batch, parse(await ask(prompt, json.dumps(batch, ensure_ascii=False)))))
         missed = {key: text for key, text in batch.items() if key not in done}
         if missed:
@@ -116,10 +116,7 @@ async def translate_keys(english: Dict[str, str], keys: List[str], prompt: str, 
 
 def write_index(locales: Path = LOCALES) -> List[str]:
     """src/locales/index.ts with every generated language there is."""
-    langs = sorted(
-        path.stem for path in locales.glob("*.json")
-        if _CODE.fullmatch(path.stem) and path.stem != "en"
-    )
+    langs = sorted(path.stem for path in locales.glob("*.json") if _CODE.fullmatch(path.stem) and path.stem != "en")
     imports = "".join(f'import {lang} from "./{lang}.json";\n' for lang in langs)
     entries = ", ".join(langs)
     (locales / "index.ts").write_text(
@@ -143,8 +140,10 @@ async def fast_worker(system: str, prompt: str) -> str:
     from app.agent_engine.adapters.pydantic_ai_adapter import QUICK_EFFORT
     from app.agent_engine.routing import ModelRouter, Role
 
-    result = await ModelRouter().provider_for(Role.FAST_WORKER).generate(
-        {"system_prompt": system, "prompt": prompt, "effort": QUICK_EFFORT}
+    result = (
+        await ModelRouter()
+        .provider_for(Role.FAST_WORKER)
+        .generate({"system_prompt": system, "prompt": prompt, "effort": QUICK_EFFORT})
     )
     return str(result.get("output") or "")
 
@@ -153,7 +152,9 @@ async def run(lang: str, check: bool, ask: Ask = fast_worker, locales: Path = LO
     """(texts translated now, texts still missing)."""
     english = read(locales / "en.json")
     if not english:
-        raise SystemExit("frontend/src/locales/en.json is missing: AEHUB_WRITE_LOCALES=1 npx vitest run tests/translations.test.ts")
+        raise SystemExit(
+            "frontend/src/locales/en.json is missing: AEHUB_WRITE_LOCALES=1 npx vitest run tests/translations.test.ts"
+        )
     table = {key: text for key, text in read(locales / f"{lang}.json").items() if key in english}
     sources = {key: text for key, text in read(locales / f"{lang}.sources.json").items() if key in english}
     keys = to_translate(english, table, sources)
