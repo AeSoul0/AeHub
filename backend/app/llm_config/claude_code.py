@@ -11,10 +11,9 @@ Code, never touches the sign-in:
 - **The program**: the `claude` the owner installed (AEHUB_CLAUDE_CODE_PATH,
   else the one on PATH or in its installer's folder), run as published.
   ÆHub ships no copy.
-- **The sign-in**: `claude auth login`, run by the owner in a terminal
-  (SETTINGS can open one with the command). ÆHub only asks
-  `claude auth status`, whose answer holds no secret, and keeps only
-  whether it is signed in and how.
+- **The sign-in**: SETTINGS starts `claude auth login --claudeai` locally
+  or shows the command to run on the host. ÆHub checks `claude auth status`
+  and keeps only whether the owner signed in and how.
 - **The requests**: each model turn of a run is one `claude -p` with no
   built-in tool (adapters/claude_code.py). ÆHub's API key for the
   `anthropic` provider is never passed to it, so the turn uses the plan.

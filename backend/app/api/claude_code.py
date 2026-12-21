@@ -8,9 +8,6 @@ GET  /api/models/claude-code         installed or not, its version, signed in
                                      and the sign-in command (`refresh=true`
                                      asks Claude Code again)
 POST /api/models/claude-code/login   start provider-owned sign-in (claude auth login --claudeai)
-
-Only the owner can start a local login. Remote clients receive the command
-to run on the provider's host. Credentials stay with the official program.
 """
 
 from __future__ import annotations

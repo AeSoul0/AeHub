@@ -9,9 +9,6 @@ GET  /api/models/gemini-plan         installed or not, its version, with a
                                      sign in (`refresh=true` asks the program
                                      again)
 POST /api/models/gemini-plan/login   start provider-owned sign-in (agy login)
-
-Only the owner can start a local login. Remote clients receive the command
-to run on the provider's host. Credentials stay with the official program.
 """
 
 from __future__ import annotations

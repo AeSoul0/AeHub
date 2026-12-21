@@ -1,6 +1,9 @@
 """
 @file backend/app/api/plan_login.py
 @description Provider-owned browser sign-in, terminal fallback and status handling for owner-managed CLI plans.
+
+Only the owner can start a local login. Remote clients receive the command
+to run on the provider's host. Credentials stay with the official program.
 """
 
 from __future__ import annotations

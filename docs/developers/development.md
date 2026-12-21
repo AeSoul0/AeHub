@@ -34,7 +34,9 @@ In `frontend/`, run `npm run format` to apply Prettier to source and tests. CI u
 
 [File size checks](../../scripts/check_file_sizes.py) limit handwritten frontend source to 400 lines per file and backend Python to 800. Both exception lists are empty. Keep related components, hooks and styles together. When moving a Python implementation, keep existing imports working as in [runtime_config.py](../../backend/app/core/runtime_config.py).
 
-The pages build on the shared components of `frontend/src/components/ui/` (Z2): `Card`, `Button` (variants go, danger, ok, link), `Badge` (tones ok, warn, bad, live), `Field`, `Check`, `Toggle` and `Dialog`. Their styles are in the `ui` cascade layer, so a page's own class on the same element always wins over them, whatever the order the CSS loads in. A section that reads from the backend shows the same three states everywhere, from `LoadState.tsx`: `Loading` (announced to screen readers), `Empty`, and `LoadError` with «Riprova» that reads again.
+Use [shared controls](../../frontend/src/components/ui/) for cards, buttons, badges, fields, toggles and dialogs. The `ui` cascade layer lets a page override their styles regardless of load order.
+
+For a single JSON resource, [useJsonView](../../frontend/src/lib/api/useJsonView.ts) defers the initial request and keeps the last successful response when a refresh fails. Pass a refresh key when a locale change affects the response. Await `refresh()` when the next action needs fresh data. It returns `null` on error. Use `Loading`, `Empty` and `LoadError` from `LoadState.tsx` for the corresponding states.
 
 The styles are CSS modules split by area. The Control Plane has `control.module.css` for what every page shares (page, heading, sections, rows, notes, tables), and `shell`, `runs`, `forms` and `lists` modules for the frame, the runs, the editors and the specific lists. The Nucleo has `nucleo.module.css` for its layout and `top`, `dock`, `stream` and `runs` modules. A class name is hashed per file, so a selector that ties two classes together (`.run .btn`) keeps both classes in the same module.
 
@@ -60,6 +62,8 @@ Keep expectations next to the scenario they describe. Choose the smallest setup 
 | Scenario | Shared setup |
 | --- | --- |
 | Agent runs | Use [scripted responses](../../tests/support/agent_test_data.py) with [isolated database tables](../../tests/support/db_test_data.py). The [gateway](../../tests/support/gateway_test_data.py) and [approval](../../tests/support/approval_test_data.py) helpers cover tool calls and decisions. |
+| Streaming replies | The [draft_events fixture](../../tests/agent_engine/conftest.py) records event types and payloads with the draft interval set to zero. Use it for ordering assertions. |
+| MCP services | [serve_mcp](../../tests/support/mcp_test_server.py) starts a loopback server and shuts it down when the test exits. Use `secure_server_app` for OAuth cases. |
 | Voice providers | [Voice test helpers](../../tests/support/voice_test_data.py) isolate the model directory, record cloud requests and check local playback. Each provider suite supplies its own settings, request format and refusal response. |
 | Subscription adapters | [CLI doubles](../../tests/support/plan_cli.py) simulate the provider programs. Check the streamed text, tool arguments and quota windows in the provider suite. |
 | Frontend | Start with [runs](../../frontend/tests/runFixtures.ts), [settings](../../frontend/tests/settingsFixtures.ts), [tools](../../frontend/tests/toolFixtures.ts) or [voice and delayed replies](../../frontend/tests/voiceFixtures.tsx). [stubFetch](../../frontend/tests/helpers.ts) defaults to HTTP 200 and rejects unexpected routes. |

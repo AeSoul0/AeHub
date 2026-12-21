@@ -8,9 +8,6 @@ GET  /api/models/vibe         installed or not, its version, with a key to
                               sign-in command (`refresh=true` asks Vibe
                               again)
 POST /api/models/vibe/login   start provider-owned sign-in (vibe-acp browser-auth or vibe --setup)
-
-Only the owner can start a local login. Remote clients receive the command
-to run on the provider's host. Credentials stay with the official program.
 """
 
 from __future__ import annotations
