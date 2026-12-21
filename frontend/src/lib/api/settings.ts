@@ -34,18 +34,24 @@ export type RoutedModel = Schemas["RoutedModel"];
 export type RoleName = keyof Schemas["RoleChains"];
 export type ProviderName = keyof Schemas["ProviderStates"];
 
-type CliPlan = "claude-code" | "gemini-plan" | "vibe";
-type CliPlanStatus<Plan extends CliPlan> =
-    paths[`/api/models/${Plan}`]["get"]["responses"][200]["content"]["application/json"];
-type CliPlanLogin<Plan extends CliPlan> =
-    paths[`/api/models/${Plan}/login`]["post"]["responses"][200]["content"]["application/json"];
+const cliPlanRoutes = {
+    "claude-code": { status: "/api/models/claude-code", login: "/api/models/claude-code/login" },
+    "gemini-plan": { status: "/api/models/gemini-plan", login: "/api/models/gemini-plan/login" },
+    vibe: { status: "/api/models/vibe", login: "/api/models/vibe/login" },
+} as const;
 
-export function cliPlanApi<Plan extends CliPlan>(plan: Plan) {
-    const endpoint = `/api/models/${plan}`;
+type CliPlanRoutes = typeof cliPlanRoutes;
+
+export function cliPlanApi<Plan extends keyof CliPlanRoutes>(plan: Plan) {
+    type Status =
+        paths[CliPlanRoutes[Plan]["status"]]["get"]["responses"][200]["content"]["application/json"];
+    type Login =
+        paths[CliPlanRoutes[Plan]["login"]]["post"]["responses"][200]["content"]["application/json"];
+    const { status, login } = cliPlanRoutes[plan];
     return {
         read: (refresh: boolean) =>
-            getJson<CliPlanStatus<Plan>>(endpoint, refresh ? { params: { refresh } } : undefined),
-        signIn: () => postJson<CliPlanLogin<Plan>>(`${endpoint}/login`, {}),
+            getJson<Status>(status, refresh ? { params: { refresh } } : undefined),
+        signIn: () => postJson<Login>(login, {}),
     };
 }
 

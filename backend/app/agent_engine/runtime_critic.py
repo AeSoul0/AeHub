@@ -181,7 +181,7 @@ class CriticMixin(RuntimeHost):
     ) -> Optional[_Ended]:
         max_attempts = run.max_attempts
 
-        def emit(event: str, attempt: int, **details: str) -> None:
+        def dispatch(event: str, attempt: int, **details: str) -> None:
             EventDispatcher().dispatch(
                 event,
                 run_id=run.run_id,
@@ -208,7 +208,7 @@ class CriticMixin(RuntimeHost):
 
             loop.agent_run.errors.append(loop.agent_run.error)
 
-            emit("checker.failed", loop.current_attempt, reason=loop.agent_run.error[:VERDICT_CHARS])
+            dispatch("checker.failed", loop.current_attempt, reason=loop.agent_run.error[:VERDICT_CHARS])
             self._save(loop)
 
             if retry:
@@ -221,8 +221,8 @@ class CriticMixin(RuntimeHost):
             "The previous result did not satisfy the checker criteria."
         )
 
-        emit("checker.rejected", loop.current_attempt, retry_instruction=loop.last_feedback[:VERDICT_CHARS])
-        emit("retry.requested", loop.current_attempt + 1)
+        dispatch("checker.rejected", loop.current_attempt, retry_instruction=loop.last_feedback[:VERDICT_CHARS])
+        dispatch("retry.requested", loop.current_attempt + 1)
         loop.current_attempt += 1
         loop.turn = 0
 

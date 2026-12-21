@@ -39,7 +39,7 @@ from typing import Any, Dict, List
 
 import desktop_harness as harness
 import pytest
-from desktop_browser import launch_chromium, localized_context
+from desktop_browser import browser_page, localized_context
 from desktop_export import interface_reply, serve_export
 
 WINDOWS = sys.platform == "win32"
@@ -140,20 +140,16 @@ REPLY_FIRST = """
 @harness.requires_browser()
 @pytest.mark.parametrize("order", ["as it comes", "reply first"])
 def test_the_control_plane_during_a_run_and_back_to_the_answer(tmp_path, order):
-    from playwright.sync_api import expect, sync_playwright
+    from playwright.sync_api import expect
 
     with ThinkingModel() as model:
         engine = harness.Engine(tmp_path, model, harness.EXPORT)
 
-        with harness.running_engine(engine), sync_playwright() as playwright:
-            browser = launch_chromium(playwright)
-            context = browser.new_context(viewport={"width": 1280, "height": 860})
-            if order == "reply first":
-                context.add_init_script(REPLY_FIRST)
-            context.add_init_script(harness.AGENT_ON)
-            page = context.new_page()
-            errors: List[str] = []
-            page.on("pageerror", lambda error: errors.append(str(error)))
+        init_script = (REPLY_FIRST if order == "reply first" else "") + harness.AGENT_ON
+        with (
+            harness.running_engine(engine),
+            browser_page("en", (1280, 860), init_script=init_script, set_language=False) as (_, page),
+        ):
             sent: List[str] = []
             page.on(
                 "request", lambda request: request.url.endswith("/api/orchestrator/ask") and sent.append(request.url)
@@ -194,10 +190,6 @@ def test_the_control_plane_during_a_run_and_back_to_the_answer(tmp_path, order):
                 expect(page.get_by_text("THINKING")).to_have_count(0, timeout=10_000)
             finally:
                 model.delay = 0
-                context.close()
-                browser.close()
-
-            assert errors == []
 
     harness.wait_for(lambda: not harness.pg_ctl_status(engine.data_dir) or None, 30, "Postgres to stop")
 

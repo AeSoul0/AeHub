@@ -35,7 +35,7 @@ from pathlib import Path
 from typing import Any, Dict, List
 
 import desktop_harness as harness
-from desktop_browser import launch_chromium
+from desktop_browser import browser_page
 
 WINDOWS = os.name == "nt"
 API_KEY = "test-anthropic-key-never-for-claude-code"
@@ -266,19 +266,15 @@ def test_a_run_on_the_claude_plan(tmp_path):
 @harness.requires_engine()
 @harness.requires_browser()
 def test_signing_in_from_settings(tmp_path):
-    from playwright.sync_api import expect, sync_playwright
+    from playwright.sync_api import expect
 
     folder = tmp_path / "claude-code"
     program = fake_claude(folder, signed_in=False)
 
     with harness.FakeModelServer() as model:
         engine = harness.Engine(tmp_path / "app", model, harness.EXPORT, env=plan_env(program))
-        with harness.running_engine(engine), sync_playwright() as playwright:
-            browser = launch_chromium(playwright)
-            context = browser.new_context(viewport={"width": 1280, "height": 860})
-            context.add_init_script(harness.AGENT_ON)
-            page = context.new_page()
-            try:
+        with harness.running_engine(engine):
+            with browser_page("en", (1280, 860), init_script=harness.AGENT_ON, set_language=False) as (_, page):
                 put = harness.onboard_page(page, engine)
                 page.goto(f"{engine.origin}/control-plane/settings")
                 card = page.get_by_role("region", name="Claude plan (Claude Code)")
@@ -313,26 +309,18 @@ def test_signing_in_from_settings(tmp_path):
                 expect(card.get_by_text("5 hours · 42% used")).to_be_visible(timeout=30_000)
                 card.scroll_into_view_if_needed()
                 card.screenshot(path=str(tmp_path / "claude-code-card-1280.png"))
-            finally:
-                context.close()
-                browser.close()
 
 
 @harness.requires_engine()
 @harness.requires_browser()
 def test_claude_code_missing(tmp_path):
-    from playwright.sync_api import expect, sync_playwright
+    from playwright.sync_api import expect
 
     missing = tmp_path / "nowhere" / ("claude.cmd" if WINDOWS else "claude")
     with harness.FakeModelServer() as model:
         engine = harness.Engine(tmp_path / "app", model, harness.EXPORT, env=plan_env(missing))
-        with harness.running_engine(engine), sync_playwright() as playwright:
-            browser = launch_chromium(playwright)
-            context = browser.new_context(viewport={"width": 360, "height": 780}, locale="it-IT")
-            context.add_init_script("try { localStorage.setItem('aehub.language', 'it'); } catch (e) {}")
-            context.add_init_script(harness.AGENT_ON)
-            page = context.new_page()
-            try:
+        with harness.running_engine(engine):
+            with browser_page("it", (360, 780), init_script=harness.AGENT_ON) as (context, page):
                 put = harness.onboard_page(page, engine)
                 put("/api/settings", {"values": {"AEHUB_UI_LANGUAGE": "it"}})
                 configured = use_plan(put)
@@ -354,9 +342,6 @@ def test_claude_code_missing(tmp_path):
                 assert width <= 360, width
                 card.scroll_into_view_if_needed()
                 card.screenshot(path=str(tmp_path / "claude-code-card-360-it.png"))
-            finally:
-                context.close()
-                browser.close()
 
 
 # MISTRAL WITH ITS KEY
