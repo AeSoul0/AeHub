@@ -28,7 +28,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any, Dict, List
 
 import desktop_harness as harness
-from desktop_browser import launch_page, screenshot
+from desktop_browser import browser_page, screenshot
 
 
 def _entry(provider: str, input_price: float, output_price: float) -> Dict[str, Any]:
@@ -216,7 +216,7 @@ TEXT = {
 @harness.requires_browser()
 @harness.window_sizes()
 def test_settings_shows_the_price_in_use_and_where_it_comes_from(tmp_path, language, size):
-    from playwright.sync_api import expect, sync_playwright
+    from playwright.sync_api import expect
 
     say = TEXT[language]
     with harness.FakeModelServer() as model, TableServer() as table:
@@ -224,11 +224,8 @@ def test_settings_shows_the_price_in_use_and_where_it_comes_from(tmp_path, langu
             tmp_path, model, harness.EXPORT, env={"AEHUB_PRICE_UPDATES": "on", "AEHUB_PRICE_CATALOG_URL": table.url}
         )
 
-        with harness.running_engine(engine), sync_playwright() as playwright:
-            errors: List[str] = []
-            browser, context, page = launch_page(playwright, language, size, errors)
-
-            try:
+        with harness.running_engine(engine):
+            with browser_page(language, size) as (context, page):
                 put = harness.onboard_page(page, engine)
                 _roles(put)
                 harness.set_language(context, engine, language)
@@ -252,10 +249,5 @@ def test_settings_shows_the_price_in_use_and_where_it_comes_from(tmp_path, langu
 
                 page.get_by_role("columnheader", name=say["in_use"]).scroll_into_view_if_needed()
                 screenshot(page, f"prices-{language}-{size[0]}.png")
-            finally:
-                context.close()
-                browser.close()
-
-            assert errors == []
 
     harness.wait_for(lambda: not harness.pg_ctl_status(engine.data_dir) or None, 30, "Postgres to stop")

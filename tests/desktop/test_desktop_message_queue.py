@@ -31,7 +31,7 @@ from concurrent.futures import ThreadPoolExecutor
 from typing import Any, Dict, List
 
 import desktop_harness as harness
-from desktop_browser import launch_page, screenshot
+from desktop_browser import browser_page, screenshot
 
 WINDOWS = sys.platform == "win32"
 NOTE = "Shorter, please"
@@ -144,16 +144,16 @@ TEXT = {
 @harness.requires_browser()
 @harness.window_sizes()
 def test_the_queue_survives_a_reload_paused_and_steer_reaches_the_answer(tmp_path, language, size):
-    from playwright.sync_api import expect, sync_playwright
+    from playwright.sync_api import expect
 
     say = TEXT[language]
     with WordsModel() as model:
         engine = harness.Engine(tmp_path, model, harness.EXPORT)
 
-        with harness.running_engine(engine), sync_playwright() as playwright:
-            errors: List[str] = []
-            browser, context, page = launch_page(playwright, language, size, errors, init_script=harness.AGENT_ON)
-
+        with (
+            harness.running_engine(engine),
+            browser_page(language, size, init_script=harness.AGENT_ON) as (context, page),
+        ):
             try:
                 harness.onboard_page(page, engine)
                 harness.set_language(context, engine, language)
@@ -223,9 +223,5 @@ def test_the_queue_survives_a_reload_paused_and_steer_reaches_the_answer(tmp_pat
                 screenshot(page, f"settings-{language}-{size[0]}.png")
             finally:
                 model.delay = 0
-                context.close()
-                browser.close()
-
-            assert errors == []
 
     harness.wait_for(lambda: not harness.pg_ctl_status(engine.data_dir) or None, 30, "Postgres to stop")

@@ -22,12 +22,12 @@ from __future__ import annotations
 
 import re
 from pathlib import Path
-from typing import Dict, List
+from typing import Dict
 
 import desktop_harness as harness
 import pytest
 from bundle_test_data import ROOT, WINDOWS_MAX_PATH, WINDOWS_RESOURCES, bundle_module, run_in_bundle
-from desktop_browser import launch_page, screenshot
+from desktop_browser import browser_page, screenshot
 
 TEXT: Dict[str, Dict[str, str]] = {
     "it": {"title": "GUIDA", "search": "Cerca nella guida", "contents": "In questa pagina", "pages": "Pagine"},
@@ -96,7 +96,7 @@ def test_no_page_is_too_long_for_windows_under_the_install_folder():
 @harness.requires_browser()
 @harness.window_sizes(tall=True)
 def test_the_guide_page_in_the_app(tmp_path, resources, language, size):
-    from playwright.sync_api import expect, sync_playwright
+    from playwright.sync_api import expect
 
     say = TEXT[language]
     home = tmp_path / "home di Renée Æ"
@@ -109,12 +109,8 @@ def test_the_guide_page_in_the_app(tmp_path, resources, language, size):
             harness.EXPORT,
             env={"HOME": str(home), "USERPROFILE": str(home), "AEHUB_DOCS_DIR": str(resources / "docs")},
         )
-        with harness.running_engine(engine), sync_playwright() as playwright:
-            errors: List[str] = []
-            dialogs: List[str] = []
-            browser, context, page = launch_page(playwright, language, size, errors, dialogs=dialogs)
-
-            try:
+        with harness.running_engine(engine):
+            with browser_page(language, size, check_dialogs=True) as (context, page):
                 page.goto(engine.launch_url)
                 page.wait_for_url(f"{engine.origin}/control-plane**")
                 harness.set_language(context, engine, language)
@@ -160,10 +156,5 @@ def test_the_guide_page_in_the_app(tmp_path, resources, language, size):
                 expect(page.get_by_role("alert")).to_be_visible(timeout=30_000)
 
                 assert model.requests == [], "reading the guide must not call a model"
-            finally:
-                context.close()
-                browser.close()
-
-            assert errors == [] and dialogs == []
 
     harness.wait_for(lambda: not harness.pg_ctl_status(engine.data_dir) or None, 30, "Postgres to stop")

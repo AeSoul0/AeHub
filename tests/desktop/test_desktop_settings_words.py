@@ -16,10 +16,10 @@ on a wide one.
 
 from __future__ import annotations
 
-from typing import Any, Dict, List
+from typing import Any, Dict
 
 import desktop_harness as harness
-from desktop_browser import launch_page, screenshot
+from desktop_browser import browser_page, screenshot
 
 TEXT: Dict[str, Dict[str, Any]] = {
     "it": {
@@ -77,21 +77,18 @@ TEXT: Dict[str, Dict[str, Any]] = {
 @harness.requires_browser()
 @harness.window_sizes(tall=True)
 def test_settings_in_everyday_words(tmp_path, language, size):
-    from playwright.sync_api import expect, sync_playwright
+    from playwright.sync_api import expect
 
     say = TEXT[language]
     with harness.FakeModelServer() as model:
         engine = harness.Engine(tmp_path, model, harness.EXPORT)
-        with harness.running_engine(engine), sync_playwright() as playwright:
-            errors: List[str] = []
-            dialogs: List[str] = []
-            browser, context, page = launch_page(playwright, language, size, errors, dialogs=dialogs)
+        with harness.running_engine(engine):
+            with browser_page(language, size, check_dialogs=True) as (context, page):
 
-            def stored(name: str) -> Dict[str, Any]:
-                settings = context.request.get(f"{engine.origin}/api/settings").json()["settings"]
-                return next(field for field in settings if field["name"] == name)
+                def stored(name: str) -> Dict[str, Any]:
+                    settings = context.request.get(f"{engine.origin}/api/settings").json()["settings"]
+                    return next(field for field in settings if field["name"] == name)
 
-            try:
                 page.goto(engine.launch_url)
                 page.wait_for_url(f"{engine.origin}/control-plane**")
                 harness.set_language(context, engine, language)
@@ -141,10 +138,5 @@ def test_settings_in_everyday_words(tmp_path, language, size):
                 screenshot(
                     advanced, f"settings-advanced-{language}-{size[0]}.png", static_header=page, animations="disabled"
                 )
-            finally:
-                context.close()
-                browser.close()
-
-            assert errors == [] and dialogs == []
 
     harness.wait_for(lambda: not harness.pg_ctl_status(engine.data_dir) or None, 30, "Postgres to stop")

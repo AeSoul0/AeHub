@@ -19,10 +19,10 @@ wide one.
 
 from __future__ import annotations
 
-from typing import Dict, List
+from typing import Dict
 
 import desktop_harness as harness
-from desktop_browser import launch_page, screenshot
+from desktop_browser import browser_page, screenshot
 
 TEXT: Dict[str, Dict[str, str]] = {
     "it": {
@@ -64,7 +64,7 @@ TEXT: Dict[str, Dict[str, str]] = {
 @harness.requires_browser()
 @harness.window_sizes(tall=True)
 def test_slash_commands_run_with_no_model(tmp_path, language, size):
-    from playwright.sync_api import expect, sync_playwright
+    from playwright.sync_api import expect
 
     say = TEXT[language]
     home = tmp_path / "home di Renée Æ"
@@ -72,14 +72,8 @@ def test_slash_commands_run_with_no_model(tmp_path, language, size):
 
     with harness.FakeModelServer() as model:
         engine = harness.Engine(tmp_path, model, harness.EXPORT, env={"HOME": str(home), "USERPROFILE": str(home)})
-        with harness.running_engine(engine), sync_playwright() as playwright:
-            errors: List[str] = []
-            dialogs: List[str] = []
-            browser, context, page = launch_page(
-                playwright, language, size, errors, dialogs=dialogs, init_script=harness.AGENT_ON
-            )
-
-            try:
+        with harness.running_engine(engine):
+            with browser_page(language, size, check_dialogs=True, init_script=harness.AGENT_ON) as (context, page):
                 page.goto(engine.launch_url)
                 page.wait_for_url(f"{engine.origin}/control-plane**")
                 # No model: no role, no key. Only the language is set.
@@ -138,10 +132,5 @@ def test_slash_commands_run_with_no_model(tmp_path, language, size):
                 expect(command).to_have_value("")
 
                 assert model.requests == [], "a slash command must not call a model"
-            finally:
-                context.close()
-                browser.close()
-
-            assert errors == [] and dialogs == []
 
     harness.wait_for(lambda: not harness.pg_ctl_status(engine.data_dir) or None, 30, "Postgres to stop")

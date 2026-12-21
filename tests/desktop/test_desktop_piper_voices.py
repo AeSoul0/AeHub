@@ -29,7 +29,7 @@ from typing import Any, Dict, Iterator, List
 
 import desktop_harness as harness
 import pytest
-from desktop_browser import launch_page, screenshot
+from desktop_browser import browser_page, screenshot
 
 MODEL = bytes(range(256)) * 1600  # 400 KB
 CONFIG = json.dumps({"audio": {"sample_rate": 22050}, "espeak": {"voice": "it"}}).encode()
@@ -182,7 +182,7 @@ def _on_disk(folder: Path) -> List[str]:
 @harness.requires_browser()
 @harness.window_sizes(tall=True)
 def test_browse_download_cancel_use_and_delete_piper_voices(tmp_path, hugging_face, language, size):
-    from playwright.sync_api import expect, sync_playwright
+    from playwright.sync_api import expect
 
     say = TEXT[language]
     voices = tmp_path / "Voci di Renée Æ" / "voice"
@@ -199,16 +199,13 @@ def test_browse_download_cancel_use_and_delete_piper_voices(tmp_path, hugging_fa
             harness.EXPORT,
             env={"AEHUB_PIPER_VOICES_URL": hugging_face.base, "AEHUB_VOICE_MODELS_DIR": str(voices)},
         )
-        with harness.running_engine(engine), sync_playwright() as playwright:
-            errors: List[str] = []
-            dialogs: List[str] = []
-            browser, context, page = launch_page(playwright, language, size, errors, dialogs=dialogs)
+        with harness.running_engine(engine):
+            with browser_page(language, size, check_dialogs=True) as (context, page):
 
-            def setting(name: str) -> str:
-                view = context.request.get(f"{engine.origin}/api/settings").json()
-                return next(item["value"] for item in view["settings"] if item["name"] == name)
+                def setting(name: str) -> str:
+                    view = context.request.get(f"{engine.origin}/api/settings").json()
+                    return next(item["value"] for item in view["settings"] if item["name"] == name)
 
-            try:
                 harness.onboard_page(page, engine)
                 harness.set_language(context, engine, language)
 
@@ -268,10 +265,5 @@ def test_browse_download_cancel_use_and_delete_piper_voices(tmp_path, hugging_fa
                 ask.get_by_role("button", name=say["removeButton"], exact=True).click()
                 expect(card.get_by_text(say["removed"].format("it_IT-riccardo-x_low"))).to_be_visible(timeout=30_000)
                 assert _on_disk(piper) == ["voices.json"]
-            finally:
-                context.close()
-                browser.close()
-
-            assert errors == [] and dialogs == []
 
     harness.wait_for(lambda: not harness.pg_ctl_status(engine.data_dir) or None, 30, "Postgres to stop")

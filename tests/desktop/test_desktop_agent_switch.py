@@ -29,10 +29,10 @@ PostgreSQL with pgvector, like the experience suite.
 from __future__ import annotations
 
 import json
-from typing import Any, Dict, List
+from typing import Any, Dict
 
 import desktop_harness as harness
-from desktop_browser import launch_page, screenshot
+from desktop_browser import browser_page, screenshot
 
 
 class TalkingModel(harness.FakeModelServer):
@@ -83,17 +83,14 @@ TEXT = {
 @harness.requires_browser()
 @harness.window_sizes()
 def test_chat_by_default_the_proposal_and_the_switch(tmp_path, language, size):
-    from playwright.sync_api import expect, sync_playwright
+    from playwright.sync_api import expect
 
     say = TEXT[language]
     with TalkingModel() as model:
         engine = harness.Engine(tmp_path, model, harness.EXPORT)
 
-        with harness.running_engine(engine), sync_playwright() as playwright:
-            errors: List[str] = []
-            browser, context, page = launch_page(playwright, language, size, errors)
-
-            try:
+        with harness.running_engine(engine):
+            with browser_page(language, size) as (context, page):
                 harness.onboard_page(page, engine)
                 harness.set_language(context, engine, language)
 
@@ -164,10 +161,5 @@ def test_chat_by_default_the_proposal_and_the_switch(tmp_path, language, size):
                 expect(page.get_by_text(say["after"][-12:]).last).to_be_visible(timeout=60_000)
                 expect(card).to_have_count(0)
                 screenshot(page, f"agent-switch-on-{language}-{size[0]}.png")
-            finally:
-                context.close()
-                browser.close()
-
-            assert errors == []
 
     harness.wait_for(lambda: not harness.pg_ctl_status(engine.data_dir) or None, 30, "Postgres to stop")

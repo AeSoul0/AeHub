@@ -22,11 +22,11 @@ import re
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from typing import Any, Dict, Iterator, List
+from typing import Any, Dict, Iterator
 
 import desktop_harness as harness
 import pytest
-from desktop_browser import launch_page, screenshot
+from desktop_browser import browser_page, screenshot
 
 
 def _skill(name: str, description: str) -> str:
@@ -165,7 +165,7 @@ TEXT: Dict[str, Dict[str, Any]] = {
 @harness.requires_browser()
 @harness.window_sizes(tall=True)
 def test_browse_install_cancel_and_uninstall_a_plugin(tmp_path, github, language, size):
-    from playwright.sync_api import expect, sync_playwright
+    from playwright.sync_api import expect
 
     say = TEXT[language]
     with harness.FakeModelServer() as model:
@@ -175,12 +175,8 @@ def test_browse_install_cancel_and_uninstall_a_plugin(tmp_path, github, language
             harness.EXPORT,
             env={"AEHUB_SKILL_HUB_RAW": f"{github.origin}/raw", "AEHUB_SKILL_HUB_API": f"{github.origin}/api"},
         )
-        with harness.running_engine(engine), sync_playwright() as playwright:
-            errors: List[str] = []
-            dialogs: List[str] = []
-            browser, context, page = launch_page(playwright, language, size, errors, dialogs=dialogs)
-
-            try:
+        with harness.running_engine(engine):
+            with browser_page(language, size, check_dialogs=True) as (context, page):
                 harness.onboard_page(page, engine)
                 harness.set_language(context, engine, language)
 
@@ -226,10 +222,5 @@ def test_browse_install_cancel_and_uninstall_a_plugin(tmp_path, github, language
                 ask.get_by_role("button", name=say["uninstall"]).click()
                 expect(page.get_by_text(say["removed"])).to_be_visible(timeout=30_000)
                 assert context.request.get(f"{engine.origin}/api/skills").json()["skills"] == []
-            finally:
-                context.close()
-                browser.close()
-
-            assert errors == [] and dialogs == []
 
     harness.wait_for(lambda: not harness.pg_ctl_status(engine.data_dir) or None, 30, "Postgres to stop")

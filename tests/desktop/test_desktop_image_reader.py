@@ -31,7 +31,7 @@ from pathlib import Path
 from typing import Any, Dict, List
 
 import desktop_harness as harness
-from desktop_browser import launch_page, screenshot
+from desktop_browser import browser_page, screenshot
 
 PNG = base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRroAAAAASUVORK5CYII=")
 BLIND = "mistral-text-only"
@@ -139,7 +139,7 @@ def test_the_route_and_an_image_named_for_a_model_that_cannot_read_it(tmp_path):
 @harness.requires_browser()
 @harness.window_sizes()
 def test_the_nucleo_warns_before_an_image_goes_to_a_model_that_cannot_read_it(tmp_path, language, size):
-    from playwright.sync_api import expect, sync_playwright
+    from playwright.sync_api import expect
 
     image = tmp_path / "holiday.png"
     image.write_bytes(PNG)
@@ -148,13 +148,8 @@ def test_the_nucleo_warns_before_an_image_goes_to_a_model_that_cannot_read_it(tm
 
     with MistralServer() as model:
         engine = _engine(tmp_path, model)
-        with harness.running_engine(engine), sync_playwright() as playwright:
-            errors: List[str] = []
-            browser, context, page = launch_page(
-                playwright, language, size, errors, init_script=harness.AGENT_ON, set_language=False
-            )
-
-            try:
+        with harness.running_engine(engine):
+            with browser_page(language, size, init_script=harness.AGENT_ON, set_language=False) as (context, page):
                 put = harness.onboard_page(page, engine)
                 put("/api/settings", {"values": {"AEHUB_UI_LANGUAGE": language}})
                 put("/api/settings", _roles(f"mistral:{BLIND}"))
@@ -184,10 +179,5 @@ def test_the_nucleo_warns_before_an_image_goes_to_a_model_that_cannot_read_it(tm
                 put("/api/settings", _roles(f"mistral:{SEES}"))
                 command.fill("What is in this picture, please?")
                 expect(warning).to_have_count(0, timeout=10_000)
-            finally:
-                context.close()
-                browser.close()
-
-            assert errors == []
 
     harness.wait_for(lambda: not harness.pg_ctl_status(engine.data_dir) or None, 30, "Postgres to stop")

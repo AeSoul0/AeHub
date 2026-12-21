@@ -9,10 +9,8 @@ names no token. Italian on a narrow window, English on a wide one.
 
 from __future__ import annotations
 
-from typing import List
-
 import desktop_harness as harness
-from desktop_browser import launch_page, screenshot
+from desktop_browser import browser_page, screenshot
 
 TEXT = {
     "it": {
@@ -44,16 +42,14 @@ AMBER = """() => {
 @harness.requires_browser()
 @harness.window_sizes()
 def test_the_connections_card_offers_plain_connect_buttons(tmp_path, language, size):
-    from playwright.sync_api import expect, sync_playwright
+    from playwright.sync_api import expect
 
     say = TEXT[language]
     with harness.FakeModelServer() as model:
         engine = harness.Engine(tmp_path, model, harness.EXPORT)
 
-        with harness.running_engine(engine), sync_playwright() as playwright:
-            errors: List[str] = []
-            browser, context, page = launch_page(playwright, language, size, errors)
-            try:
+        with harness.running_engine(engine):
+            with browser_page(language, size) as (context, page):
                 page.goto(engine.launch_url)
                 page.wait_for_url(f"{engine.origin}/control-plane**")
                 harness.set_language(context, engine, language)
@@ -82,10 +78,5 @@ def test_the_connections_card_offers_plain_connect_buttons(tmp_path, language, s
                 # Nothing on the page reads like a token.
                 body = page.content().lower()
                 assert "access_token" not in body and "refresh_token" not in body
-            finally:
-                context.close()
-                browser.close()
-
-            assert errors == []
 
     harness.wait_for(lambda: not harness.pg_ctl_status(engine.data_dir) or None, 30, "Postgres to stop")

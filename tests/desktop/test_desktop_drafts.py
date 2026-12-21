@@ -21,10 +21,10 @@ from __future__ import annotations
 
 import json
 import re
-from typing import Any, Dict, List
+from typing import Any, Dict
 
 import desktop_harness as harness
-from desktop_browser import launch_page, screenshot
+from desktop_browser import browser_page, screenshot
 
 ASKED_NAME = "Résumé: piano?.md"
 CLEAN_NAME = "Résumé_ piano_.md"
@@ -97,7 +97,7 @@ TEXT: Dict[str, Dict[str, str]] = {
 @harness.requires_browser()
 @harness.window_sizes(tall=True)
 def test_a_models_file_is_a_draft_until_saved(tmp_path, language, size):
-    from playwright.sync_api import expect, sync_playwright
+    from playwright.sync_api import expect
 
     say = TEXT[language]
     home = tmp_path / "home di Renée Æ"
@@ -106,14 +106,8 @@ def test_a_models_file_is_a_draft_until_saved(tmp_path, language, size):
 
     with DraftModel() as model:
         engine = harness.Engine(tmp_path, model, harness.EXPORT, env={"HOME": str(home), "USERPROFILE": str(home)})
-        with harness.running_engine(engine), sync_playwright() as playwright:
-            errors: List[str] = []
-            dialogs: List[str] = []
-            browser, context, page = launch_page(
-                playwright, language, size, errors, dialogs=dialogs, init_script=harness.AGENT_ON
-            )
-
-            try:
+        with harness.running_engine(engine):
+            with browser_page(language, size, check_dialogs=True, init_script=harness.AGENT_ON) as (context, page):
                 harness.onboard_page(page, engine)
                 harness.set_language(context, engine, language)
 
@@ -167,10 +161,5 @@ def test_a_models_file_is_a_draft_until_saved(tmp_path, language, size):
                 expect(page.get_by_text(say["none"])).to_be_visible()
                 assert list((engine.data_dir / "drafts").rglob("*.md")) == []
                 assert len(list(downloads.iterdir())) == 2
-            finally:
-                context.close()
-                browser.close()
-
-            assert errors == [] and dialogs == []
 
     harness.wait_for(lambda: not harness.pg_ctl_status(engine.data_dir) or None, 30, "Postgres to stop")

@@ -5,6 +5,8 @@
 
 import json
 import os
+from collections.abc import Iterator
+from contextlib import closing, contextmanager
 from pathlib import Path
 from typing import Any
 
@@ -31,26 +33,37 @@ def localized_context(browser: Any, language: str, size: tuple[int, int], *, set
     return context
 
 
-def launch_page(
-    playwright: Any,
+@contextmanager
+def browser_page(
     language: str,
     size: tuple[int, int],
-    errors: list[str],
     *,
-    dialogs: list[str] | None = None,
+    check_dialogs: bool = False,
     init_script: str = "",
     set_language: bool = True,
-) -> tuple[Any, Any, Any]:
-    """Start an isolated browser, apply preferences before navigation and collect page failures."""
-    browser = launch_chromium(playwright)
-    context = localized_context(browser, language, size, set_language=set_language)
-    if init_script:
-        context.add_init_script(init_script)
-    page = context.new_page()
-    page.on("pageerror", lambda error: errors.append(str(error)))
-    if dialogs is not None:
-        page.on("dialog", lambda dialog: (dialogs.append(dialog.message), dialog.dismiss()))
-    return browser, context, page
+) -> Iterator[tuple[Any, Any]]:
+    """Run one desktop scenario in a fresh browser and check page failures after teardown."""
+    from playwright.sync_api import sync_playwright
+
+    errors: list[str] = []
+    dialogs: list[str] = []
+    with sync_playwright() as playwright, closing(launch_chromium(playwright)) as browser:
+        with closing(localized_context(browser, language, size, set_language=set_language)) as context:
+            if init_script:
+                context.add_init_script(init_script)
+            page = context.new_page()
+            page.on("pageerror", lambda error: errors.append(str(error)))
+            if check_dialogs:
+                page.on("dialog", lambda dialog: (dialogs.append(dialog.message), dialog.dismiss()))
+            # Settings suggests public models even without a key. These scenarios use local models.
+            page.route(
+                "**/api/settings/provider-models/openrouter",
+                lambda route: route.fulfill(json={"provider": "openrouter", "models": []}),
+            )
+            yield context, page
+
+    assert errors == []
+    assert dialogs == []
 
 
 def screenshot(target: Any, name: str, *, static_header: Any = None, **options: Any) -> None:

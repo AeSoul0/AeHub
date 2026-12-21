@@ -28,7 +28,7 @@ import json
 from typing import Any, Dict, List
 
 import desktop_harness as harness
-from desktop_browser import launch_page, screenshot
+from desktop_browser import browser_page, screenshot
 
 OTHER = "desk-other"
 SMALL = "desk-small"
@@ -180,17 +180,14 @@ TEXT = {
 @harness.requires_browser()
 @harness.window_sizes()
 def test_the_model_is_chosen_in_the_nucleo_and_the_conversation_shows_where_it_changed(tmp_path, language, size):
-    from playwright.sync_api import expect, sync_playwright
+    from playwright.sync_api import expect
 
     say = TEXT[language]
     with TalkingModel() as model:
         engine = harness.Engine(tmp_path, model, harness.EXPORT)
 
-        with harness.running_engine(engine), sync_playwright() as playwright:
-            errors: List[str] = []
-            browser, context, page = launch_page(playwright, language, size, errors, init_script=harness.AGENT_ON)
-
-            try:
+        with harness.running_engine(engine):
+            with browser_page(language, size, init_script=harness.AGENT_ON) as (context, page):
                 _chains(harness.onboard_page(page, engine))
                 harness.set_language(context, engine, language)
 
@@ -231,10 +228,5 @@ def test_the_model_is_chosen_in_the_nucleo_and_the_conversation_shows_where_it_c
                 expect(before).to_be_visible(timeout=30_000)
                 before.scroll_into_view_if_needed()
                 screenshot(page, f"model-history-{language}-{size[0]}.png")
-            finally:
-                context.close()
-                browser.close()
-
-            assert errors == []
 
     harness.wait_for(lambda: not harness.pg_ctl_status(engine.data_dir) or None, 30, "Postgres to stop")
