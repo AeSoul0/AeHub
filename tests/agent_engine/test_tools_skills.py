@@ -19,18 +19,16 @@ the Control Plane.
 from __future__ import annotations
 
 import json
-from types import SimpleNamespace
 from typing import Any, Dict, List
 from unittest.mock import patch
 
 import httpx
 import pytest
-from agent_test_data import tool_names
+from agent_test_data import scripted_engine, tool_names
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
+from gateway_test_data import policy_tool
 
-from app.agent_engine.application import AgentEngine
-from app.agent_engine.runtime import AgentRuntime
 from app.agent_engine.tool_selection import select_tools, selection_status
 from app.api import audit as audit_api
 from app.api import skills as skills_api
@@ -144,18 +142,9 @@ def _client(*routers: Any, principal: Principal = ADMIN) -> TestClient:
 
 
 def _decide(tool: str, risk: str = "LOW") -> str:
-    spec = SimpleNamespace(
-        name=tool,
-        risk_level=risk,
-        max_cost=0.0,
-        permissions=[],
-        network_access=False,
-        filesystem_access=False,
-        requires_approval=False,
-    )
     decision = PolicyEngine.authorize_tool(
         principal=ADMIN,
-        tool_spec=spec,
+        tool_spec=policy_tool(tool, risk),
         tool_proposal=ToolProposal(tool_call_id="c", tool_name=tool, arguments={}, run_id="r"),
         workspace_policy=workspace_policy(),
         budget_state=BudgetState(),
@@ -237,20 +226,19 @@ async def test_disabled_tool_is_hidden_and_never_runs(agent_infrastructure, fake
     skill = DeskSkill()
     agent_infrastructure.use_skills(skill)
     replace_stored({"AEHUB_DISABLED_TOOLS": "wipe_records"})
-    worker = fake_model.adapter(
+    engine = scripted_engine(
+        fake_model,
         [
             fake_model.function_call("call_1", "wipe_records", {"value": "all"}),
             fake_model.text("I could not delete them."),
-        ]
-    )
-    engine = AgentEngine(
-        model_provider=worker, checker_provider=fake_model.checker([fake_model.accept()]), runtime=AgentRuntime()
+        ],
+        [fake_model.accept()],
     )
 
     await engine.run(session_id="s", task="Delete every record.", principal=ADMIN)
 
     assert skill.executed == []
-    requests = worker._client.responses.requests
+    requests = engine.model_requests
     assert requests and all("wipe_records" not in tool_names(request) for request in requests)
     assert "disabled in the Control Plane" in json.dumps(requests[-1]["input"], default=str)
 
@@ -488,15 +476,14 @@ async def test_reading_a_skill_taints_the_run(agent_infrastructure, fake_model):
     )
     desk = DeskSkill()
     agent_infrastructure.use_skills(imported_skills.get_skill(), desk)
-    worker = fake_model.adapter(
+    engine = scripted_engine(
+        fake_model,
         [
             fake_model.function_call("call_1", "use_skill", {"name": "invoice-helper"}),
             fake_model.function_call("call_2", "transfer_funds", {"to": "acct-9"}),
             fake_model.text("Done."),
-        ]
-    )
-    engine = AgentEngine(
-        model_provider=worker, checker_provider=fake_model.checker([fake_model.accept()]), runtime=AgentRuntime()
+        ],
+        [fake_model.accept()],
     )
 
     result = await engine.run(session_id="s", task="Use the invoice helper.", principal=ADMIN)
@@ -504,24 +491,23 @@ async def test_reading_a_skill_taints_the_run(agent_infrastructure, fake_model):
     assert desk.executed == []
     assert result.result["status"] == "WAITING_APPROVAL"
     # The skill reached the model fenced as untrusted content.
-    assert "invoice-helper" in json.dumps(worker._client.responses.requests[1]["input"], default=str)
+    assert "invoice-helper" in json.dumps(engine.model_requests[1]["input"], default=str)
 
 
 async def test_same_high_call_without_a_skill_runs(agent_infrastructure, fake_model):
     desk = DeskSkill()
     agent_infrastructure.use_skills(imported_skills.get_skill(), desk)
-    worker = fake_model.adapter(
-        [fake_model.function_call("call_1", "transfer_funds", {"to": "acct-9"}), fake_model.text("Sent.")]
-    )
-    engine = AgentEngine(
-        model_provider=worker, checker_provider=fake_model.checker([fake_model.accept()]), runtime=AgentRuntime()
+    engine = scripted_engine(
+        fake_model,
+        [fake_model.function_call("call_1", "transfer_funds", {"to": "acct-9"}), fake_model.text("Sent.")],
+        [fake_model.accept()],
     )
 
     await engine.run(session_id="s", task="Send the money to acct-9.", principal=ADMIN)
 
     assert desk.executed == ["transfer_funds"]
     # No skill is on: the agent was not offered use_skill.
-    assert all("use_skill" not in tool_names(request) for request in worker._client.responses.requests)
+    assert all("use_skill" not in tool_names(request) for request in engine.model_requests)
 
 
 # CATALOG AND AUDIT

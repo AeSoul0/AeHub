@@ -60,6 +60,7 @@ Keep expectations next to the scenario they describe. Choose the smallest setup 
 | Scenario | Shared setup |
 | --- | --- |
 | Agent runs | Use [scripted responses](../../tests/support/agent_test_data.py) with [isolated database tables](../../tests/support/db_test_data.py). The [gateway](../../tests/support/gateway_test_data.py) and [approval](../../tests/support/approval_test_data.py) helpers cover tool calls and decisions. |
+| Voice providers | [Voice test helpers](../../tests/support/voice_test_data.py) isolate the model directory, record cloud requests and check local playback. Each provider suite supplies its own settings, request format and refusal response. |
 | Subscription adapters | [CLI doubles](../../tests/support/plan_cli.py) simulate the provider programs. Check the streamed text, tool arguments and quota windows in the provider suite. |
 | Frontend | Start with [runs](../../frontend/tests/runFixtures.ts), [settings](../../frontend/tests/settingsFixtures.ts), [tools](../../frontend/tests/toolFixtures.ts) or [voice and delayed replies](../../frontend/tests/voiceFixtures.tsx). [stubFetch](../../frontend/tests/helpers.ts) defaults to HTTP 200 and rejects unexpected routes. |
 | Desktop layout and interaction | Use the [static export](../../tests/support/desktop_export.py) with [localized Chromium windows](../../tests/support/desktop_browser.py) for tests with local API replies. |

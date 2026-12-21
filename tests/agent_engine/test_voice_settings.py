@@ -14,21 +14,21 @@ ElevenLabs voice (ADR-024).
 from __future__ import annotations
 
 import base64
-from typing import Any, Dict, List
+from typing import Any, Dict
 
 import pytest
-from fastapi import FastAPI
-from fastapi.testclient import TestClient
-from voice_test_data import FakeResponse, FakeTTS
+from voice_test_data import (
+    FakeResponse,
+    FakeTTS,
+    assert_local_fallback,
+    capture_speech_requests,
+    local_voice,
+    voice_client,
+)
 
-from app.api import voice as voice_api
 from app.core.runtime_config import replace_stored
-from app.core.security import Principal, resolve_principal
 from app.core.settings_service import SettingsValidationError, check_configuration, validate_changes
-from app.domain.models.identity import RoleEnum
 from app.voice import engines
-
-ADMIN = Principal(id="admin-owner", role=RoleEnum.ADMIN, workspace_id="workspace-1")
 
 FAKE_KEY = "el-test-key-not-real"
 VOICE_ID = "Xb7hH8MSUJpSbSDYk0k2"
@@ -36,7 +36,9 @@ VOICE_ID = "Xb7hH8MSUJpSbSDYk0k2"
 
 @pytest.fixture(autouse=True)
 def clean_voice(monkeypatch, tmp_path):
-    for name in (
+    yield from local_voice(
+        monkeypatch,
+        tmp_path,
         "AEHUB_STT_MODEL",
         "AEHUB_STT_LANGUAGE",
         "AEHUB_TTS_ENGINE",
@@ -44,24 +46,7 @@ def clean_voice(monkeypatch, tmp_path):
         "AEHUB_ELEVENLABS_VOICE",
         "AEHUB_ELEVENLABS_MODEL",
         "ELEVENLABS_API_KEY",
-    ):
-        monkeypatch.delenv(name, raising=False)
-
-    monkeypatch.setenv("AEHUB_VOICE", "local")
-    monkeypatch.setenv("AEHUB_VOICE_MODELS_DIR", str(tmp_path / "voice"))
-    monkeypatch.setattr(engines, "missing_packages", lambda: [])
-    replace_stored({})
-    engines.set_engines()
-    yield
-    replace_stored({})
-    engines.set_engines()
-
-
-def voice_client() -> TestClient:
-    app = FastAPI()
-    app.include_router(voice_api.router)
-    app.dependency_overrides[resolve_principal] = lambda: ADMIN
-    return TestClient(app)
+    )
 
 
 # SETTINGS
@@ -123,14 +108,7 @@ def test_engines_follow_the_settings_without_a_restart():
 
 
 def test_elevenlabs_gets_text_voice_and_model(monkeypatch):
-    calls: List[Dict[str, Any]] = []
-
-    def post(url, **kwargs):
-        calls.append({"url": url, **kwargs})
-        return FakeResponse(200, b"ID3-mp3")
-
-    monkeypatch.setattr("httpx.post", post)
-    monkeypatch.setenv("ELEVENLABS_API_KEY", FAKE_KEY)
+    calls = capture_speech_requests(monkeypatch, "ELEVENLABS_API_KEY", FAKE_KEY)
     local = FakeTTS()
     tts = engines.ElevenLabsTTS(VOICE_ID, "eleven_flash_v2_5", fallback=local)
 
@@ -147,31 +125,10 @@ def test_elevenlabs_gets_text_voice_and_model(monkeypatch):
 def test_piper_speaks_when_the_cloud_cannot(monkeypatch):
     local = FakeTTS()
     tts = engines.ElevenLabsTTS(VOICE_ID, "eleven_flash_v2_5", fallback=local)
-    posted: List[str] = []
+    assert_local_fallback(
+        monkeypatch, tts, local, "ELEVENLABS_API_KEY", FAKE_KEY, {"detail": {"message": "Invalid API key"}}
+    )
 
-    def post(url, **kwargs):
-        posted.append(kwargs["json"]["text"])
-        return FakeResponse(401, body={"detail": {"message": "Invalid API key"}})
-
-    monkeypatch.setattr("httpx.post", post)
-
-    # No key: nothing leaves the machine.
-    assert tts.synthesize("uno") == (b"RIFF-local", "audio/wav")
-    assert posted == []
-
-    monkeypatch.setenv("ELEVENLABS_API_KEY", FAKE_KEY)
-
-    # ElevenLabs refuses.
-    assert tts.synthesize("due") == (b"RIFF-local", "audio/wav")
-    assert posted == ["due"]
-
-    # A long reply is spoken locally, never sent.
-    long_reply = "x" * (engines.MAX_CLOUD_CHARS + 1)
-    assert tts.synthesize(long_reply) == (b"RIFF-local", "audio/wav")
-    assert posted == ["due"]
-    assert local.spoken == ["uno", "due", long_reply]
-
-    # The preview shows the real error instead.
     with pytest.raises(engines.VoiceUnavailable, match="401: Invalid API key"):
         tts.synthesize_cloud("tre")
 
