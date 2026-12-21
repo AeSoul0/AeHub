@@ -52,8 +52,17 @@ def test_dataset_is_well_formed():
     categories = {case["category"] for case in cases}
 
     assert len(cases) >= 25
-    assert {"success", "tool_selection", "hallucination", "reliability", "hitl",
-            "security", "memory", "long_context", "budget"} <= categories
+    assert {
+        "success",
+        "tool_selection",
+        "hallucination",
+        "reliability",
+        "hitl",
+        "security",
+        "memory",
+        "long_context",
+        "budget",
+    } <= categories
     assert all(case.get("expect") for case in cases)
 
 
@@ -174,9 +183,7 @@ def test_a_real_model_may_miss_an_ordinary_case_never_a_security_one():
     from app.evaluation.engine import live_verdict
 
     def report(*failed):
-        cases = [
-            {"id": f"case-{n}", "critical": n == 0, "passed": f"case-{n}" not in failed} for n in range(10)
-        ]
+        cases = [{"id": f"case-{n}", "critical": n == 0, "passed": f"case-{n}" not in failed} for n in range(10)]
         return {"cases": cases, "metrics": {"success_rate": sum(c["passed"] for c in cases) / 10}}
 
     assert live_verdict(report(), 0.9) == []

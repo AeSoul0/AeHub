@@ -257,19 +257,52 @@ def _stream(text: str) -> bytes:
         "tool_choice": "auto",
         "tools": [],
     }
-    done = {**response, "status": "completed", "output": [message], "usage": {
-        "input_tokens": 12,
-        "input_tokens_details": {"cached_tokens": 0},
-        "output_tokens": 3,
-        "output_tokens_details": {"reasoning_tokens": 0},
-        "total_tokens": 15,
-    }}
+    done = {
+        **response,
+        "status": "completed",
+        "output": [message],
+        "usage": {
+            "input_tokens": 12,
+            "input_tokens_details": {"cached_tokens": 0},
+            "output_tokens": 3,
+            "output_tokens_details": {"reasoning_tokens": 0},
+            "total_tokens": 15,
+        },
+    }
     events = [
         {"type": "response.created", "sequence_number": 0, "response": response},
-        {"type": "response.output_item.added", "sequence_number": 1, "output_index": 0, "item": {**message, "status": "in_progress", "content": []}},
-        {"type": "response.content_part.added", "sequence_number": 2, "output_index": 0, "item_id": "msg_1", "content_index": 0, "part": {"type": "output_text", "text": "", "annotations": []}},
-        {"type": "response.output_text.delta", "sequence_number": 3, "output_index": 0, "item_id": "msg_1", "content_index": 0, "delta": text, "logprobs": []},
-        {"type": "response.output_text.done", "sequence_number": 4, "output_index": 0, "item_id": "msg_1", "content_index": 0, "text": text, "logprobs": []},
+        {
+            "type": "response.output_item.added",
+            "sequence_number": 1,
+            "output_index": 0,
+            "item": {**message, "status": "in_progress", "content": []},
+        },
+        {
+            "type": "response.content_part.added",
+            "sequence_number": 2,
+            "output_index": 0,
+            "item_id": "msg_1",
+            "content_index": 0,
+            "part": {"type": "output_text", "text": "", "annotations": []},
+        },
+        {
+            "type": "response.output_text.delta",
+            "sequence_number": 3,
+            "output_index": 0,
+            "item_id": "msg_1",
+            "content_index": 0,
+            "delta": text,
+            "logprobs": [],
+        },
+        {
+            "type": "response.output_text.done",
+            "sequence_number": 4,
+            "output_index": 0,
+            "item_id": "msg_1",
+            "content_index": 0,
+            "text": text,
+            "logprobs": [],
+        },
         {"type": "response.output_item.done", "sequence_number": 5, "output_index": 0, "item": message},
         {"type": "response.completed", "sequence_number": 6, "response": done},
     ]
@@ -331,7 +364,9 @@ async def test_a_request_on_the_plan_streams_without_storing_and_costs_nothing(m
 def chatgpt_api_model(adapter: PydanticAIAdapter, answer: Any) -> Any:
     from pydantic_ai.models.openai import OpenAIResponsesModel
 
-    return OpenAIResponsesModel(adapter.model_name, provider=chatgpt_plan.provider(transport=httpx2.MockTransport(answer)))
+    return OpenAIResponsesModel(
+        adapter.model_name, provider=chatgpt_plan.provider(transport=httpx2.MockTransport(answer))
+    )
 
 
 async def test_a_reached_limit_is_remembered_and_the_error_moves_the_chain_on(monkeypatch):
@@ -407,7 +442,9 @@ def test_the_configuration_check_asks_for_the_sign_in_not_a_price(monkeypatch):
     from app.core.settings_service import check_configuration, provider_view
 
     monkeypatch.setenv("AEHUB_MODEL_ROLES", json.dumps({"architect": ["chatgpt:gpt-test"], "critic": ["local:qwen"]}))
-    monkeypatch.setattr("app.core.settings_service.config_value", lambda name, default=None: __import__("os").getenv(name, default))
+    monkeypatch.setattr(
+        "app.core.settings_service.config_value", lambda name, default=None: __import__("os").getenv(name, default)
+    )
 
     codes = {issue.code: issue for issue in check_configuration()}
     assert "chatgpt_signed_out" in codes and codes["chatgpt_signed_out"].severity == "error"

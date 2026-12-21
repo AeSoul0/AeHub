@@ -105,8 +105,12 @@ def test_the_interface_tools_are_low_risk_and_findable():
     metadata = interface_skill.get_skill().get_tool_metadata()
 
     assert set(metadata) == {
-        "get_voice_settings", "set_interface_language", "set_piper_voice", "set_voice_language_warning",
-        "get_app_state", "set_app_setting",
+        "get_voice_settings",
+        "set_interface_language",
+        "set_piper_voice",
+        "set_voice_language_warning",
+        "get_app_state",
+        "set_app_setting",
     }
     assert metadata["get_app_state"].risk_level.value == "low"
     assert metadata["set_piper_voice"].requires_approval
@@ -139,14 +143,18 @@ async def test_aurora_selects_piper_through_the_audited_settings(agent_infrastru
 
     agent_infrastructure.use_skills(interface_skill.get_skill())
     with db_session_factory() as db:
-        db.add_all([AppSetting(key="AEHUB_TTS_ENGINE", value="spacexai"), AppSetting(key="AEHUB_STT_LANGUAGE", value="fr")])
+        db.add_all(
+            [AppSetting(key="AEHUB_TTS_ENGINE", value="spacexai"), AppSetting(key="AEHUB_STT_LANGUAGE", value="fr")]
+        )
         db.commit()
     replace_stored({"AEHUB_TTS_ENGINE": "spacexai", "AEHUB_STT_LANGUAGE": "fr"})
     engine = AgentEngine(
-        model_provider=fake_model.adapter([
-            fake_model.function_call("call_voice", "set_piper_voice", {"voice": "en_US-lessac-medium"}),
-            fake_model.text("Lessac Medium is selected."),
-        ]),
+        model_provider=fake_model.adapter(
+            [
+                fake_model.function_call("call_voice", "set_piper_voice", {"voice": "en_US-lessac-medium"}),
+                fake_model.text("Lessac Medium is selected."),
+            ]
+        ),
         checker_provider=fake_model.checker([fake_model.accept()]),
     )
     owner = Principal(id="owner", role=RoleEnum.ADMIN, workspace_id="workspace-ui")
@@ -154,7 +162,9 @@ async def test_aurora_selects_piper_through_the_audited_settings(agent_infrastru
     parked = (await engine.run(session_id="session-ui", task="Use Lessac Medium in ÆHub.", principal=owner)).result
     assert parked["status"] == "WAITING_APPROVAL"
     assert config_value("AEHUB_TTS_ENGINE") == "spacexai"
-    await ApprovalManager.grant_approval(parked["approval_id"], "allow", decided_by=owner.id, workspace_id=owner.workspace_id)
+    await ApprovalManager.grant_approval(
+        parked["approval_id"], "allow", decided_by=owner.id, workspace_id=owner.workspace_id
+    )
     await engine.resume(run_id=parked["run_id"], session_id="session-ui", principal=owner)
 
     with db_session_factory() as db:
@@ -189,10 +199,14 @@ async def test_aurora_changes_an_attachment_limit_only_after_approval(agent_infr
 
     agent_infrastructure.use_skills(interface_skill.get_skill())
     engine = AgentEngine(
-        model_provider=fake_model.adapter([
-            fake_model.function_call("set-limit", "set_app_setting", {"name": "AEHUB_ATTACHMENTS_MAX_FILES", "value": "8"}),
-            fake_model.text("Il limite è di otto allegati."),
-        ]),
+        model_provider=fake_model.adapter(
+            [
+                fake_model.function_call(
+                    "set-limit", "set_app_setting", {"name": "AEHUB_ATTACHMENTS_MAX_FILES", "value": "8"}
+                ),
+                fake_model.text("Il limite è di otto allegati."),
+            ]
+        ),
         checker_provider=fake_model.checker([fake_model.accept()]),
     )
     owner = Principal(id="owner", role=RoleEnum.ADMIN, workspace_id="workspace-ui")
@@ -201,7 +215,9 @@ async def test_aurora_changes_an_attachment_limit_only_after_approval(agent_infr
     assert parked["status"] == "WAITING_APPROVAL"
     assert interface.interface_state()["attachments"]["max_files"] == 4
 
-    await ApprovalManager.grant_approval(parked["approval_id"], "allow", decided_by=owner.id, workspace_id=owner.workspace_id)
+    await ApprovalManager.grant_approval(
+        parked["approval_id"], "allow", decided_by=owner.id, workspace_id=owner.workspace_id
+    )
     await engine.resume(run_id=parked["run_id"], session_id="session-ui", principal=owner)
 
     assert interface.interface_state()["attachments"]["max_files"] == 8

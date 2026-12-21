@@ -131,7 +131,12 @@ async def test_an_image_is_named_instead_of_sent_to_a_model_that_cannot_read_it(
     part = named[0].parts[1].content
     assert isinstance(part, str)
     assert "picture.png" in part and IMAGE_NOT_READ in part
-    assert not any(isinstance(piece, BinaryContent) for message in named for p in message.parts for piece in (p.content if isinstance(p.content, list) else [p.content]))
+    assert not any(
+        isinstance(piece, BinaryContent)
+        for message in named
+        for p in message.parts
+        for piece in (p.content if isinstance(p.content, list) else [p.content])
+    )
 
 
 # THE ROUTE THE NUCLEO ASKS BEFORE SENDING

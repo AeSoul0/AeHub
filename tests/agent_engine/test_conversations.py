@@ -43,16 +43,24 @@ def rows(db_session_factory, monkeypatch):
     monkeypatch.setattr("app.core.db.SessionLocal", db_session_factory)
     minute = iter(range(1000))
 
-    def add(session_id, task, result=None, *, status="completed", error=None, principal="owner",
-            workspace="workspace-n6", parent=None, channel="text", spoken=None):
+    def add(
+        session_id,
+        task,
+        result=None,
+        *,
+        status="completed",
+        error=None,
+        principal="owner",
+        workspace="workspace-n6",
+        parent=None,
+        channel="text",
+        spoken=None,
+    ):
         snapshot = {
             "workspace_id": workspace,
             "parent_run_id": parent,
             "current_state": {
-                "worker_context": {
-                    "task": {"description": task, "input_channel": channel},
-                    "spoken": spoken,
-                }
+                "worker_context": {"task": {"description": task, "input_channel": channel}, "spoken": spoken}
             },
         }
         with db_session_factory() as db:
@@ -119,8 +127,12 @@ def test_conversations_are_listed_searched_and_read(rows):
 
 def test_a_conversation_shows_what_was_said_and_points_to_the_run(rows):
     """Z2b: the spoken answer in the conversation; the full one stays in the run."""
-    rows("owner~maths", "Area under x^2 from 0 to 2?", "Integrate step by step: ... = 8/3.",
-         spoken="The area is eight thirds.")
+    rows(
+        "owner~maths",
+        "Area under x^2 from 0 to 2?",
+        "Integrate step by step: ... = 8/3.",
+        spoken="The area is eight thirds.",
+    )
     rows("owner~maths", "Chi sei?", "Sono Aurora.", spoken="Sono Aurora.")
     rows("owner~maths", "Before Z2b", "An answer saved without a spoken one.")
 
@@ -185,15 +197,21 @@ def test_a_command_goes_on_in_its_conversation(monkeypatch):
 
     async def ask(conversation):
         return await orchestrator.process_orchestration_text(
-            request=SimpleNamespace(), text="ciao", ui_context="", role="", delivery="live",
-            command_id="c1", conversation=conversation, image=None, x_session_id="ignored",
+            request=SimpleNamespace(),
+            text="ciao",
+            ui_context="",
+            role="",
+            delivery="live",
+            command_id="c1",
+            conversation=conversation,
+            image=None,
+            x_session_id="ignored",
         )
 
     asyncio.run(ask("trip"))
     asyncio.run(ask(""))
     asyncio.run(ask("no way/../"))
     assert seen == ["owner~trip", "owner", "owner"]
-
 
 
 def test_a_run_a_restart_interrupted_says_so_in_the_conversation(rows, db_session_factory):

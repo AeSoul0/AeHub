@@ -187,7 +187,9 @@ def instant(agent_infrastructure, tmp_path, monkeypatch):
     mqtt.set_publisher(lambda topic, payload: messages.append((topic, payload)))
 
     marker = tmp_path / "opened.txt"
-    replace_stored({"AEHUB_APPS": json.dumps({"prova": [sys.executable, "-c", f"open({str(marker)!r}, 'w').write('ok')"]})})
+    replace_stored(
+        {"AEHUB_APPS": json.dumps({"prova": [sys.executable, "-c", f"open({str(marker)!r}, 'w').write('ok')"]})}
+    )
 
     registry = agent_infrastructure.use_skills(AppsSkill(), HomeSkill())
     monkeypatch.setattr("app.skills.registry.skill_registry", registry)
