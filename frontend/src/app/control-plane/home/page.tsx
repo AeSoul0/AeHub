@@ -12,7 +12,7 @@
  */
 "use client";
 
-import React, { useCallback, useMemo, useState } from "react";
+import React, { useMemo, useState } from "react";
 
 import styles from "@/components/control-plane/control.module.css";
 import { FieldError } from "@/components/control-plane/FieldError";
@@ -25,7 +25,7 @@ import Button from "@/components/ui/Button";
 import Card from "@/components/ui/Card";
 import { Field } from "@/components/ui/Field";
 import { LoadError, Loading } from "@/components/ui/LoadState";
-import { getJson, postJson, putJson } from "@/lib/api/client";
+import { postJson, putJson } from "@/lib/api/client";
 import {
     ownDevices,
     withDevice,
@@ -40,38 +40,110 @@ import type { Schemas } from "@/lib/api/types";
 import { useLanguage } from "@/lib/i18n";
 import { settingValue } from "@/lib/settingFields";
 import { errorMessage } from "@/lib/errors";
-import { useDeferredLoad } from "@/lib/useDeferredLoad";
+import { useJsonView } from "@/lib/api/useJsonView";
+
+function useHomeDevices(lang: ReturnType<typeof useLanguage>, setBusy: (busy: boolean) => void) {
+    // The backend localizes errors, so refresh when the language changes.
+    const {
+        view: home,
+        setView: setHome,
+        error: loadError,
+        refresh,
+    } = useJsonView<HomeView>("/api/home", lang);
+    const [problem, setProblem] = useState<{ id: string; text: string } | null>(null);
+    const [editing, setEditing] = useState<DeviceEntry | null>(null);
+    const [formError, setFormError] = useState<string | null>(null);
+    const [formKey, setFormKey] = useState(0);
+
+    const runOnDevice = async (device: HomeDevice, path: string, body: unknown) => {
+        setBusy(true);
+        setProblem(null);
+        try {
+            const result = await postJson<Schemas["DeviceRead"]>(path, body);
+            setHome((current) =>
+                current
+                    ? {
+                          ...current,
+                          devices: current.devices.map((item) =>
+                              item.id === device.id ? result.device : item
+                          ),
+                      }
+                    : current
+            );
+        } catch (err) {
+            setProblem({ id: device.id, text: errorMessage(err) });
+        } finally {
+            setBusy(false);
+        }
+    };
+
+    const command = (
+        device: HomeDevice,
+        action: HomeAction,
+        options: { brightness?: number; confirm?: boolean } = {}
+    ) => runOnDevice(device, `/api/home/devices/${device.id}/command`, { action, ...options });
+
+    const read = (device: HomeDevice) =>
+        runOnDevice(device, `/api/home/devices/${device.id}/state`, {});
+
+    const saveList = async (entries: DeviceEntry[]): Promise<boolean> => {
+        setBusy(true);
+        setFormError(null);
+        try {
+            setHome(await putJson<HomeView>("/api/home/devices", { devices: entries }));
+            return true;
+        } catch (err) {
+            setFormError(errorMessage(err));
+            return false;
+        } finally {
+            setBusy(false);
+        }
+    };
+
+    const editDevice = (entry: DeviceEntry | null) => {
+        setEditing(entry);
+        setFormError(null);
+        setFormKey((key) => key + 1);
+    };
+
+    const saveDevice = async (entry: DeviceEntry) => {
+        if (home && (await saveList(withDevice(ownDevices(home.devices), entry)))) {
+            editDevice(null);
+        }
+    };
+
+    const removeDevice = async (device: HomeDevice) => {
+        if (home) {
+            await saveList(withoutDevice(ownDevices(home.devices), device.id));
+        }
+    };
+
+    return {
+        home,
+        loadError,
+        refresh,
+        problem,
+        editing,
+        command,
+        read,
+        removeDevice,
+        editor: { formError, formKey, editDevice, saveDevice },
+    };
+}
 
 export default function HomePage() {
     const lang = useLanguage();
     const t = TEXT[lang];
     const { view: settings, error: settingsError, refresh: refreshSettings, save } = useSettings();
-    const [home, setHome] = useState<HomeView | null>(null);
-    const [loadError, setLoadError] = useState<string | null>(null);
+    const [busy, setBusy] = useState(false);
+    const devices = useHomeDevices(lang, setBusy);
+    const { home, loadError, refresh, problem, editing, editor } = devices;
     const [url, setUrl] = useState<string | null>(null);
     const [username, setUsername] = useState<string | null>(null);
     const [password, setPassword] = useState("");
     const [errors, setErrors] = useState<Record<string, string>>({});
     const [note, setNote] = useState<string | null>(null);
     const [check, setCheck] = useState<{ ok: boolean; text: string } | null>(null);
-    const [busy, setBusy] = useState(false);
-    const [problem, setProblem] = useState<{ id: string; text: string } | null>(null);
-    const [editing, setEditing] = useState<DeviceEntry | null>(null);
-    const [formError, setFormError] = useState<string | null>(null);
-    const [formKey, setFormKey] = useState(0);
-
-    const refresh = useCallback(async () => {
-        try {
-            setHome(await getJson<HomeView>("/api/home"));
-            setLoadError(null);
-        } catch (err) {
-            setLoadError(errorMessage(err));
-        }
-    }, []);
-
-    // Read again in a new language: the backend's errors come in it.
-    useDeferredLoad(refresh, lang);
-
     const saved = useMemo(() => {
         const value = (name: string) => settingValue(settings?.settings, name) ?? "";
         return { url: value("AEHUB_MQTT_URL"), username: value("AEHUB_MQTT_USERNAME") };
@@ -133,69 +205,6 @@ export default function HomePage() {
         }
     };
 
-    const runOnDevice = async (device: HomeDevice, path: string, body: unknown) => {
-        setBusy(true);
-        setProblem(null);
-        try {
-            const result = await postJson<Schemas["DeviceRead"]>(path, body);
-            setHome((current) =>
-                current
-                    ? {
-                          ...current,
-                          devices: current.devices.map((item) =>
-                              item.id === device.id ? result.device : item
-                          ),
-                      }
-                    : current
-            );
-        } catch (err) {
-            setProblem({ id: device.id, text: errorMessage(err) });
-        } finally {
-            setBusy(false);
-        }
-    };
-
-    const command = (
-        device: HomeDevice,
-        action: HomeAction,
-        options: { brightness?: number; confirm?: boolean } = {}
-    ) => runOnDevice(device, `/api/home/devices/${device.id}/command`, { action, ...options });
-
-    const read = (device: HomeDevice) =>
-        runOnDevice(device, `/api/home/devices/${device.id}/state`, {});
-
-    const saveList = async (entries: DeviceEntry[]): Promise<boolean> => {
-        setBusy(true);
-        setFormError(null);
-        try {
-            setHome(await putJson<HomeView>("/api/home/devices", { devices: entries }));
-            return true;
-        } catch (err) {
-            setFormError(errorMessage(err));
-            return false;
-        } finally {
-            setBusy(false);
-        }
-    };
-
-    const resetForm = () => {
-        setEditing(null);
-        setFormError(null);
-        setFormKey((key) => key + 1);
-    };
-
-    const saveDevice = async (entry: DeviceEntry) => {
-        if (home && (await saveList(withDevice(ownDevices(home.devices), entry)))) {
-            resetForm();
-        }
-    };
-
-    const removeDevice = async (device: HomeDevice) => {
-        if (home) {
-            await saveList(withoutDevice(ownDevices(home.devices), device.id));
-        }
-    };
-
     if (loadError || settingsError) {
         return (
             <main className={styles.page}>
@@ -247,14 +256,12 @@ export default function HomePage() {
                                     busy={busy}
                                     tools={home.tools}
                                     offline={offline}
-                                    onCommand={command}
-                                    onRead={read}
-                                    onEdit={({ id, name, type, topic, format }) => {
-                                        setEditing({ id, name, type, topic, format });
-                                        setFormError(null);
-                                        setFormKey((key) => key + 1);
-                                    }}
-                                    onRemove={removeDevice}
+                                    onCommand={devices.command}
+                                    onRead={devices.read}
+                                    onEdit={({ id, name, type, topic, format }) =>
+                                        editor.editDevice({ id, name, type, topic, format })
+                                    }
+                                    onRemove={devices.removeDevice}
                                 />
                                 {problem?.id === device.id && (
                                     <li className={styles.error} role="alert">
@@ -278,12 +285,12 @@ export default function HomePage() {
             <Card as="section">
                 <h2 className={styles.h2}>{editing ? t.edit(editing.name) : t.addDevice}</h2>
                 <DeviceForm
-                    key={formKey}
+                    key={editor.formKey}
                     editing={editing}
                     busy={busy}
-                    error={formError}
-                    onSave={saveDevice}
-                    onCancel={resetForm}
+                    error={editor.formError}
+                    onSave={editor.saveDevice}
+                    onCancel={() => editor.editDevice(null)}
                 />
             </Card>
 

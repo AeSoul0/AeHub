@@ -13,7 +13,7 @@ written in them (string or template literal). An interpolated path segment,
 such as `${encodeURIComponent(runId)}`, matches any route parameter; an
 interpolation glued to the end, such as a query string, is dropped. The
 address must match a route of the backend, and when the call is a direct
-`getJson`, `postJson`, `postForm`, `putJson`, `deleteJson` or `fetchApi`
+`useJsonView`, `getJson`, `postJson`, `postForm`, `putJson`, `deleteJson` or `fetchApi`
 with the address written inline, the method must match too.
 
 So a route renamed or removed on one side fails here, not in the browser,
@@ -48,7 +48,14 @@ NOT_FROM_THE_FRONTEND = {
     "/redoc": "FastAPI's API reference, for a developer.",
 }
 
-HELPER_METHODS = {"getJson": "GET", "postJson": "POST", "postForm": "POST", "putJson": "PUT", "deleteJson": "DELETE"}
+HELPER_METHODS = {
+    "useJsonView": "GET",
+    "getJson": "GET",
+    "postJson": "POST",
+    "postForm": "POST",
+    "putJson": "PUT",
+    "deleteJson": "DELETE",
+}
 
 # An address starts with /api/, or with a constant of the file (`${path}/events`).
 _START = r"(?:/api/|\$\{\w+\}/)"
@@ -56,9 +63,7 @@ _START = r"(?:/api/|\$\{\w+\}/)"
 # one of its ${...} ("_") does not end it.
 _TEXT = r"""(?:"(?P<string>""" + _START + r"""[^"]*)"|`(?P<template>""" + _START + r"""[^`]*)`)"""
 _LITERAL = re.compile(_TEXT)
-_CALL = re.compile(
-    r"""\b(?P<helper>getJson|postJson|postForm|putJson|deleteJson|fetchApi)\s*(?:<[^()]*?>)?\(\s*""" + _TEXT
-)
+_CALL = re.compile(r"\b(?P<helper>" + "|".join([*HELPER_METHODS, "fetchApi"]) + r")\s*(?:<[^()]*?>)?\(\s*" + _TEXT)
 _METHOD_OPTION = re.compile(r"""method:\s*["']([A-Z]+)["']""")
 _CONSTANT = re.compile(r"""\bconst\s+(\w+)\s*=\s*(["`])(/api/[^"`]*)\2""")
 _INTERPOLATION = re.compile(r"\$\{([^{}]*(?:\{[^{}]*\}[^{}]*)*)\}")

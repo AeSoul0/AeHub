@@ -21,7 +21,7 @@ import forms from "@/components/control-plane/forms.module.css";
 import Button from "@/components/ui/Button";
 import Card from "@/components/ui/Card";
 import { Field } from "@/components/ui/Field";
-import { ApiError, deleteJson, getJson, postJson, putJson } from "@/lib/api/client";
+import { ApiError, deleteJson, postJson, putJson } from "@/lib/api/client";
 import type { Schemas } from "@/lib/api/types";
 import { useText } from "@/lib/i18n";
 import { useSignInReturn } from "@/lib/signInReturn";
@@ -29,7 +29,7 @@ import { useSignInReturn } from "@/lib/signInReturn";
 import { GoogleClientGuide, ServiceRow, SignInWaiting } from "./McpServiceParts";
 import { SERVICES_TEXT } from "./mcpServicesText";
 import { errorMessage } from "@/lib/errors";
-import { useDeferredLoad } from "@/lib/useDeferredLoad";
+import { useJsonView } from "@/lib/api/useJsonView";
 
 type Services = Schemas["McpServices"];
 type Service = Schemas["McpService"];
@@ -50,10 +50,9 @@ interface Props {
     onChange?: () => void;
 }
 
-export default function McpServicesCard({ onChange }: Props) {
+function useServices({ onChange }: Props) {
     const t = useText(SERVICES_TEXT);
-    const [view, setView] = useState<Services | null>(null);
-    const [error, setError] = useState<string | null>(null);
+    const { view, error, refresh } = useJsonView<Services>("/api/tools/mcp/services");
     const [busy, setBusy] = useState(false);
     const [note, setNote] = useState<string | null>(null);
     const [waiting, setWaiting] = useState<Waiting | null>(null);
@@ -61,24 +60,11 @@ export default function McpServicesCard({ onChange }: Props) {
     // The Google service waiting for the owner's client, shown with the guide.
     const [googleFor, setGoogleFor] = useState<Service | null>(null);
     const [googleOpen, setGoogleOpen] = useState(false);
-    const [custom, setCustom] = useState("");
 
     const updateWaiting = useCallback((value: Waiting | null) => {
         // The system browser can return focus before React renders the waiting panel.
         activeSignIn.current = value;
         setWaiting(value);
-    }, []);
-
-    const refresh = useCallback(async () => {
-        try {
-            const next = await getJson<Services>("/api/tools/mcp/services");
-            setView(next);
-            setError(null);
-            return next;
-        } catch (err) {
-            setError(errorMessage(err));
-            return null;
-        }
     }, []);
 
     const back = useCallback(async () => {
@@ -95,13 +81,7 @@ export default function McpServicesCard({ onChange }: Props) {
         }
     }, [refresh, onChange, updateWaiting, t]);
 
-    const signInLeft = useSignInReturn(
-        useCallback(() => {
-            void back();
-        }, [back])
-    );
-
-    useDeferredLoad(refresh);
+    const signInLeft = useSignInReturn(back);
 
     const connect = async (service: Pick<Service, "id" | "url" | "name" | "client">) => {
         setBusy(true);
@@ -125,11 +105,8 @@ export default function McpServicesCard({ onChange }: Props) {
             }
             await refresh();
         } catch (err) {
-            if (
-                // 428: a Google service, and no client of the owner's yet.
-                err instanceof ApiError &&
-                err.status === 428
-            ) {
+            // Google needs the owner's client before the first sign-in.
+            if (err instanceof ApiError && err.status === 428) {
                 setGoogleFor(service as Service);
                 setGoogleOpen(true);
             } else {
@@ -140,73 +117,56 @@ export default function McpServicesCard({ onChange }: Props) {
         }
     };
 
-    const cancel = async () => {
-        if (!waiting) {
-            return;
-        }
+    // Keep cancellation and Google setup notices visible until the request succeeds.
+    const change = async (action: () => Promise<unknown>, afterRefresh?: () => void) => {
         setBusy(true);
         try {
+            await action();
+            await refresh();
+            afterRefresh?.();
+            return true;
+        } catch (err) {
+            setNote(`${t.failed} ${errorMessage(err)}`);
+            return false;
+        } finally {
+            setBusy(false);
+        }
+    };
+
+    const cancel = async () => {
+        if (!waiting) return;
+        await change(async () => {
             await postJson("/api/tools/mcp/services/cancel", { url: waiting.url });
             updateWaiting(null);
             setNote(t.cancelled);
-            await refresh();
-        } catch (err) {
-            setNote(`${t.failed} ${errorMessage(err)}`);
-        } finally {
-            setBusy(false);
-        }
+        });
     };
 
     const disconnect = async (service: Service) => {
-        setBusy(true);
         setNote(null);
-        try {
+        await change(async () => {
             await deleteJson(`/api/tools/mcp/services?url=${encodeURIComponent(service.url)}`);
             setNote(t.disconnectedNote(service.name));
-            await refresh();
-            onChange?.();
-        } catch (err) {
-            setNote(`${t.failed} ${errorMessage(err)}`);
-        } finally {
-            setBusy(false);
-        }
+        }, onChange);
     };
 
     const saveGoogle = async (clientId: string, clientSecret: string) => {
-        setBusy(true);
         setNote(null);
-        try {
+        const saved = await change(async () => {
             await putJson("/api/tools/mcp/services/google-client", {
                 client_id: clientId.trim(),
                 client_secret: clientSecret.trim(),
             });
             setGoogleOpen(false);
             setNote(t.googleSaved);
-            await refresh();
-        } catch (err) {
-            setNote(`${t.failed} ${errorMessage(err)}`);
-            setBusy(false);
-            return;
-        }
-        setBusy(false);
+        });
+        if (!saved) return;
         const next = googleFor;
         setGoogleFor(null);
-        if (next) {
-            await connect(next);
-        }
+        if (next) await connect(next);
     };
 
-    const forgetGoogle = async () => {
-        setBusy(true);
-        try {
-            await deleteJson("/api/tools/mcp/services/google-client");
-            await refresh();
-        } catch (err) {
-            setNote(`${t.failed} ${errorMessage(err)}`);
-        } finally {
-            setBusy(false);
-        }
-    };
+    const forgetGoogle = () => change(() => deleteJson("/api/tools/mcp/services/google-client"));
 
     const copy = async (text: string) => {
         try {
@@ -217,22 +177,18 @@ export default function McpServicesCard({ onChange }: Props) {
         }
     };
 
-    if (error && !view) {
-        return (
-            <Card as="section" aria-label={t.title}>
-                <h2 className={styles.h2}>{t.title}</h2>
-                <p className={styles.muted}>
-                    {t.unavailable} {error}
-                </p>
-            </Card>
-        );
-    }
+    const actions = { connect, disconnect, cancel, saveGoogle, forgetGoogle, copy, setGoogleOpen };
+    return { t, view, error, busy, note, waiting, googleOpen, actions };
+}
 
+export default function McpServicesCard(props: Props) {
+    const { t, view, error, busy, note, waiting, googleOpen, actions } = useServices(props);
+    const [custom, setCustom] = useState("");
     if (!view) {
         return (
             <Card as="section" aria-label={t.title}>
                 <h2 className={styles.h2}>{t.title}</h2>
-                <p className={styles.muted}>{t.loading}</p>
+                <p className={styles.muted}>{error ? `${t.unavailable} ${error}` : t.loading}</p>
             </Card>
         );
     }
@@ -248,8 +204,8 @@ export default function McpServicesCard({ onChange }: Props) {
             key={service.url}
             service={service}
             busy={busy}
-            onConnect={() => void connect(service)}
-            onDisconnect={() => void disconnect(service)}
+            onConnect={() => void actions.connect(service)}
+            onDisconnect={() => void actions.disconnect(service)}
         />
     );
 
@@ -275,8 +231,8 @@ export default function McpServicesCard({ onChange }: Props) {
                     name={waiting.name}
                     link={waiting.link}
                     busy={busy}
-                    onCopy={() => void copy(waiting.link)}
-                    onCancel={() => void cancel()}
+                    onCopy={() => void actions.copy(waiting.link)}
+                    onCancel={() => void actions.cancel()}
                 />
             )}
 
@@ -305,7 +261,7 @@ export default function McpServicesCard({ onChange }: Props) {
                             <Button
                                 variant="link"
                                 disabled={busy}
-                                onClick={() => setGoogleOpen(!googleOpen)}
+                                onClick={() => actions.setGoogleOpen(!googleOpen)}
                             >
                                 {t.googleChange}
                             </Button>
@@ -314,7 +270,7 @@ export default function McpServicesCard({ onChange }: Props) {
                             <Button
                                 variant="link"
                                 disabled={busy}
-                                onClick={() => void forgetGoogle()}
+                                onClick={() => void actions.forgetGoogle()}
                             >
                                 {t.googleForget}
                             </Button>
@@ -333,9 +289,9 @@ export default function McpServicesCard({ onChange }: Props) {
                         view.google_setup.includes("clientType=web") ? view.redirect_uri : null
                     }
                     busy={busy}
-                    onCopy={(text) => void copy(text)}
-                    onSave={(id, secret) => void saveGoogle(id, secret)}
-                    onClose={() => setGoogleOpen(false)}
+                    onCopy={(text) => void actions.copy(text)}
+                    onSave={(id, secret) => void actions.saveGoogle(id, secret)}
+                    onClose={() => actions.setGoogleOpen(false)}
                 />
             )}
 
@@ -355,12 +311,14 @@ export default function McpServicesCard({ onChange }: Props) {
                     <Button
                         disabled={busy || !validServiceUrl(custom)}
                         onClick={() =>
-                            void connect({
-                                id: null,
-                                url: custom.trim(),
-                                name: custom.trim(),
-                                client: "",
-                            }).then(() => setCustom(""))
+                            void actions
+                                .connect({
+                                    id: null,
+                                    url: custom.trim(),
+                                    name: custom.trim(),
+                                    client: "",
+                                })
+                                .then(() => setCustom(""))
                         }
                     >
                         {t.connect}

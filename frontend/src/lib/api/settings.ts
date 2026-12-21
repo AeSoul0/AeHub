@@ -14,7 +14,7 @@ import { useCallback, useEffect, useState } from "react";
 import { ApiError, getJson, postJson, putJson } from "@/lib/api/client";
 import type { Schemas } from "@/lib/api/types";
 import { errorMessage } from "@/lib/errors";
-import { useDeferredLoad } from "@/lib/useDeferredLoad";
+import { useJsonView } from "@/lib/api/useJsonView";
 
 export type SettingGroup = Schemas["SettingField"]["group"];
 export type SettingKind = Schemas["SettingField"]["kind"];
@@ -60,19 +60,10 @@ function failure(err: unknown): SaveOutcome {
 }
 
 export function useSettings() {
-    const [view, setView] = useState<SettingsView | null>(null);
-    const [error, setError] = useState<string | null>(null);
-
+    const { view, setView, error, refresh: load } = useJsonView<SettingsView>("/api/settings");
     const refresh = useCallback(async () => {
-        try {
-            setView(await getJson<SettingsView>("/api/settings"));
-            setError(null);
-        } catch (err) {
-            setError(errorMessage(err));
-        }
-    }, []);
-
-    useDeferredLoad(refresh);
+        await load();
+    }, [load]);
 
     const save = useCallback(
         async (values: SettingChanges, confirmMcpDowngrade = false): Promise<SaveOutcome> => {
@@ -86,7 +77,7 @@ export function useSettings() {
                 return failure(err);
             }
         },
-        []
+        [setView]
     );
 
     const finishOnboarding = useCallback(async (): Promise<SaveOutcome> => {
@@ -96,7 +87,7 @@ export function useSettings() {
         } catch (err) {
             return failure(err);
         }
-    }, []);
+    }, [setView]);
 
     return { view, error, refresh, save, finishOnboarding };
 }
