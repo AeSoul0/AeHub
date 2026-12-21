@@ -4,7 +4,7 @@
  */
 "use client";
 
-import { getJson, postJson } from "@/lib/api/client";
+import { cliPlanApi } from "@/lib/api/settings";
 import type { Schemas } from "@/lib/api/types";
 import { catalog, useLanguage } from "@/lib/i18n";
 
@@ -13,13 +13,7 @@ import PlanLimits from "./PlanLimits";
 import { planWindowText } from "./usage/limitWindow";
 
 export type ClaudeCodeStatus = Schemas["ClaudeCodeStatus"];
-const provider = {
-    read: (refresh: boolean) =>
-        refresh
-            ? getJson<ClaudeCodeStatus>("/api/models/claude-code?refresh=true")
-            : getJson<ClaudeCodeStatus>("/api/models/claude-code"),
-    signIn: () => postJson<Schemas["ClaudeCodeLogin"]>("/api/models/claude-code/login", {}),
-};
+const provider = cliPlanApi("claude-code");
 
 const TEXT = catalog("ClaudeCodeCard.TEXT", {
     en: {

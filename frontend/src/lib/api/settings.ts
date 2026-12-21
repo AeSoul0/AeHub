@@ -12,6 +12,7 @@
 import { useCallback, useEffect, useState } from "react";
 
 import { ApiError, getJson, postJson, putJson } from "@/lib/api/client";
+import type { paths } from "@/lib/api/gen/schema";
 import type { Schemas } from "@/lib/api/types";
 import { errorMessage } from "@/lib/errors";
 import { useJsonView } from "@/lib/api/useJsonView";
@@ -32,6 +33,21 @@ export type RoutedModel = Schemas["RoutedModel"];
 
 export type RoleName = keyof Schemas["RoleChains"];
 export type ProviderName = keyof Schemas["ProviderStates"];
+
+type CliPlan = "claude-code" | "gemini-plan" | "vibe";
+type CliPlanStatus<Plan extends CliPlan> =
+    paths[`/api/models/${Plan}`]["get"]["responses"][200]["content"]["application/json"];
+type CliPlanLogin<Plan extends CliPlan> =
+    paths[`/api/models/${Plan}/login`]["post"]["responses"][200]["content"]["application/json"];
+
+export function cliPlanApi<Plan extends CliPlan>(plan: Plan) {
+    const endpoint = `/api/models/${plan}`;
+    return {
+        read: (refresh: boolean) =>
+            getJson<CliPlanStatus<Plan>>(endpoint, refresh ? { params: { refresh } } : undefined),
+        signIn: () => postJson<CliPlanLogin<Plan>>(`${endpoint}/login`, {}),
+    };
+}
 
 /** A role's chain as the engine uses it now; custom when set in AEHUB_MODEL_ROLES. */
 export type RoleChain = Schemas["RoleChain"];

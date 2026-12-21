@@ -13,11 +13,11 @@ POST /api/models/vibe/login   start provider-owned sign-in (vibe-acp browser-aut
 from __future__ import annotations
 
 import logging
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, Optional
 
 from fastapi import APIRouter, Depends, Request
 
-from app.api.plan_login import PlanLimit, PlanLogin, plan_status, sign_in
+from app.api.plan_login import PlanLimit, PlanLogin, PlanStatus, plan_status, sign_in
 from app.api.shapes import Shape
 from app.core.security import Principal, resolve_principal
 from app.llm_config import vibe
@@ -38,14 +38,8 @@ class VibeLimit(PlanLimit):
     pass
 
 
-class VibeStatus(Shape):
-    check: VibeCheck
-    windows: List[Any]
-    windows_at: Optional[float]
-    limit: Optional[VibeLimit]
-    usage_page: str
-    install_page: str
-    login_command: str
+class VibeStatus(PlanStatus[VibeCheck, Any, VibeLimit]):
+    pass
 
 
 class VibeLogin(PlanLogin):

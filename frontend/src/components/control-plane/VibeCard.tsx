@@ -5,18 +5,12 @@
 "use client";
 
 import CliPlanCard from "@/components/control-plane/CliPlanCard";
-import { getJson, postJson } from "@/lib/api/client";
+import { cliPlanApi } from "@/lib/api/settings";
 import type { Schemas } from "@/lib/api/types";
 import { catalog, useLanguage } from "@/lib/i18n";
 
 export type VibeStatus = Schemas["VibeStatus"];
-const provider = {
-    read: (refresh: boolean) =>
-        refresh
-            ? getJson<VibeStatus>("/api/models/vibe?refresh=true")
-            : getJson<VibeStatus>("/api/models/vibe"),
-    signIn: () => postJson<Schemas["VibeLogin"]>("/api/models/vibe/login", {}),
-};
+const provider = cliPlanApi("vibe");
 
 const TEXT = catalog("VibeCard.TEXT", {
     en: {

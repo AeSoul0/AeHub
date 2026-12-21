@@ -5,18 +5,12 @@
 "use client";
 
 import CliPlanCard from "@/components/control-plane/CliPlanCard";
-import { getJson, postJson } from "@/lib/api/client";
+import { cliPlanApi } from "@/lib/api/settings";
 import type { Schemas } from "@/lib/api/types";
 import { catalog, useLanguage } from "@/lib/i18n";
 
 export type GeminiPlanStatus = Schemas["GeminiPlanStatus"];
-const provider = {
-    read: (refresh: boolean) =>
-        refresh
-            ? getJson<GeminiPlanStatus>("/api/models/gemini-plan?refresh=true")
-            : getJson<GeminiPlanStatus>("/api/models/gemini-plan"),
-    signIn: () => postJson<Schemas["GeminiPlanLogin"]>("/api/models/gemini-plan/login", {}),
-};
+const provider = cliPlanApi("gemini-plan");
 
 const TEXT = catalog("GeminiPlanCard.TEXT", {
     en: {

@@ -72,6 +72,16 @@ class PlanLimit(Shape):
     at: float
 
 
+class PlanStatus[Check: Shape, Window, Limit: PlanLimit](Shape):
+    check: Check
+    windows: List[Window]
+    windows_at: Optional[float]
+    limit: Optional[Limit]
+    usage_page: str
+    install_page: str
+    login_command: str
+
+
 class CliPlan(Protocol):
     def cli_path(self) -> Optional[str]: ...
     def login_command(self) -> str: ...
