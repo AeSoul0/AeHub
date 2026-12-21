@@ -47,7 +47,10 @@ class DraftModel(harness.FakeModelServer):
                 {
                     "id": "call_draft_1",
                     "type": "function",
-                    "function": {"name": "create_draft", "arguments": json.dumps({"name": ASKED_NAME, "content": CONTENT})},
+                    "function": {
+                        "name": "create_draft",
+                        "arguments": json.dumps({"name": ASKED_NAME, "content": CONTENT}),
+                    },
                 }
             ]
         reply["choices"][0]["message"] = message
@@ -106,7 +109,9 @@ def test_a_models_file_is_a_draft_until_saved(tmp_path, language, size):
         with harness.running_engine(engine), sync_playwright() as playwright:
             errors: List[str] = []
             dialogs: List[str] = []
-            browser, context, page = launch_page(playwright, language, size, errors, dialogs=dialogs, init_script=harness.AGENT_ON)
+            browser, context, page = launch_page(
+                playwright, language, size, errors, dialogs=dialogs, init_script=harness.AGENT_ON
+            )
 
             try:
                 harness.onboard_page(page, engine)
@@ -128,7 +133,9 @@ def test_a_models_file_is_a_draft_until_saved(tmp_path, language, size):
                 assert [path.name for path in stored] == [CLEAN_NAME]
                 assert "owner" not in str(stored[0].parent.name)
 
-                tab = page.get_by_role("group", name=say["view"]).get_by_role("button", name=re.compile(f"^{say['tab']}"))
+                tab = page.get_by_role("group", name=say["view"]).get_by_role(
+                    "button", name=re.compile(f"^{say['tab']}")
+                )
                 expect(tab).to_contain_text("1", timeout=30_000)
                 tab.click()
                 listed = page.get_by_role("list", name=say["list"])

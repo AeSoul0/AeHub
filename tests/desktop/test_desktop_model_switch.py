@@ -54,14 +54,17 @@ class TalkingModel(harness.FakeModelServer):
     def workers(self, words: str = "") -> List[Dict[str, Any]]:
         """The answering models' requests (not the Critic's) carrying these words."""
         return [
-            body for body in list(self.requests) if body["model"] != harness.CRITIC and words in json.dumps(body["messages"])
+            body
+            for body in list(self.requests)
+            if body["model"] != harness.CRITIC and words in json.dumps(body["messages"])
         ]
 
 
 def _chains(put: harness.PutSettings) -> None:
     """Use two models in every implementer's chain after onboarding."""
     roles: Dict[str, List[str]] = {
-        role: [f"local:{harness.WORKER}", f"local:{OTHER}"] for role in ("architect", "research", "fast_worker", "triage")
+        role: [f"local:{harness.WORKER}", f"local:{OTHER}"]
+        for role in ("architect", "research", "fast_worker", "triage")
     }
     roles["critic"] = [f"local:{harness.CRITIC}"]
     price = {"input": 1.0, "output": 2.0}
@@ -126,7 +129,9 @@ def test_the_chosen_model_answers_and_a_smaller_one_gets_the_conversation_cut_to
 
             # A model with a smaller window, not in any chain: the conversation
             # is cut to what it reads; the new message goes whole.
-            windowed = client.put("/api/settings", json={"values": {"AEHUB_MODEL_CONTEXT": json.dumps({SMALL: SMALL_WINDOW})}})
+            windowed = client.put(
+                "/api/settings", json={"values": {"AEHUB_MODEL_CONTEXT": json.dumps({SMALL: SMALL_WINDOW})}}
+            )
             assert windowed.status_code == 200, windowed.text
             message = "Now the restaurants: " + " ".join(f"wish{index}" for index in range(600))
             answered = ask(message, f"local:{SMALL}")
@@ -142,7 +147,10 @@ def test_the_chosen_model_answers_and_a_smaller_one_gets_the_conversation_cut_to
 
             # The conversation says which model wrote each answer.
             turns = client.get("/api/conversations/trip").json()["turns"]
-            assert [turn["model"] for turn in turns] == [f"local:{harness.WORKER}"] * 3 + [f"local:{OTHER}", f"local:{SMALL}"]
+            assert [turn["model"] for turn in turns] == [f"local:{harness.WORKER}"] * 3 + [
+                f"local:{OTHER}",
+                f"local:{SMALL}",
+            ]
 
     harness.wait_for(lambda: not harness.pg_ctl_status(engine.data_dir) or None, 30, "Postgres to stop")
 
@@ -187,7 +195,9 @@ def test_the_model_is_chosen_in_the_nucleo_and_the_conversation_shows_where_it_c
                 harness.set_language(context, engine, language)
 
                 page.goto(f"{engine.origin}/")
-                expect(page.get_by_test_id("engine-state").locator("[data-state='live']")).to_have_count(1, timeout=30_000)
+                expect(page.get_by_test_id("engine-state").locator("[data-state='live']")).to_have_count(
+                    1, timeout=30_000
+                )
                 picker = page.get_by_role("combobox", name=say["picker"])
                 expect(picker).to_have_value("")
                 # The chains' models, once each; never the Critic's.

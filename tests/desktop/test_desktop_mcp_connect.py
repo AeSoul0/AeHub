@@ -115,7 +115,9 @@ def desktop(monkeypatch) -> Iterator[SimpleNamespace]:
         audit.append(f"{principal_id}:settings.update")
 
     monkeypatch.setattr(connect, "_store_allowlist", store_allowlist)
-    monkeypatch.setattr(oauth_routes, "_audit", lambda owner, workspace, action, server: audit.append(f"{owner}:{action}:{server}"))
+    monkeypatch.setattr(
+        oauth_routes, "_audit", lambda owner, workspace, action, server: audit.append(f"{owner}:{action}:{server}")
+    )
 
     for reset in (mcp_oauth._flows, mcp_oauth._providers, split_secret._memory):
         reset.clear()
@@ -135,10 +137,7 @@ def desktop(monkeypatch) -> Iterator[SimpleNamespace]:
 
 
 def _request(origin: str = ORIGIN) -> Any:
-    return SimpleNamespace(
-        headers={"host": HOST, "origin": origin},
-        url=SimpleNamespace(scheme="http", netloc=HOST),
-    )
+    return SimpleNamespace(headers={"host": HOST, "origin": origin}, url=SimpleNamespace(scheme="http", netloc=HOST))
 
 
 def _catalog(monkeypatch, url: str, client: str = "") -> str:
@@ -149,7 +148,9 @@ def _catalog(monkeypatch, url: str, client: str = "") -> str:
     return entry.id
 
 
-async def _connect(service: str = "", url: str = "", origin: str = ORIGIN, principal: Principal = OWNER) -> Dict[str, Any]:
+async def _connect(
+    service: str = "", url: str = "", origin: str = ORIGIN, principal: Principal = OWNER
+) -> Dict[str, Any]:
     body = connect.McpConnectRequest(id=service, url=url, origin=origin)
     return await connect.connect_service(body, _request(origin), principal=principal)
 
@@ -165,12 +166,18 @@ async def _browser(page: str) -> Dict[str, str]:
 
 
 async def _come_back(back: Dict[str, str]) -> Any:
-    return await oauth_routes.mcp_sign_in_callback(state=back["state"], code=back["code"], error="", iss=back.get("iss", ""))
+    return await oauth_routes.mcp_sign_in_callback(
+        state=back["state"], code=back["code"], error="", iss=back.get("iss", "")
+    )
 
 
 def _service(url: str) -> Dict[str, Any]:
     key = mcp_bridge._normalize_server_url(url)
-    return next(entry for entry in connect.services(CALLBACK)["services"] if mcp_bridge._normalize_server_url(entry["url"]) == key)
+    return next(
+        entry
+        for entry in connect.services(CALLBACK)["services"]
+        if mcp_bridge._normalize_server_url(entry["url"]) == key
+    )
 
 
 def _allowlist() -> List[str]:
@@ -238,7 +245,9 @@ async def test_a_server_open_to_all_connects_without_a_sign_in(desktop):
         """Search."""
         return "ok"
 
-    runner = uvicorn.Server(uvicorn.Config(open_server.streamable_http_app(), host="127.0.0.1", port=port, log_level="warning"))
+    runner = uvicorn.Server(
+        uvicorn.Config(open_server.streamable_http_app(), host="127.0.0.1", port=port, log_level="warning")
+    )
     thread = threading.Thread(target=runner.run, daemon=True)
     thread.start()
     while not runner.started:
@@ -262,7 +271,9 @@ async def test_a_login_refused_on_the_site_leaves_nothing(desktop, monkeypatch):
         started = await _connect(service)
         assert _allowlist() == [server.url]
 
-        page = await oauth_routes.mcp_sign_in_callback(state=_state(started["sign_in"]), code="", error="access_denied", iss="")
+        page = await oauth_routes.mcp_sign_in_callback(
+            state=_state(started["sign_in"]), code="", error="access_denied", iss=""
+        )
         await _cleanups()
         assert page.status_code == 200 and "Non è stato collegato nulla" in page.body.decode()
         assert _allowlist() == []
@@ -276,11 +287,17 @@ async def test_a_login_closed_without_an_answer_can_be_cancelled(desktop, monkey
         service = _catalog(monkeypatch, server.url)
         started = await _connect(service)
 
-        assert await connect.cancel_service(connect.McpServiceRequest(url=server.url), principal=OWNER) == {"cancelled": True}
+        assert await connect.cancel_service(connect.McpServiceRequest(url=server.url), principal=OWNER) == {
+            "cancelled": True
+        }
         assert _allowlist() == [] and _service(server.url)["status"] == "off"
         # The old page no longer works.
-        assert (await oauth_routes.mcp_sign_in_callback(state=_state(started["sign_in"]), code="x", error="", iss="")).status_code == 400
-        assert await connect.cancel_service(connect.McpServiceRequest(url=server.url), principal=OWNER) == {"cancelled": False}
+        assert (
+            await oauth_routes.mcp_sign_in_callback(state=_state(started["sign_in"]), code="x", error="", iss="")
+        ).status_code == 400
+        assert await connect.cancel_service(connect.McpServiceRequest(url=server.url), principal=OWNER) == {
+            "cancelled": False
+        }
 
 
 async def test_a_login_never_finished_expires_and_leaves_nothing(desktop, monkeypatch):
@@ -444,14 +461,19 @@ async def test_a_google_style_service_uses_the_owners_client(desktop, monkeypatc
         assert _allowlist() == []
 
         with pytest.raises(HTTPException) as wrong:
-            await connect.set_google_client(connect.McpGoogleClientRequest(client_id="not-a-client", client_secret="s"), principal=OWNER)
+            await connect.set_google_client(
+                connect.McpGoogleClientRequest(client_id="not-a-client", client_secret="s"), principal=OWNER
+            )
         assert wrong.value.status_code == 422
         with pytest.raises(HTTPException) as guest:
-            await connect.set_google_client(connect.McpGoogleClientRequest(client_id=PRE_REGISTERED_ID, client_secret="s"), principal=GUEST)
+            await connect.set_google_client(
+                connect.McpGoogleClientRequest(client_id=PRE_REGISTERED_ID, client_secret="s"), principal=GUEST
+            )
         assert guest.value.status_code == 403
 
         kept = await connect.set_google_client(
-            connect.McpGoogleClientRequest(client_id=PRE_REGISTERED_ID, client_secret=PRE_REGISTERED_SECRET), principal=OWNER
+            connect.McpGoogleClientRequest(client_id=PRE_REGISTERED_ID, client_secret=PRE_REGISTERED_SECRET),
+            principal=OWNER,
         )
         assert kept == {"google_client": "stored"}
         # In the key store, never in the audit.
@@ -549,7 +571,9 @@ async def test_disconnect_forgets_the_tokens_and_the_server(desktop, monkeypatch
         assert await connect.disconnect_service(url=server.url, principal=OWNER) == {"disconnected": True}
         assert not mcp_oauth.signed_in(server.url)
         assert _allowlist() == []
-        assert not any(name.startswith(mcp_oauth.SECRET_PREFIX) and value for name, value in desktop.store.values.items())
+        assert not any(
+            name.startswith(mcp_oauth.SECRET_PREFIX) and value for name, value in desktop.store.values.items()
+        )
         assert f"owner:sign_out:{server.url}" in desktop.audit
         assert not mcp_bridge.get_skill().get_tool_metadata()
 
@@ -570,7 +594,12 @@ async def test_only_the_owner_and_only_from_aehub(desktop, monkeypatch):
         with pytest.raises(HTTPException) as unknown:
             await _connect("no-such-service")
         assert unknown.value.status_code == 404
-        for bad in ("ftp://x.example.com/mcp", "https://user@x.example.com/mcp", "http://x.example.com/mcp", "https://a.example.com/mcp,https://b.example.com"):
+        for bad in (
+            "ftp://x.example.com/mcp",
+            "https://user@x.example.com/mcp",
+            "http://x.example.com/mcp",
+            "https://a.example.com/mcp,https://b.example.com",
+        ):
             with pytest.raises(HTTPException) as refused:
                 await _connect(url=bad)
             assert refused.value.status_code == 422, bad
@@ -604,7 +633,10 @@ async def test_the_sign_in_follows_the_specification(desktop, monkeypatch):
     """
     with mcp_server() as server:
         started = await _connect(_catalog(monkeypatch, server.url))
-        assert "/.well-known/oauth-protected-resource/mcp" in server.paths or "/.well-known/oauth-protected-resource" in server.paths
+        assert (
+            "/.well-known/oauth-protected-resource/mcp" in server.paths
+            or "/.well-known/oauth-protected-resource" in server.paths
+        )
         assert any(path.startswith("/.well-known/oauth-authorization-server") for path in server.paths)
         assert "/register" in server.paths and server.provider.registrations == 1
         registered = next(iter(server.provider.clients.values()))
@@ -636,7 +668,11 @@ async def test_an_authorization_server_that_names_another_issuer_is_refused(desk
         await _cleanups()
         assert server.provider.sign_ins == 0
         assert not mcp_oauth.signed_in(server.url)
-        kept = {name: value for name, value in desktop.store.values.items() if name.startswith(mcp_oauth.SECRET_PREFIX) and value}
+        kept = {
+            name: value
+            for name, value in desktop.store.values.items()
+            if name.startswith(mcp_oauth.SECRET_PREFIX) and value
+        }
         assert not kept, kept
         assert _allowlist() == []
 
@@ -686,7 +722,10 @@ async def test_the_tokens_never_leave_the_key_store(desktop, monkeypatch, caplog
             "settings": json.dumps(stored_values()),
             "audit": json.dumps(desktop.audit),
             "model's tools": json.dumps(
-                {key: meta.model_dump() if hasattr(meta, "model_dump") else str(meta) for key, meta in mcp_bridge.get_skill().get_tool_metadata().items()},
+                {
+                    key: meta.model_dump() if hasattr(meta, "model_dump") else str(meta)
+                    for key, meta in mcp_bridge.get_skill().get_tool_metadata().items()
+                },
                 default=str,
             ),
             "tool result": str(answer),

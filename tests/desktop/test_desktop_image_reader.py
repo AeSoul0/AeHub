@@ -150,7 +150,9 @@ def test_the_nucleo_warns_before_an_image_goes_to_a_model_that_cannot_read_it(tm
         engine = _engine(tmp_path, model)
         with harness.running_engine(engine), sync_playwright() as playwright:
             errors: List[str] = []
-            browser, context, page = launch_page(playwright, language, size, errors, init_script=harness.AGENT_ON, set_language=False)
+            browser, context, page = launch_page(
+                playwright, language, size, errors, init_script=harness.AGENT_ON, set_language=False
+            )
 
             try:
                 put = harness.onboard_page(page, engine)

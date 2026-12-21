@@ -53,7 +53,9 @@ def test_the_installer_carries_every_page_and_picture(resources):
         for path in source.rglob("*")
         if path.is_file() and path.suffix.lower() in {".md", ".png", ".jpg", ".jpeg", ".gif", ".webp"}
     )
-    carried = sorted(path.relative_to(resources / "docs").as_posix() for path in (resources / "docs").rglob("*") if path.is_file())
+    carried = sorted(
+        path.relative_to(resources / "docs").as_posix() for path in (resources / "docs").rglob("*") if path.is_file()
+    )
 
     assert carried == wanted
     assert "developers/api.md" in carried and "user/guide.md" in carried
@@ -84,7 +86,8 @@ def test_no_page_is_too_long_for_windows_under_the_install_folder():
     too_long = [
         path.relative_to(ROOT).as_posix()
         for path in (ROOT / "docs").rglob("*")
-        if path.is_file() and len(WINDOWS_RESOURCES + str(path.relative_to(ROOT)).replace("/", "\\")) >= WINDOWS_MAX_PATH
+        if path.is_file()
+        and len(WINDOWS_RESOURCES + str(path.relative_to(ROOT)).replace("/", "\\")) >= WINDOWS_MAX_PATH
     ]
     assert too_long == []
 

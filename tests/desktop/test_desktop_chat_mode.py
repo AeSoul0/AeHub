@@ -73,7 +73,9 @@ class _Engine:
         self.model = _Model()
         self.commands: List[Command] = []
         self.usage: List[Any] = []
-        self.runtime = SimpleNamespace(_record_usage=lambda run, usage, role, principal, limits: self.usage.append((role, usage)))
+        self.runtime = SimpleNamespace(
+            _record_usage=lambda run, usage, role, principal, limits: self.usage.append((role, usage))
+        )
 
     def worker_for(self, task: str, role: Any = None, model: Any = None) -> Any:
         return SimpleNamespace(model_provider=self.model)
@@ -98,7 +100,9 @@ def engine(monkeypatch: pytest.MonkeyPatch) -> _Engine:
     monkeypatch.setattr(respond, "_decision_reply", AsyncMock(return_value=None))
     monkeypatch.setattr(respond, "_instant_reply", AsyncMock(return_value=None))
     monkeypatch.setattr("app.core.interface.interface_language", lambda: "it")
-    monkeypatch.setattr(AgentRuntime, "_recall", AsyncMock(return_value=([], [{"kind": "episode", "content": "x", "trusted": True}])))
+    monkeypatch.setattr(
+        AgentRuntime, "_recall", AsyncMock(return_value=([], [{"kind": "episode", "content": "x", "trusted": True}]))
+    )
     monkeypatch.setattr(AgentRuntime, "_index_episode", AsyncMock())
     monkeypatch.setattr(AgentRuntime, "_check_spend", staticmethod(lambda run, principal_id, limits: None))
     monkeypatch.setattr(AgentStateManager, "save_agent_run", classmethod(lambda cls, run: saved.append(run)))
@@ -109,7 +113,9 @@ def engine(monkeypatch: pytest.MonkeyPatch) -> _Engine:
 async def _ask(text: str, mode: str = "chat", **options: Any) -> Dict[str, Any]:
     token = _mode.set(mode)
     try:
-        return await respond.generate_ai_response(text, "", "", options.pop("session", SESSION), OWNER, output="text", **options)
+        return await respond.generate_ai_response(
+            text, "", "", options.pop("session", SESSION), OWNER, output="text", **options
+        )
     finally:
         _mode.reset(token)
 
@@ -155,7 +161,20 @@ def test_plain_questions_stay_in_chat(text):
 
 @pytest.mark.parametrize(
     "said, meant",
-    [("sì", True), ("Sì!", True), ("si", True), ("OK", True), ("usa gli agenti", True), ("yes.", True), ("no", False), ("No.", False), ("no grazie", False), ("rispondi subito", False), ("che ore sono?", None), ("sì, ma prima dimmi l'ora", None)],
+    [
+        ("sì", True),
+        ("Sì!", True),
+        ("si", True),
+        ("OK", True),
+        ("usa gli agenti", True),
+        ("yes.", True),
+        ("no", False),
+        ("No.", False),
+        ("no grazie", False),
+        ("rispondi subito", False),
+        ("che ore sono?", None),
+        ("sì, ma prima dimmi l'ora", None),
+    ],
 )
 def test_yes_and_no(said, meant):
     assert chat.answer_to(said) is meant
@@ -202,7 +221,11 @@ async def test_the_rules_ask_before_spending(engine):
 
 
 async def test_the_model_asks_for_the_agents(engine):
-    engine.model.calls = [ToolProposal(tool_call_id="c1", tool_name=chat.PROPOSE_TOOL, arguments={"motivo": "devo leggere il sito"}, run_id="r")]
+    engine.model.calls = [
+        ToolProposal(
+            tool_call_id="c1", tool_name=chat.PROPOSE_TOOL, arguments={"motivo": "devo leggere il sito"}, run_id="r"
+        )
+    ]
     reply = await _ask("com'è il menu del ristorante Da Renée stasera?")
 
     assert reply["agent_proposal"] == "devo leggere il sito"
@@ -253,7 +276,11 @@ async def test_a_spent_budget_stops_chat_too(engine, monkeypatch):
     from app.agent_engine.runtime import AgentRuntime
     from app.contracts.errors import BudgetExceededError
 
-    monkeypatch.setattr(AgentRuntime, "_check_spend", staticmethod(lambda run, principal_id, limits: BudgetExceededError("Monthly budget exhausted.")))
+    monkeypatch.setattr(
+        AgentRuntime,
+        "_check_spend",
+        staticmethod(lambda run, principal_id, limits: BudgetExceededError("Monthly budget exhausted.")),
+    )
     with pytest.raises(BudgetExceededError):
         await _ask("ciao")
     assert engine.model.contexts == []
@@ -270,7 +297,11 @@ async def test_agent_mode_is_the_engine_as_before(engine):
 
 
 async def test_slash_and_instant_commands_come_before_chat(engine, monkeypatch):
-    monkeypatch.setattr(respond, "_instant_reply", AsyncMock(return_value={"transcription": "Apro Spotify.", "audio_base64": "", "audio_mime": ""}))
+    monkeypatch.setattr(
+        respond,
+        "_instant_reply",
+        AsyncMock(return_value={"transcription": "Apro Spotify.", "audio_base64": "", "audio_mime": ""}),
+    )
     reply = await _ask("apri Spotify")
     assert reply["transcription"] == "Apro Spotify." and engine.model.contexts == []
 
@@ -278,7 +309,9 @@ async def test_slash_and_instant_commands_come_before_chat(engine, monkeypatch):
 # THE MODE FROM THE NUCLEO
 
 
-@pytest.mark.parametrize("raw, mode", [("chat", "chat"), ("CHAT ", "chat"), ("agent", "agent"), ("", "agent"), (None, "agent")])
+@pytest.mark.parametrize(
+    "raw, mode", [("chat", "chat"), ("CHAT ", "chat"), ("agent", "agent"), ("", "agent"), (None, "agent")]
+)
 def test_the_mode_field(raw, mode):
     assert orchestrator._checked_mode(raw) == mode
 

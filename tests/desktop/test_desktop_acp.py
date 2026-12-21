@@ -44,7 +44,7 @@ CWD_WINDOWS = "C:\\Users\\Ånna Rossi\\progetto"
 CWD = CWD_WINDOWS if sys.platform == "win32" else "/home/ånna/progetto"
 ANSWER = "Città: già fatto, ÆHub dice ciao 🙂 — «fine»"
 
-FAKE_LAUNCHER = '''
+FAKE_LAUNCHER = """
 import json
 from pathlib import Path
 
@@ -71,7 +71,7 @@ class FileStore:
 
 def open_store():
     return FileStore()
-'''
+"""
 
 
 @pytest.fixture
@@ -279,7 +279,9 @@ def test_a_failed_command(aehub: FakeAehub, editor: Editor) -> None:
     aehub.on_ask = lambda form, files: {"transcription": "", "audio_base64": "", "working": True}
     request = editor.start("session/prompt", {"sessionId": session, "prompt": [{"type": "text", "text": "x"}]})
     wait_for(lambda: aehub.asks())
-    aehub.push("answer.failed", {"detail": "Modello non raggiungibile.", "command_id": aehub.asks()[0]["form"]["command_id"]})
+    aehub.push(
+        "answer.failed", {"detail": "Modello non raggiungibile.", "command_id": aehub.asks()[0]["form"]["command_id"]}
+    )
     assert editor.wait(request)["result"]["stopReason"] == "end_turn"
     assert editor.text(session) == "Modello non raggiungibile."
 
@@ -306,13 +308,18 @@ def test_embedded_files_and_images_become_attachments(aehub: FakeAehub, editor: 
 def test_bad_prompts_and_a_second_prompt_while_one_runs(aehub: FakeAehub, editor: Editor) -> None:
     session = start(editor)
     assert editor.call("session/prompt", {"sessionId": session, "prompt": []})["error"]["code"] == -32602
-    assert editor.call("session/prompt", {"sessionId": "nope", "prompt": [{"type": "text", "text": "x"}]})["error"]["code"] == -32602
+    assert (
+        editor.call("session/prompt", {"sessionId": "nope", "prompt": [{"type": "text", "text": "x"}]})["error"]["code"]
+        == -32602
+    )
     aehub.on_ask = lambda form, files: {"transcription": "", "audio_base64": "", "working": True}
     first = editor.start("session/prompt", {"sessionId": session, "prompt": [{"type": "text", "text": "uno"}]})
     wait_for(lambda: aehub.asks())
     second = editor.call("session/prompt", {"sessionId": session, "prompt": [{"type": "text", "text": "due"}]})
     assert second["error"]["code"] == -32600
-    aehub.push("answer.final", {"reply": {"transcription": "uno fatto"}, "command_id": aehub.asks()[0]["form"]["command_id"]})
+    aehub.push(
+        "answer.final", {"reply": {"transcription": "uno fatto"}, "command_id": aehub.asks()[0]["form"]["command_id"]}
+    )
     assert editor.wait(first)["result"]["stopReason"] == "end_turn"
 
 
@@ -322,8 +329,19 @@ def test_bad_prompts_and_a_second_prompt_while_one_runs(aehub: FakeAehub, editor
 def parked(aehub: FakeAehub, session: str, item: dict[str, Any]) -> None:
     def ask(form: dict[str, str], files: list[Any]) -> dict[str, Any]:
         aehub.push("engine.event", {"event_type": "run.started", "run_id": "run1", "session_id": f"owner~{session}"})
-        aehub.push("engine.event", {"event_type": "tool.proposed", "run_id": "run1", "session_id": f"owner~{session}", "tool": "delete_file"})
-        aehub.push("engine.event", {"event_type": "tool.approval_required", "run_id": "run1", "session_id": f"owner~{session}", "tool": "delete_file"})
+        aehub.push(
+            "engine.event",
+            {"event_type": "tool.proposed", "run_id": "run1", "session_id": f"owner~{session}", "tool": "delete_file"},
+        )
+        aehub.push(
+            "engine.event",
+            {
+                "event_type": "tool.approval_required",
+                "run_id": "run1",
+                "session_id": f"owner~{session}",
+                "tool": "delete_file",
+            },
+        )
         aehub.approvals.append(item)
         aehub.push("approval.requested", {"approval_id": item["id"], "run_id": "run1", "tool": "delete_file"})
         time.sleep(0.3)
@@ -336,8 +354,20 @@ def resume_with(aehub: FakeAehub, result: Any) -> None:
     def decided(approval_id: str, decision: str) -> None:
         if decision == "allow":
             session = f"owner~{aehub.asks()[0]['form']['conversation']}"
-            aehub.push("engine.event", {"event_type": "tool.proposed", "run_id": "run1", "session_id": session, "tool": "delete_file"})
-            aehub.push("engine.event", {"event_type": "tool.completed", "run_id": "run1", "session_id": session, "tool": "delete_file", "details": {"succeeded": True}})
+            aehub.push(
+                "engine.event",
+                {"event_type": "tool.proposed", "run_id": "run1", "session_id": session, "tool": "delete_file"},
+            )
+            aehub.push(
+                "engine.event",
+                {
+                    "event_type": "tool.completed",
+                    "run_id": "run1",
+                    "session_id": session,
+                    "tool": "delete_file",
+                    "details": {"succeeded": True},
+                },
+            )
             aehub.push("run.resumed", {"run_id": "run1", "result": result})
         else:
             aehub.push("run.resumed", {"run_id": "run1", "result": {"status": "DENIED", "run_id": "run1"}})
@@ -535,7 +565,9 @@ def test_login_without_the_owners_yes_enrolls_nothing(aehub: FakeAehub, tmp_path
     code, _ = run_login(tmp_path, aehub, {"AEHUB_SECRET_KEY": OWNER_KEY}, b"\n")
     assert code == 1
     assert not [path for _, path, _ in aehub.requests if path == "/api/system/access-devices"]
-    assert credentials.ACP_KEY_NAME not in json.loads((tmp_path / "launcher" / "keyring.json").read_text(encoding="utf-8"))
+    assert credentials.ACP_KEY_NAME not in json.loads(
+        (tmp_path / "launcher" / "keyring.json").read_text(encoding="utf-8")
+    )
 
 
 def test_discovery_file(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

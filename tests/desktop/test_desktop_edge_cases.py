@@ -121,9 +121,18 @@ def test_the_database_stopping_under_a_running_app(tmp_path):
 
                 # Postgres dies (a crash, an antivirus, the owner in Task Manager).
                 stop = subprocess.run(
-                    [str(harness.PG_BIN / ("pg_ctl.exe" if sys.platform == "win32" else "pg_ctl")),
-                     "stop", "-D", str(engine.data_dir / "pgdata"), "-m", "immediate", "-w"],
-                    capture_output=True, text=True, check=False,
+                    [
+                        str(harness.PG_BIN / ("pg_ctl.exe" if sys.platform == "win32" else "pg_ctl")),
+                        "stop",
+                        "-D",
+                        str(engine.data_dir / "pgdata"),
+                        "-m",
+                        "immediate",
+                        "-w",
+                    ],
+                    capture_output=True,
+                    text=True,
+                    check=False,
                 )
                 assert stop.returncode == 0, stop.stderr
 

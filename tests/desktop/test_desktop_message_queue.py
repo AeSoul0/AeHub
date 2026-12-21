@@ -50,7 +50,11 @@ class WordsModel(harness.FakeModelServer):
 
     def asked(self, words: str) -> List[Dict[str, Any]]:
         """The worker's requests that carry these words."""
-        return [body for body in list(self.requests) if body["model"] != harness.CRITIC and words in json.dumps(body["messages"])]
+        return [
+            body
+            for body in list(self.requests)
+            if body["model"] != harness.CRITIC and words in json.dumps(body["messages"])
+        ]
 
 
 def _settle(model: WordsModel, quiet: float = 3.0, timeout: float = 120) -> None:
@@ -156,7 +160,9 @@ def test_the_queue_survives_a_reload_paused_and_steer_reaches_the_answer(tmp_pat
 
                 # --- Queue (the default) -----------------------------------
                 page.goto(f"{engine.origin}/")
-                expect(page.get_by_test_id("engine-state").locator("[data-state='live']")).to_have_count(1, timeout=30_000)
+                expect(page.get_by_test_id("engine-state").locator("[data-state='live']")).to_have_count(
+                    1, timeout=30_000
+                )
                 model.delay = 6
                 command = page.get_by_role("textbox", name=say["command"])
                 command.fill("Tell me about apples")
@@ -187,10 +193,14 @@ def test_the_queue_survives_a_reload_paused_and_steer_reaches_the_answer(tmp_pat
                 _settle(model)
 
                 # --- Steer --------------------------------------------------
-                chosen = context.request.put(f"{engine.origin}/api/settings", data={"values": {"AEHUB_BUSY_MESSAGES": "steer"}})
+                chosen = context.request.put(
+                    f"{engine.origin}/api/settings", data={"values": {"AEHUB_BUSY_MESSAGES": "steer"}}
+                )
                 assert chosen.ok, chosen.text()
                 page.reload()
-                expect(page.get_by_test_id("engine-state").locator("[data-state='live']")).to_have_count(1, timeout=30_000)
+                expect(page.get_by_test_id("engine-state").locator("[data-state='live']")).to_have_count(
+                    1, timeout=30_000
+                )
                 model.delay = 4
                 command.fill("Tell me about plums")
                 command.press("Enter")

@@ -129,7 +129,13 @@ def test_the_desktop_uses_the_same_model_as_docker_and_keeps_it_in_the_data_fold
 
 def test_the_owners_choice_still_wins(tmp_path):
     env = sidecar.desktop_environment(
-        KeyStore(), [], "postgresql://x", 6000, None, base={"AEHUB_EMBEDDER": "hash", "HF_HOME": "/cache"}, data_dir=tmp_path
+        KeyStore(),
+        [],
+        "postgresql://x",
+        6000,
+        None,
+        base={"AEHUB_EMBEDDER": "hash", "HF_HOME": "/cache"},
+        data_dir=tmp_path,
     )
 
     assert env["AEHUB_EMBEDDER"] == "hash"

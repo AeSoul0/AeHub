@@ -68,7 +68,11 @@ async def _ask(text: Any, **options: Any) -> dict[str, Any]:
 
 def test_the_handlers_run_in_a_fixed_order() -> None:
     assert respond.HANDLERS == (
-        respond._recovery, respond._slash, respond._decision, respond._proposal_answer, respond._instant
+        respond._recovery,
+        respond._slash,
+        respond._decision,
+        respond._proposal_answer,
+        respond._instant,
     )
 
 
@@ -155,5 +159,7 @@ def test_the_installed_app_has_no_facade_and_has_the_command() -> None:
         "sys.exit(0 if u.find_spec('app.runtime.aurora') is None "
         "and u.find_spec('app.agent_engine.command') is not None else 1)"
     )
-    result = subprocess.run([sys.executable, "-I", "-c", code], capture_output=True, text=True, timeout=120, check=False)
+    result = subprocess.run(
+        [sys.executable, "-I", "-c", code], capture_output=True, text=True, timeout=120, check=False
+    )
     assert result.returncode == 0, result.stderr

@@ -60,7 +60,11 @@ def _linux_menus(folder: Path) -> list[Path]:
 
 
 def _windows_menus(folder: Path) -> list[Path]:
-    for name in ("Windows Terminal/Windows Terminal.lnk", "PowerShell/PowerShell 7.lnk", "Telegram Desktop/Telegram.lnk"):
+    for name in (
+        "Windows Terminal/Windows Terminal.lnk",
+        "PowerShell/PowerShell 7.lnk",
+        "Telegram Desktop/Telegram.lnk",
+    ):
         shortcut = folder / name
         shortcut.parent.mkdir(parents=True, exist_ok=True)
         shortcut.write_bytes(b"")
