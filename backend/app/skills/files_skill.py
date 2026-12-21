@@ -592,10 +592,7 @@ class FilesSkill(BuiltinSkill):
         description="Lists, finds, searches inside, reads, writes, moves and deletes the user's files in the allowed folders.",
         version="1.0.0",
     )
-
-    @property
-    def tools(self) -> List[Callable[..., Any]]:
-        return list(TOOLS)
+    _fixed_tools = TOOLS
 
     def get_tool_metadata(self) -> Dict[str, ToolMetadata]:
         path = {"type": "string", "minLength": 1, "maxLength": 1024}

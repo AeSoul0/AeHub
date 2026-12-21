@@ -103,10 +103,7 @@ class PlanSkill(BuiltinSkill):
         description="A plan in steps for the long tasks, saved with the run and shown in the Nucleo.",
         version="1.0.0",
     )
-
-    @property
-    def tools(self) -> List[Callable[..., Any]]:
-        return list(TOOLS)
+    _fixed_tools = TOOLS
 
     def get_tool_metadata(self) -> Dict[str, ToolMetadata]:
         # Both tools change the plan, so a cached answer would skip the change.

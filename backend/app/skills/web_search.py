@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import json
 import logging
-from typing import Any, Callable, Dict, List
+from typing import Dict
 
 from duckduckgo_search import DDGS
 
@@ -57,13 +57,7 @@ class WebSearchSkill(BuiltinSkill):
         description="Searches public web content for current or externally verified information.",
         version="1.0.0",
     )
-
-    @property
-    def tools(self) -> List[Callable[..., Any]]:
-        """
-        Return the executable web-search tool.
-        """
-        return [perform_web_search]
+    _fixed_tools = (perform_web_search,)
 
     def get_tool_metadata(self) -> Dict[str, ToolMetadata]:
         """

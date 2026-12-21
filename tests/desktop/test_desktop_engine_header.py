@@ -21,7 +21,7 @@ from typing import List
 
 import desktop_harness as harness
 import pytest
-from desktop_browser import launch_chromium
+from desktop_browser import browser_page
 from desktop_export import nucleo_context
 
 ORIGIN = "http://127.0.0.1:47137"
@@ -34,18 +34,13 @@ ORIGIN = "http://127.0.0.1:47137"
 @harness.requires_browser()
 @pytest.mark.parametrize("how", ["closed", "killed"])
 def test_the_header_follows_the_real_engine(tmp_path, how):
-    from playwright.sync_api import expect, sync_playwright
+    from playwright.sync_api import expect
 
     with harness.FakeModelServer() as model:
         engine = harness.Engine(tmp_path, model, harness.EXPORT)
-        engine.start()
         try:
-            with sync_playwright() as playwright:
-                browser = launch_chromium(playwright)
-                context = browser.new_context(viewport={"width": 1280, "height": 860})
-                context.add_init_script(harness.AGENT_ON)
-                page = context.new_page()
-                try:
+            with harness.running_engine(engine):
+                with browser_page("en", (1280, 860), init_script=harness.AGENT_ON, set_language=False) as (_, page):
                     harness.onboard_page(page, engine)
                     page.goto(f"{engine.origin}/")
                     state = page.get_by_test_id("engine-state")
@@ -61,12 +56,7 @@ def test_the_header_follows_the_real_engine(tmp_path, how):
                         engine.kill()
                     expect(state).to_have_text("Engine", timeout=30_000)
                     expect(state.locator("[data-state='offline']")).to_have_count(1)
-                finally:
-                    context.close()
-                    browser.close()
         finally:
-            if engine.process is not None:
-                engine.close()
             if how == "killed":
                 # As after a real kill: the next start cleans up, then closes.
                 engine.start()

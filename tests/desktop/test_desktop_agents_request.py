@@ -24,7 +24,7 @@ import json
 from typing import Any
 
 import desktop_harness as harness
-from desktop_browser import launch_chromium
+from desktop_browser import browser_page
 
 ASKED = "explicitly asked you to use subagents"
 SUBAGENT_TASK = "Explain in one line why the sky is blue."
@@ -77,78 +77,67 @@ class AgentsModel(harness.FakeModelServer):
 @harness.requires_engine()
 @harness.requires_browser()
 def test_asked_for_agents_aurora_uses_them_or_says_why_not(tmp_path):
-    from playwright.sync_api import expect, sync_playwright
+    from playwright.sync_api import expect
 
     with AgentsModel() as model:
         engine = harness.Engine(tmp_path, model, harness.EXPORT)
-        engine.start()
-        try:
-            with sync_playwright() as playwright:
-                browser = launch_chromium(playwright)
-                context = browser.new_context(viewport={"width": 1280, "height": 860})
-                context.add_init_script(harness.AGENT_ON)
-                page = context.new_page()
-                try:
-                    put = harness.onboard_page(page, engine)
-                    page.goto(f"{engine.origin}/")
-                    command = page.get_by_role("textbox", name="Command")
-                    expect(command).to_be_editable(timeout=30_000)
-                    conversation = page.get_by_role("complementary", name="Conversation")
-                    # What is on screen, not the screen reader's copy of the last answer.
-                    on_screen = page.locator(":not([data-testid=answer-announcement])")
+        with harness.running_engine(engine):
+            with browser_page("en", (1280, 860), init_script=harness.AGENT_ON, set_language=False) as (_, page):
+                put = harness.onboard_page(page, engine)
+                page.goto(f"{engine.origin}/")
+                command = page.get_by_role("textbox", name="Command")
+                expect(command).to_be_editable(timeout=30_000)
+                conversation = page.get_by_role("complementary", name="Conversation")
+                # What is on screen, not the screen reader's copy of the last answer.
+                on_screen = page.locator(":not([data-testid=answer-announcement])")
 
-                    def line(text: str) -> Any:
-                        return conversation.get_by_text(text).and_(on_screen)
+                def line(text: str) -> Any:
+                    return conversation.get_by_text(text).and_(on_screen)
 
-                    def ask(text: str, answer: str) -> None:
-                        before = line(answer).count()
-                        command.fill(text)
-                        page.get_by_role("button", name="SEND").click()
-                        expect(line(answer)).to_have_count(before + 1, timeout=60_000)
+                def ask(text: str, answer: str) -> None:
+                    before = line(answer).count()
+                    command.fill(text)
+                    page.get_by_role("button", name="SEND").click()
+                    expect(line(answer)).to_have_count(before + 1, timeout=60_000)
 
-                    # 1. Asked, and the model delegates: a subagent ran, no extra line.
-                    seen = len(model.requests)
-                    ask("Use agents to summarise why the sky is blue.", DELEGATED_ANSWER)
-                    sent = model.requests[seen:]
-                    first = next(request for request in sent if request["model"] != harness.CRITIC)
-                    assert "delegate_task" in json.dumps(first.get("tools") or []), "the run may delegate"
-                    assert ASKED in json.dumps(first["messages"]), "the worker is told to delegate"
-                    assert any(
-                        str(request["messages"][-1].get("content") or "").rstrip().endswith(SUBAGENT_TASK)
-                        and ASKED not in json.dumps(request["messages"])
-                        for request in sent
-                    ), "a subagent ran, and it is not told to delegate again"
-                    expect(line(NOT_USED)).to_have_count(0)
+                # 1. Asked, and the model delegates: a subagent ran, no extra line.
+                seen = len(model.requests)
+                ask("Use agents to summarise why the sky is blue.", DELEGATED_ANSWER)
+                sent = model.requests[seen:]
+                first = next(request for request in sent if request["model"] != harness.CRITIC)
+                assert "delegate_task" in json.dumps(first.get("tools") or []), "the run may delegate"
+                assert ASKED in json.dumps(first["messages"]), "the worker is told to delegate"
+                assert any(
+                    str(request["messages"][-1].get("content") or "").rstrip().endswith(SUBAGENT_TASK)
+                    and ASKED not in json.dumps(request["messages"])
+                    for request in sent
+                ), "a subagent ran, and it is not told to delegate again"
+                expect(line(NOT_USED)).to_have_count(0)
 
-                    # 2. Asked, and the model works alone: the answer says so.
-                    model.delegate = False
-                    ask("Usa gli agenti per riassumere perché il cielo è blu.", ALONE_ANSWER)
-                    expect(line(NOT_USED)).to_be_visible(timeout=30_000)
-                    # Spoken (the voice is on), the paragraphs join with one full stop.
-                    expect(line("Rayleigh scattering.. .")).to_have_count(0)
-                    expect(line(f"Rayleigh scattering. {NOT_USED}")).to_be_visible()
+                # 2. Asked, and the model works alone: the answer says so.
+                model.delegate = False
+                ask("Usa gli agenti per riassumere perché il cielo è blu.", ALONE_ANSWER)
+                expect(line(NOT_USED)).to_be_visible(timeout=30_000)
+                # Spoken (the voice is on), the paragraphs join with one full stop.
+                expect(line("Rayleigh scattering.. .")).to_have_count(0)
+                expect(line(f"Rayleigh scattering. {NOT_USED}")).to_be_visible()
 
-                    # 3. Delegation off in the settings: the answer says why.
-                    put("/api/settings", {"values": {"AEHUB_RUN_MAX_SUBAGENTS": "0"}})
-                    seen = len(model.requests)
-                    ask("Split the work between subagents: why is the sky blue?", ALONE_ANSWER)
-                    expect(line(TURNED_OFF)).to_be_visible(timeout=30_000)
-                    first = next(request for request in model.requests[seen:] if request["model"] != harness.CRITIC)
-                    assert "delegate_task" not in json.dumps(first.get("tools") or []), "off is off"
+                # 3. Delegation off in the settings: the answer says why.
+                put("/api/settings", {"values": {"AEHUB_RUN_MAX_SUBAGENTS": "0"}})
+                seen = len(model.requests)
+                ask("Split the work between subagents: why is the sky blue?", ALONE_ANSWER)
+                expect(line(TURNED_OFF)).to_be_visible(timeout=30_000)
+                first = next(request for request in model.requests[seen:] if request["model"] != harness.CRITIC)
+                assert "delegate_task" not in json.dumps(first.get("tools") or []), "off is off"
 
-                    # 4. No agents named: answered as before.
-                    shown = line(TURNED_OFF).count() + line(NOT_USED).count()
-                    seen = len(model.requests)
-                    ask("Summarise why the sky is blue, briefly.", ALONE_ANSWER)
-                    first = next(request for request in model.requests[seen:] if request["model"] != harness.CRITIC)
-                    assert ASKED not in json.dumps(first["messages"])
-                    harness.wait_for(lambda: not page.get_by_text("THINKING").count() or None, 30, "the answer to end")
-                    after = line(TURNED_OFF).count() + line(NOT_USED).count()
-                    assert after == shown, "a request without agents gets no line"
-                finally:
-                    context.close()
-                    browser.close()
-        finally:
-            engine.close()
+                # 4. No agents named: answered as before.
+                shown = line(TURNED_OFF).count() + line(NOT_USED).count()
+                seen = len(model.requests)
+                ask("Summarise why the sky is blue, briefly.", ALONE_ANSWER)
+                first = next(request for request in model.requests[seen:] if request["model"] != harness.CRITIC)
+                assert ASKED not in json.dumps(first["messages"])
+                harness.wait_for(lambda: not page.get_by_text("THINKING").count() or None, 30, "the answer to end")
+                after = line(TURNED_OFF).count() + line(NOT_USED).count()
+                assert after == shown, "a request without agents gets no line"
 
     harness.wait_for(lambda: not harness.pg_ctl_status(engine.data_dir) or None, 60, "Postgres to stop")

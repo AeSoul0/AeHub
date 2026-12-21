@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import contextvars
 from dataclasses import dataclass
-from typing import Any, Callable, Dict, List, Optional
+from typing import Dict, List, Optional
 
 from app.memory.store import MemoryKind, MemoryStore
 
@@ -230,13 +230,7 @@ class MemorySkill(BuiltinSkill):
         description="Allows A.U.R.O.R.A. to persist facts, rules and user preferences that are recalled in later sessions.",
         version="1.1.0",
     )
-
-    @property
-    def tools(self) -> List[Callable[..., Any]]:
-        """
-        Return the native executable tools exposed by this skill.
-        """
-        return [save_semantic_memory, save_procedural_memory, save_user_preference]
+    _fixed_tools = (save_semantic_memory, save_procedural_memory, save_user_preference)
 
     def get_tool_metadata(self) -> Dict[str, ToolMetadata]:
         """

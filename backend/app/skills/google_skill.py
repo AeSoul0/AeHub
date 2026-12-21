@@ -109,10 +109,7 @@ class GoogleSkill(BuiltinSkill):
         description="The owner's Google Calendar and Gmail: read and create events, search, read and send mail.",
         version="1.0.0",
     )
-
-    @property
-    def tools(self) -> List[Callable[..., Any]]:
-        return list(TOOLS)
+    _fixed_tools = TOOLS
 
     def get_tool_metadata(self) -> Dict[str, ToolMetadata]:
         meta = ToolFactory(

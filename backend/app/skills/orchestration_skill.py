@@ -19,7 +19,7 @@ from __future__ import annotations
 
 import json
 import math
-from typing import Any, Callable, Dict, List, Optional
+from typing import Any, Dict, List, Optional
 
 from app.agent_engine.delegation import DELEGATE_TOOL, UNCAPPED_SUBAGENT_BUDGET, current_delegation_scope
 
@@ -108,10 +108,7 @@ class OrchestrationSkill(BuiltinSkill):
         description="Lets A.U.R.O.R.A. hand a self-contained part of a task to a subagent with its own budget and the same Critic.",
         version="1.0.0",
     )
-
-    @property
-    def tools(self) -> List[Callable[..., Any]]:
-        return [delegate_task]
+    _fixed_tools = (delegate_task,)
 
     def get_tool_metadata(self) -> Dict[str, ToolMetadata]:
         return tool_map(

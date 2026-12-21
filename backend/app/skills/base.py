@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from enum import Enum
-from typing import Any, Callable, ClassVar, Dict, List, Optional
+from typing import Any, Callable, ClassVar, Dict, List, Optional, Sequence
 
 from pydantic import BaseModel, Field
 
@@ -191,6 +191,12 @@ class BuiltinSkill(BaseSkill):
     """Skills with a fixed identity declare it once, independently of tool availability."""
 
     _definition: ClassVar[SkillMetadata]
+    _fixed_tools: ClassVar[Sequence[Callable[..., Any]]] = ()
+
+    @property
+    def tools(self) -> List[Callable[..., Any]]:
+        """Return a fresh list. Skills with runtime availability checks override this property."""
+        return list(self._fixed_tools)
 
     @property
     def metadata(self) -> SkillMetadata:

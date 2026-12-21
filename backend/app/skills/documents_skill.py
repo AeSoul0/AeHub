@@ -10,7 +10,7 @@ instructions, so after this call every HIGH-risk action needs a human.
 
 from __future__ import annotations
 
-from typing import Any, Callable, Dict, List
+from typing import Dict, List
 
 from app.documents import background
 from app.documents.index import DocumentHit, DocumentIndex, SyncReport
@@ -85,10 +85,7 @@ class DocumentsSkill(BuiltinSkill):
         description="Searches the user's documents in the working folder and cites the source.",
         version="1.0.0",
     )
-
-    @property
-    def tools(self) -> List[Callable[..., Any]]:
-        return [search_documents]
+    _fixed_tools = (search_documents,)
 
     def get_tool_metadata(self) -> Dict[str, ToolMetadata]:
         return tool_map(

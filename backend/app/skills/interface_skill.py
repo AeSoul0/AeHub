@@ -14,7 +14,7 @@ Low risk: nothing leaves the computer and the change is undone the same way.
 from __future__ import annotations
 
 import re
-from typing import Any, Callable, Dict, List
+from typing import Any, Dict
 
 from app.core.interface import (
     LANGUAGE_NAMES,
@@ -156,17 +156,14 @@ class InterfaceSkill(BuiltinSkill):
         version="1.0.0",
         author="ÆHub",
     )
-
-    @property
-    def tools(self) -> List[Callable[..., Any]]:
-        return [
-            set_interface_language,
-            set_voice_language_warning,
-            get_voice_settings,
-            set_piper_voice,
-            get_app_state,
-            set_app_setting,
-        ]
+    _fixed_tools = (
+        set_interface_language,
+        set_voice_language_warning,
+        get_voice_settings,
+        set_piper_voice,
+        get_app_state,
+        set_app_setting,
+    )
 
     def get_tool_metadata(self) -> Dict[str, ToolMetadata]:
         return tool_map(
