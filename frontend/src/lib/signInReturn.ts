@@ -9,14 +9,14 @@
  * back the caller reads the state again.
  */
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import { errorMessage } from "@/lib/errors";
 import { useDeferredLoad } from "@/lib/useDeferredLoad";
 
 export function useSignInReturn(onReturn: () => void): () => void {
     const away = useRef(false);
 
-    useEffect(() => {
+    useLayoutEffect(() => {
         const back = () => {
             if (away.current) {
                 onReturn();

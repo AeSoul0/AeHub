@@ -61,6 +61,28 @@ describe.each([
         expect(onChange).toHaveBeenCalledOnce();
     });
 
+    it("checks a browser return even when focus precedes the login response", async () => {
+        const read = vi.fn((url: URL) => ({
+            body: {
+                ...status,
+                check: { installed: true, signed_in: url.searchParams.has("refresh") },
+            },
+        }));
+        stubFetch({
+            [`GET ${path}`]: read,
+            [`POST ${path}/login`]: () => {
+                fireEvent.focus(window);
+                return { body: { opened: true, command } };
+            },
+        });
+        render(<Card />);
+        fireEvent.click(await screen.findByRole("button", { name: `Continue with ${name}` }));
+        expect(await screen.findByRole("link", { name: "Manage usage" })).toBeVisible();
+        expect(screen.queryByText(/in the browser. The plan status/)).toBeNull();
+        fireEvent.focus(window);
+        expect(read).toHaveBeenCalledTimes(2);
+    });
+
     it("replaces the manual command with usage after a successful refresh", async () => {
         const onChange = vi.fn();
         stubFetch({

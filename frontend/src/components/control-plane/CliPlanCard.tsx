@@ -87,6 +87,7 @@ export default function CliPlanCard<Status extends PlanStatus>({
     const [polls, setPolls] = useState(0);
     const wasPlan = useRef<boolean | null | undefined>(undefined);
     const reading = useRef(false);
+    const opening = useRef<{ returned: boolean } | null>(null);
 
     const load = useCallback(
         async (refresh: boolean) => {
@@ -127,23 +128,28 @@ export default function CliPlanCard<Status extends PlanStatus>({
     }, [polls, load]);
 
     const probeOnReturn = useCallback(() => {
-        if (polls > 0) void load(true);
+        // The system browser can return while the login request is still in flight.
+        if (opening.current) opening.current.returned = true;
+        else if (polls > 0) void load(true);
     }, [load, polls]);
     const signInLeft = useSignInReturn(probeOnReturn);
 
     const signIn = async () => {
         setBusy(true);
         setNote("");
+        opening.current = { returned: false };
+        signInLeft();
         try {
             const done = await provider.signIn();
             setCommand(done.command);
             setNote(done.opened ? t.opened : "");
             setCopied(false);
-            signInLeft();
             setPolls(POLL_TRIES);
+            if (opening.current.returned) void load(true);
         } catch (error) {
             setNote(`${common.failed} ${errorMessage(error)}`);
         } finally {
+            opening.current = null;
             setBusy(false);
         }
     };
