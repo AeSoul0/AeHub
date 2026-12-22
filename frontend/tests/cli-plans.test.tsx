@@ -2,7 +2,7 @@
  * @file frontend/tests/cli-plans.test.tsx
  * @description Provider-specific sign-in endpoints and controls for Gemini and Vibe.
  */
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -16,9 +16,9 @@ beforeEach(() => chooseLanguage("en"));
 afterEach(() => vi.unstubAllGlobals());
 
 describe.each([
-    { provider: "gemini-plan", Card: GeminiPlanCard, command: "agy" },
-    { provider: "vibe", Card: VibeCard, command: "vibe --setup" },
-])("$provider", ({ provider, Card, command }) => {
+    { provider: "gemini-plan", Card: GeminiPlanCard, command: "agy login", name: "Google" },
+    { provider: "vibe", Card: VibeCard, command: "vibe --setup", name: "Mistral" },
+])("$provider", ({ provider, Card, command, name }) => {
     const path = `/api/models/${provider}`;
     const status = {
         usage_page: "https://example.org/usage",
@@ -35,7 +35,33 @@ describe.each([
         });
         render(<Card />);
         expect(await screen.findByRole("link")).toHaveAttribute("href", status.install_page);
-        expect(screen.queryByRole("button", { name: "Sign in" })).toBeNull();
+        expect(screen.queryByRole("button", { name: `Continue with ${name}` })).toBeNull();
+    });
+
+    it("waits for account confirmation when the browser returns", async () => {
+        let signedIn = false;
+        const onChange = vi.fn();
+        const read = vi.fn(() => ({
+            status: 200,
+            body: { ...status, check: { installed: true, signed_in: signedIn } },
+        }));
+        stubFetch({
+            [`GET ${path}`]: read,
+            [`POST ${path}/login`]: () => ({ status: 200, body: { opened: true, command } }),
+        });
+        render(<Card onChange={onChange} />);
+        fireEvent.click(await screen.findByRole("button", { name: `Continue with ${name}` }));
+        expect(await screen.findByText(/in the browser. The plan status/)).toBeVisible();
+        fireEvent.focus(window);
+        await waitFor(() => expect(read).toHaveBeenCalledTimes(2));
+        expect(onChange).not.toHaveBeenCalled();
+        signedIn = true;
+        fireEvent.focus(window);
+        expect(await screen.findByRole("link", { name: "Manage usage" })).toHaveAttribute(
+            "href",
+            "/control-plane/usage#provider-limits"
+        );
+        expect(onChange).toHaveBeenCalledOnce();
     });
 
     it("replaces the manual command with usage after a successful refresh", async () => {
@@ -55,13 +81,13 @@ describe.each([
             [`POST ${path}/login`]: () => ({ status: 200, body: { opened: false, command } }),
         });
         render(<Card onChange={onChange} />);
-        fireEvent.click(await screen.findByRole("button", { name: "Sign in" }));
+        fireEvent.click(await screen.findByRole("button", { name: `Continue with ${name}` }));
         expect(await screen.findByText(command)).toBeVisible();
         expect(onChange).not.toHaveBeenCalled();
         fireEvent.click(screen.getByRole("button", { name: "Check again" }));
         expect(await screen.findByRole("link", { name: "Manage usage" })).toHaveAttribute(
             "href",
-            status.usage_page
+            "/control-plane/usage#provider-limits"
         );
         expect(onChange).toHaveBeenCalledOnce();
         expect(screen.queryByText(command)).toBeNull();

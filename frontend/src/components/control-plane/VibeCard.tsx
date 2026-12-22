@@ -1,14 +1,6 @@
 /**
  * @file frontend/src/components/control-plane/VibeCard.tsx
- * @description The owner's Mistral plan through the Vibe program (ADR-101),
- * on SETTINGS: whether Vibe is installed and has a key to answer with, "Sign
- * in" (a terminal with `vibe --setup`, or the command to type), "Manage
- * usage".
- *
- * ÆHub never reads the Mistral key: the sign-in is Vibe's own (the
- * MISTRAL_API_KEY of this computer, or Vibe's own saved one). After "Sign
- * in" the card asks again every few seconds, for a while, so the page
- * changes by itself when the sign-in is done.
+ * @description Provider-owned browser access and plan status in AI subscriptions.
  */
 "use client";
 
@@ -29,18 +21,17 @@ const provider = {
 const TEXT = catalog("VibeCard.TEXT", {
     en: {
         title: "Mistral plan (Vibe)",
-        help: "Use Vibe to connect your Mistral account. In Vibe's setup, choose Launch browser to use your plan or enter an API key. Add Vibe models to your roles once setup is complete.",
+        help: "Sign in with your Mistral account in the browser through Vibe. Then assign models to your roles.",
         checking: "Checking Vibe…",
         missing: "Vibe is not installed on this computer.",
         install: "How to install it",
-        installed: (version: string) =>
-            `Vibe ${version} is installed, but has no Mistral key to answer with.`,
+        installed: (version: string) => `Vibe ${version} is installed. Sign in with Mistral.`,
         connected: (version: string) => `Vibe is configured · ${version}`,
         error: (code: string) => `Vibe did not answer (${code}).`,
-        signIn: "Sign in",
+        signIn: "Continue with Mistral",
         recheck: "Check again",
-        opened: "A terminal opened with Vibe's sign-in: finish it there. This card updates by itself.",
-        typeIt: "Type this in a terminal, finish the sign-in, then check again:",
+        opened: "Complete the sign-in process in the browser. The plan status updates automatically. If Vibe shows its setup wizard, select Launch browser.",
+        typeIt: "If the browser does not open, run this on the computer hosting the provider.",
         copy: "Copy",
         copied: "Copied",
         limitsHelp:
@@ -50,18 +41,17 @@ const TEXT = catalog("VibeCard.TEXT", {
     },
     it: {
         title: "Piano Mistral (Vibe)",
-        help: "Collega il tuo account Mistral tramite Vibe. Nella configurazione di Vibe scegli Launch browser per usare il piano oppure inserisci una chiave API. Poi puoi assegnare i modelli Vibe ai ruoli.",
+        help: "Accedi con il tuo account Mistral nel browser tramite Vibe. Poi assegna i modelli ai ruoli.",
         checking: "Controllo Vibe…",
         missing: "Vibe non è installato su questo computer.",
         install: "Come installarlo",
-        installed: (version: string) =>
-            `Vibe ${version} è installato, ma non ha una chiave Mistral per rispondere.`,
+        installed: (version: string) => `Vibe ${version} è installato. Accedi con Mistral.`,
         connected: (version: string) => `Vibe configurato · ${version}`,
         error: (code: string) => `Vibe non ha risposto (${code}).`,
-        signIn: "Accedi",
+        signIn: "Continua con Mistral",
         recheck: "Ricontrolla",
-        opened: "Si è aperto un terminale con l'accesso di Vibe: completalo lì. Questa scheda si aggiorna da sola.",
-        typeIt: "Scrivi questo in un terminale, completa l'accesso, poi ricontrolla:",
+        opened: "Completa l'accesso nel browser. Lo stato del piano si aggiorna automaticamente. Se Vibe mostra la configurazione guidata, scegli Launch browser.",
+        typeIt: "Se il browser non si apre, esegui il comando sul computer del provider.",
         copy: "Copia",
         copied: "Copiato",
         limitsHelp:

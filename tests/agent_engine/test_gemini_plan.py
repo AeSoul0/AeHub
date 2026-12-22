@@ -221,8 +221,7 @@ async def test_a_missing_program_is_not_installed(tmp_path, monkeypatch):
     monkeypatch.setenv(plan.PATH_SETTING, str(tmp_path / "agy"))
     status = await plan.check(refresh=True)
     assert (status["installed"], status["signed_in"], status["error"]) == (False, False, None)
-    # No sign-in command of its own: the owner signs in inside `agy`.
-    assert plan.login_command() == "agy"
+    assert plan.login_command() == "agy login"
 
 
 # ==============================================================================

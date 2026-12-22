@@ -15,8 +15,7 @@ fake speaks Claude Code's stream-json protocol and records what it was given.
   SETTINGS says the limit was reached;
 - signed out on the way: the configuration check says so;
 - SETTINGS, in a browser: Claude Code installed but signed out, "Sign in"
-  opens a terminal with `claude auth login --claudeai` (a fake terminal on
-  Linux; on Windows the sign-in is typed, as no terminal can open in CI),
+  launches the provider browser sign-in without a terminal,
   the card follows by itself, the roles offer the plan, the Nucleo answers;
 - Claude Code missing: the card says so, in Italian, with no Sign in;
 - Mistral with its key: a run answers through Mistral's API (a fake).
@@ -145,19 +144,6 @@ else:
     out({"type": "result", "subtype": "success", "is_error": False, "usage": {"input_tokens": 80, "output_tokens": 12}})
 """
 
-FAKE_TERMINAL = r"""
-import subprocess
-import sys
-from pathlib import Path
-
-args = sys.argv[1:]
-(Path(__file__).resolve().parent / "terminal.json").write_text(" ".join(args), encoding="utf-8")
-if args and args[0] == "-e":
-    args = args[1:]
-subprocess.run(args, check=False)
-"""
-
-
 def fake_claude(folder: Path, signed_in: bool) -> Path:
     """The fake program, as the installer (POSIX) or npm (Windows) leaves it."""
     folder.mkdir(parents=True, exist_ok=True)
@@ -175,15 +161,6 @@ def fake_claude(folder: Path, signed_in: bool) -> Path:
         program.write_text(f"#!{sys.executable}\n" + script.read_text(encoding="utf-8"), encoding="utf-8")
         program.chmod(0o755)
     return program
-
-
-def fake_terminal(folder: Path) -> Path:
-    """A terminal on PATH (Linux): runs the program it is given, like x-terminal-emulator -e."""
-    folder.mkdir(parents=True, exist_ok=True)
-    terminal = folder / "x-terminal-emulator"
-    terminal.write_text(f"#!{sys.executable}\n{FAKE_TERMINAL}", encoding="utf-8")
-    terminal.chmod(0o755)
-    return terminal
 
 
 def state_of(folder: Path) -> Dict[str, Any]:
@@ -207,7 +184,7 @@ def calls_of(folder: Path) -> List[Dict[str, Any]]:
     return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
 
 
-def plan_env(program: Path, extra_path: str = "") -> Dict[str, str]:
+def plan_env(program: Path) -> Dict[str, str]:
     env = {
         "AEHUB_CLAUDE_CODE_PATH": str(program),
         # ÆHub's own Anthropic key, and a Claude Code session that started
@@ -216,8 +193,6 @@ def plan_env(program: Path, extra_path: str = "") -> Dict[str, str]:
         "CLAUDECODE": "1",
         "CLAUDE_CODE_SESSION_ID": "outer-session",
     }
-    if extra_path:
-        env["PATH"] = extra_path + os.pathsep + os.environ.get("PATH", "")
     return env
 
 
@@ -320,12 +295,9 @@ def test_signing_in_from_settings(tmp_path):
 
     folder = tmp_path / "claude-code"
     program = fake_claude(folder, signed_in=False)
-    terminals = tmp_path / "terminals"
-    if not WINDOWS:
-        fake_terminal(terminals)
 
     with FakeModelServer() as model:
-        engine = Engine(tmp_path / "app", model, EXPORT, env=plan_env(program, "" if WINDOWS else str(terminals)))
+        engine = Engine(tmp_path / "app", model, EXPORT, env=plan_env(program))
         with running_engine(engine), sync_playwright() as playwright:
             browser = launch_chromium(playwright)
             context = browser.new_context(viewport={"width": 1280, "height": 860})
@@ -347,22 +319,10 @@ def test_signing_in_from_settings(tmp_path):
                 providers = page.get_by_role("combobox", name="Provider 1 of Architect")
                 expect(providers.locator("option", has_text="Claude plan (Claude Code)")).to_have_count(0)
 
-                if WINDOWS:
-                    # No terminal can open in CI: the owner types the command.
-                    import subprocess
-
-                    subprocess.run([str(program), "auth", "login", "--claudeai"], check=True, capture_output=True)
-                    card.get_by_role("button", name="Check again").click()
-                else:
-                    card.get_by_role("button", name="Sign in").click()
-                    expect(card.get_by_text("A terminal opened")).to_be_visible(timeout=15_000)
+                card.get_by_role("button", name="Continue with Claude").click()
                 expect(card.get_by_text("Using Claude plan · Claude Code 2.1.346")).to_be_visible(timeout=30_000)
                 assert state_of(folder)["login_args"] == ["auth", "login", "--claudeai"]
-                if not WINDOWS:
-                    opened = (terminals / "terminal.json").read_text(encoding="utf-8")
-                    assert opened == f"-e {program} auth login --claudeai", opened
-                expect(card.get_by_role("button", name="Sign in")).to_have_count(0)
-                expect(card.get_by_text("A terminal opened")).to_have_count(0)
+                expect(card.get_by_role("button", name="Continue with Claude")).to_have_count(0)
                 # The roles offer the plan now that it is signed in.
                 expect(providers.locator("option", has_text="Claude plan (Claude Code)")).to_have_count(
                     1, timeout=15_000
@@ -425,7 +385,7 @@ def test_claude_code_missing(tmp_path):
                 expect(card.get_by_role("link", name="Come installarlo")).to_have_attribute(
                     "href", "https://code.claude.com/docs/en/setup"
                 )
-                expect(card.get_by_role("button", name="Accedi")).to_have_count(0)
+                expect(card.get_by_role("button", name="Continua con Claude")).to_have_count(0)
                 # The card fits the narrowest window: nothing wider than the page.
                 width = page.evaluate("() => document.documentElement.scrollWidth")
                 assert width <= 360, width

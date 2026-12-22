@@ -105,6 +105,8 @@ class PlanState:
         with self.lock:
             self.status, self.checked, self.usage = status, time.monotonic(), usage or {}
             self.usage_at = time.time() if usage else None
+            if self.limit and self.limit["kind"] == "signed_out" and status.get("plan", status["signed_in"]):
+                self.limit = None
         return dict(status)
 
     def cached_status(self, max_age: Optional[float] = None) -> Optional[Dict[str, Any]]:

@@ -7,11 +7,8 @@ sign-in.
 
 - **The program**: the `vibe` the owner installed (AEHUB_VIBE_PATH, else the
   one on PATH or in an installer's folder). ÆHub ships no copy.
-- **The sign-in**: `vibe --setup`, run by the owner in a terminal (SETTINGS
-  can open one with the command). Vibe keeps its key where it keeps it (its
-  own configuration, or the environment variable its configuration names,
-  MISTRAL_API_KEY by default); ÆHub only reads whether a key seems to be
-  there, never its value.
+- **The sign-in**: the installed vibe-acp companion opens the browser and
+  reports account status. Older versions can still run vibe --setup.
 - **The requests**: each model turn of a run is one `vibe -p` in
   programmatic mode with no tool (adapters/vibe.py). A Mistral key on a Pro
   plan uses the plan's included API allowance (ADR-100).
@@ -26,6 +23,7 @@ from __future__ import annotations
 import os
 from typing import Any, Dict, List, Optional, Tuple
 
+from app.llm_config import vibe_auth
 from app.llm_config.cli import STATUS_CACHE_SECONDS as STATUS_CACHE_SECONDS
 from app.llm_config.cli import STATUS_SECONDS as STATUS_SECONDS
 from app.llm_config.cli import PlanState, find_program
@@ -91,7 +89,9 @@ _state = PlanState()
 
 
 async def _read_sign_in(path: str, status: Dict[str, Any]) -> Optional[Dict[str, Any]]:
-    status["signed_in"] = configured_key()
+    companion = vibe_auth.companion(path)
+    signed_in = await vibe_auth.account(companion) if companion else None
+    status["signed_in"] = configured_key() if signed_in is None else signed_in
     return None
 
 
@@ -131,7 +131,7 @@ def config_issue(roles: List[str]) -> Optional[Tuple[str, str, Dict[str, str]]]:
     if status is not None and status["installed"] and not status["signed_in"]:
         return (
             "vibe_signed_out",
-            f"Vibe is used by {used_by}, but it has no key to answer with: SETTINGS → Models → Vibe.",
+            f"Vibe is used by {used_by}, but Vibe is signed out: SETTINGS → Models → Vibe.",
             {"roles": used_by},
         )
     return None

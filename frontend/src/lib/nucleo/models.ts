@@ -332,15 +332,15 @@ const ISSUE_TEXT: Partial<Record<string, (p: IssueParams) => string>> = {
     claude_code_missing: (p) =>
         `Il piano Claude serve a ${p.roles}, ma il programma Claude Code non c'è su questo computer: installalo, poi IMPOSTAZIONI → Piano Claude → Ricontrolla.`,
     claude_code_signed_out: (p) =>
-        `Il piano Claude serve a ${p.roles}, ma Claude Code non ha fatto l'accesso con un piano Claude: IMPOSTAZIONI → Piano Claude → Accedi.`,
+        `Il piano Claude serve a ${p.roles}, ma Claude Code non ha fatto l'accesso con un piano Claude: IMPOSTAZIONI → Piano Claude → Continua con Claude.`,
     vibe_missing: (p) =>
         `Il piano Mistral serve a ${p.roles}, ma il programma Vibe non c'è su questo computer: installalo, poi IMPOSTAZIONI → Piano Mistral → Ricontrolla.`,
     vibe_signed_out: (p) =>
-        `Il piano Mistral serve a ${p.roles}, ma Vibe non ha una chiave Mistral: IMPOSTAZIONI → Piano Mistral → Accedi.`,
+        `Il piano Mistral serve a ${p.roles}, ma Vibe non è collegato: IMPOSTAZIONI → Piano Mistral → Continua con Mistral.`,
     gemini_plan_missing: (p) =>
         `Il piano Gemini serve a ${p.roles}, ma la CLI di Antigravity (agy) non c'è su questo computer: installala, poi IMPOSTAZIONI → Piano Gemini → Ricontrolla.`,
     gemini_plan_signed_out: (p) =>
-        `Il piano Gemini serve a ${p.roles}, ma Antigravity non ha un accesso memorizzato: IMPOSTAZIONI → Piano Gemini → Accedi.`,
+        `Il piano Gemini serve a ${p.roles}, ma Antigravity non ha un accesso memorizzato: IMPOSTAZIONI → Piano Gemini → Continua con Google.`,
     provider_key_missing: (p) =>
         `Il provider ${p.provider} serve a ${p.roles}, ma manca la chiave ${p.key}. ${SETUP}`,
     price_missing: (p) =>

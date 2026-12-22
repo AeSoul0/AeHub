@@ -8,14 +8,10 @@ GET  /api/models/gemini-plan         installed or not, its version, with a
                                      windows, the last refusal, and how to
                                      sign in (`refresh=true` asks the program
                                      again)
-POST /api/models/gemini-plan/login   open a terminal on this computer with an
-                                     interactive `agy` session (owner only)
+POST /api/models/gemini-plan/login   start provider-owned sign-in (agy login)
 
-ÆHub never signs in for the owner and never reads the credentials: the
-sign-in is Google's own, cached by the program when the owner signs in
-inside its interactive session. The login command opens a terminal only when
-this API runs on the owner's computer (the browser reaches it on 127.0.0.1);
-elsewhere, or when no terminal is found, the page shows the command to type.
+Only the owner can start a local login. Remote clients receive the command
+to run on the provider's host. Credentials stay with the official program.
 """
 
 from __future__ import annotations
@@ -77,7 +73,7 @@ async def gemini_plan_status(
 
 @router.post("/login", response_model=GeminiPlanLogin)
 async def gemini_plan_login(request: Request, principal: Principal = Depends(resolve_principal)) -> Dict[str, Any]:
-    return sign_in(
+    return await sign_in(
         request,
         principal,
         gemini_plan,

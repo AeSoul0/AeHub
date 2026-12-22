@@ -262,10 +262,15 @@ def api_rate_http_client(provider: str, model: str, api_key: str) -> Any:
 
 def clear() -> None:
     """Forget the cache and the limits seen (tests, a key change)."""
-    global _cache
     with _seen_lock:
         _seen.clear()
         _seen_models.clear()
+    invalidate()
+
+
+def invalidate() -> None:
+    """Refresh after account changes without losing other providers' observations."""
+    global _cache
     with _cache_lock:
         _cache = None
 
@@ -287,7 +292,7 @@ def _apply_windows(entry: ProviderLimit, plan: Dict[str, Any]) -> None:
             name=window["name"],
             used_percent=window["used_percent"],
             window_minutes=window["window_minutes"],
-            resets_in_seconds=window["resets_in_seconds"],
+            resets_in_seconds=int(window["resets_in_seconds"]) if window["resets_in_seconds"] is not None else None,
         )
         for window in plan["windows"]
     ]
@@ -322,93 +327,64 @@ def _chatgpt() -> Optional[ProviderLimit]:
     return entry
 
 
+def _cli_limit(
+    provider: str, plan: Dict[str, Any], source: str, unavailable: str, signed_out: str, limited: str
+) -> Optional[ProviderLimit]:
+    """Only show quota returned by the provider. A refusal takes precedence over a cached window."""
+    check = plan["check"] or {}
+    if not check.get("installed") and not plan["windows"]:
+        return None
+    connected = check.get("plan", check.get("signed_in"))
+    entry = ProviderLimit(
+        provider=provider,
+        kind="plan",
+        state="unavailable",
+        reason=unavailable,
+        source=source,
+        manage_url=plan["usage_page"],
+    )
+    if connected is False and not check.get("error"):
+        entry.state, entry.reason = "signed_out", signed_out
+    else:
+        _apply_windows(entry, plan)
+    limit = plan["limit"]
+    if limit and limit["kind"] == "signed_out":
+        entry.state, entry.reason, entry.at = "signed_out", signed_out, limit["at"]
+    elif limit and limit["kind"] == "limit":
+        entry.state, entry.reason, entry.at = "limited", limited, limit["at"]
+    return entry
+
+
 def _claude_code() -> Optional[ProviderLimit]:
     from app.llm_config import claude_code
 
-    plan = claude_code.status()
-    check = plan["check"]
-    signed_in = bool(check and check["plan"])
-    if not signed_in and not plan["windows"]:
-        return None
-
-    entry = ProviderLimit(
-        provider="claude_code",
-        kind="plan",
-        state="unavailable",
-        reason="claude_windows_unreported",
-        source="claude-code",
-        manage_url=plan["usage_page"],
+    return _cli_limit(
+        "claude_code",
+        claude_code.status(),
+        "claude-code",
+        "claude_windows_unreported",
+        "claude_signed_out",
+        "claude_limited",
     )
-    _apply_windows(entry, plan)
-
-    limit = plan["limit"]
-    if limit and limit["kind"] == "signed_out":
-        entry.state, entry.reason, entry.at = "signed_out", "claude_signed_out", limit["at"]
-    elif limit and limit["kind"] == "limit":
-        entry.state, entry.reason, entry.at = "limited", "claude_limited", limit["at"]
-    return entry
 
 
 def _vibe() -> Optional[ProviderLimit]:
     from app.llm_config import vibe
 
-    plan = vibe.status()
-    check = plan["check"]
-    if not check or not check.get("installed"):
-        return None
-
-    entry = ProviderLimit(
-        provider="vibe",
-        kind="plan",
-        state="unavailable" if check.get("signed_in") or not check.get("installed") else "signed_out",
-        reason="vibe_windows_unreported" if check.get("signed_in") else "vibe_no_key",
-        source="vibe",
-        manage_url=plan["usage_page"],
-    )
-    limit = plan["limit"]
-    if limit and limit["kind"] == "signed_out":
-        entry.state, entry.reason, entry.at = "signed_out", "vibe_no_key", limit["at"]
-    elif limit and limit["kind"] == "limit":
-        entry.state, entry.reason, entry.at = "limited", "vibe_limited", limit["at"]
-    return entry
+    return _cli_limit("vibe", vibe.status(), "vibe", "vibe_windows_unreported", "vibe_no_key", "vibe_limited")
 
 
 def _gemini_plan() -> Optional[ProviderLimit]:
     from app.llm_config import gemini_plan
 
-    plan = gemini_plan.status()
-    check = plan["check"]
-    if not check or not check.get("installed"):
-        return None
-
-    signed_out = check.get("installed") and check.get("signed_in") is False
-    has_windows = bool(plan["windows"])
-    entry = ProviderLimit(
-        provider="gemini_plan",
-        kind="plan",
-        state="ok" if has_windows else "signed_out" if signed_out else "unavailable",
-        reason="" if has_windows else "gemini_plan_signed_out" if signed_out else "gemini_plan_unreported",
-        source="antigravity",
-        manage_url=plan["usage_page"],
-        windows=[
-            Window(
-                name=window["name"],
-                used_percent=window["used_percent"],
-                window_minutes=window["window_minutes"],
-                resets_in_seconds=(
-                    int(window["resets_in_seconds"]) if window["resets_in_seconds"] is not None else None
-                ),
-            )
-            for window in plan["windows"]
-        ],
-        at=plan["windows_at"],
+    return _cli_limit(
+        "gemini_plan",
+        gemini_plan.status(),
+        "antigravity",
+        "gemini_plan_unreported",
+        "gemini_plan_signed_out",
+        "gemini_plan_limited",
     )
-    limit = plan["limit"]
-    if limit and limit["kind"] == "signed_out":
-        entry.state, entry.reason, entry.at = "signed_out", "gemini_plan_signed_out", limit["at"]
-    elif limit and limit["kind"] == "limit":
-        entry.state, entry.reason, entry.at = "limited", "gemini_plan_limited", limit["at"]
-    return entry
 
 
 def _anthropic() -> Optional[ProviderLimit]:

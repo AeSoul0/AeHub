@@ -7,14 +7,10 @@ GET  /api/models/claude-code         installed or not, its version, signed in
                                      windows last reported, the last refusal,
                                      and the sign-in command (`refresh=true`
                                      asks Claude Code again)
-POST /api/models/claude-code/login   open a terminal on this computer with
-                                     `claude auth login` (owner only)
+POST /api/models/claude-code/login   start provider-owned sign-in (claude auth login --claudeai)
 
-ÆHub never signs in for the owner and never reads the credentials: the
-sign-in is Claude Code's own, typed by the owner in a terminal. The login
-command opens a terminal only when this API runs on the owner's computer
-(the browser reaches it on 127.0.0.1); elsewhere, or when no terminal is
-found, the page shows the command to type.
+Only the owner can start a local login. Remote clients receive the command
+to run on the provider's host. Credentials stay with the official program.
 """
 
 from __future__ import annotations
@@ -82,7 +78,7 @@ async def claude_code_status(
 
 @router.post("/login", response_model=ClaudeCodeLogin)
 async def claude_code_login(request: Request, principal: Principal = Depends(resolve_principal)) -> Dict[str, Any]:
-    return sign_in(
+    return await sign_in(
         request,
         principal,
         claude_code,

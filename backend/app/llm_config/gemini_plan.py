@@ -8,9 +8,8 @@ signed in is run as published, and ÆHub never touches the sign-in.
 - **The program**: the `agy` the owner installed with Google's installer
   (AEHUB_GEMINI_PLAN_PATH, else the one on PATH or in the installers'
   folder). ÆHub ships no copy.
-- **The sign-in**: no command of its own - signing in happens inside the
-  interactive `agy` session the owner opens in a terminal (SETTINGS can open
-  one). Google keeps the credentials in the computer's keyring; ÆHub only
+- **The sign-in**: `agy login` opens Google's browser flow. Google keeps
+  the credentials in the computer's keyring. ÆHub only
   asks whether they seem to be there, never their value.
 - **The requests**: each model turn of a run is one `agy -p` headless, in
   JSON (adapters/gemini_plan.py). Headless answers with the credentials
@@ -40,8 +39,7 @@ PATH_SETTING = "AEHUB_GEMINI_PLAN_PATH"
 PROGRAM = "agy"
 INSTALL_PAGE = "https://antigravity.google/docs/cli"
 USAGE_PAGE = "https://antigravity.google/docs/cli/commands/usage/"
-# No sign-in command: the owner signs in inside the interactive `agy` session.
-LOGIN_COMMAND = ""
+LOGIN_COMMAND = "login"
 
 # Windows of the plan, at most: the quota of each model of the plan.
 MAX_WINDOWS = 8
@@ -274,13 +272,10 @@ def status() -> Dict[str, Any]:
 
 
 def login_command() -> str:
-    """
-    How the owner signs in: an interactive `agy` session (there is no sign-in
-    command; the credentials are cached by the program itself).
-    """
+    """Run Antigravity’s own browser sign-in without opening its interactive session."""
     path = cli_path() or PROGRAM
     quoted = f'"{path}"' if " " in path else path
-    return quoted
+    return f"{quoted} {LOGIN_COMMAND}"
 
 
 def reset_for_tests() -> None:

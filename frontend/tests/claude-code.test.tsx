@@ -58,7 +58,7 @@ describe("Claude plan", () => {
         expect(screen.getByRole("link", { name: "How to install it" }).getAttribute("href")).toBe(
             "https://code.claude.com/docs/en/setup"
         );
-        expect(screen.queryByRole("button", { name: "Sign in" })).toBeNull();
+        expect(screen.queryByRole("button", { name: "Continue with Claude" })).toBeNull();
     });
 
     it("shows the command to type when no terminal opens, then sees the sign-in", async () => {
@@ -79,7 +79,7 @@ describe("Claude plan", () => {
         render(<ClaudeCodeCard onChange={onChange} />);
         expect(await screen.findByText(/installed, but not signed in/)).toBeTruthy();
 
-        fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
+        fireEvent.click(screen.getByRole("button", { name: "Continue with Claude" }));
         expect(await screen.findByText("claude auth login --claudeai")).toBeTruthy();
 
         signedIn = true;
@@ -94,7 +94,7 @@ describe("Claude plan", () => {
         expect(screen.queryByText("claude auth login --claudeai")).toBeNull();
     });
 
-    it("says when a terminal opened for the sign-in", async () => {
+    it("guides the owner to the browser on sign-in", async () => {
         stubFetch({
             "GET /api/models/claude-code": () => ({ status: 200, body: status() }),
             "POST /api/models/claude-code/login": () => ({
@@ -103,8 +103,8 @@ describe("Claude plan", () => {
             }),
         });
         render(<ClaudeCodeCard />);
-        fireEvent.click(await screen.findByRole("button", { name: "Sign in" }));
-        expect(await screen.findByText(/A terminal opened/)).toBeTruthy();
+        fireEvent.click(await screen.findByRole("button", { name: "Continue with Claude" }));
+        expect(await screen.findByText(/in the browser/)).toBeTruthy();
         expect(screen.queryByText("claude auth login --claudeai")).toBeNull();
     });
 
@@ -119,7 +119,7 @@ describe("Claude plan", () => {
         expect(
             await screen.findByText(/signed in with api_key, which is billed per token/)
         ).toBeTruthy();
-        expect(screen.getByRole("button", { name: "Sign in" })).toBeTruthy();
+        expect(screen.getByRole("button", { name: "Continue with Claude" })).toBeTruthy();
     });
 
     it("shows the windows Claude Code reported and the limit reached", async () => {
@@ -148,7 +148,7 @@ describe("Claude plan", () => {
         expect(await screen.findByText(/5 hours · 42% used · resets in 2 h/)).toBeTruthy();
         expect(screen.getByRole("alert").textContent).toMatch(/Plan limit reached/);
         expect(screen.getByRole("link", { name: "Manage usage" }).getAttribute("href")).toBe(
-            "https://claude.ai/settings/usage"
+            "/control-plane/usage#provider-limits"
         );
     });
 
@@ -159,7 +159,7 @@ describe("Claude plan", () => {
         });
         render(<ClaudeCodeCard />);
         expect(await screen.findByText(/non ha fatto l'accesso con un piano Claude/)).toBeTruthy();
-        expect(screen.getByRole("button", { name: "Accedi" })).toBeTruthy();
+        expect(screen.getByRole("button", { name: "Continua con Claude" })).toBeTruthy();
     });
 
     it("offers claude_code and mistral to the roles only once usable", () => {

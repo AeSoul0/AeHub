@@ -17,7 +17,8 @@
 "use client";
 
 import PlanLimits from "@/components/control-plane/PlanLimits";
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import Link from "next/link";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import styles from "@/components/control-plane/control.module.css";
 import Badge from "@/components/ui/Badge";
@@ -241,9 +242,9 @@ export default function ChatGPTPlanCard({ onChange }: { onChange?: () => void })
     };
 
     const manage = status && (
-        <a className={styles.link} href={status.usage_page} target="_blank" rel="noreferrer">
+        <Link className={styles.link} href="/control-plane/usage#provider-limits">
             {t.manage}
-        </a>
+        </Link>
     );
 
     return (

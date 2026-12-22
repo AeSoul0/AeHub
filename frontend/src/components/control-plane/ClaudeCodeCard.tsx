@@ -1,13 +1,6 @@
 /**
  * @file frontend/src/components/control-plane/ClaudeCodeCard.tsx
- * @description The owner's Claude plan through Claude Code (ADR-100), on
- * SETTINGS: whether Claude Code is installed and signed in with a Claude
- * plan, "Sign in" (a terminal with `claude auth login`, or the command to
- * type), the plan's windows when Claude Code reported them, "Manage usage".
- *
- * ÆHub never sees the Claude password or token: the sign-in is Claude
- * Code's own. After "Sign in" the card asks again every few seconds, for a
- * while, so the page changes by itself when the sign-in is done.
+ * @description Provider-owned browser access and plan status in AI subscriptions.
  */
 "use client";
 
@@ -29,7 +22,7 @@ const provider = {
 const TEXT = catalog("ClaudeCodeCard.TEXT", {
     en: {
         title: "Claude plan (Claude Code)",
-        help: "Use your Claude plan (Pro or Max) for the models through Claude Code, Anthropic's own program: requests count toward your plan's limits, not toward a bill. ÆHub never sees your Claude password or token: you sign in inside Claude Code. Add claude_code models to the roles below once signed in.",
+        help: "Sign in with your Claude account in the browser through Claude Code. Then assign models to your roles.",
         checking: "Checking Claude Code…",
         missing: "Claude Code is not installed on this computer.",
         install: "How to install it",
@@ -39,10 +32,10 @@ const TEXT = catalog("ClaudeCodeCard.TEXT", {
             `Claude Code is signed in with ${method}, which is billed per token: sign in with your Claude plan to use it here.`,
         connected: (version: string) => `Using Claude plan · Claude Code ${version}`,
         error: (code: string) => `Claude Code did not answer (${code}).`,
-        signIn: "Sign in",
+        signIn: "Continue with Claude",
         recheck: "Check again",
-        opened: "A terminal opened with Claude Code's sign-in: finish it there. This card updates by itself.",
-        typeIt: "Type this in a terminal, finish the sign-in, then check again:",
+        opened: "Complete the sign-in process in the browser. The plan status updates automatically.",
+        typeIt: "If the browser does not open, run this on the computer hosting the provider.",
         copy: "Copy",
         copied: "Copied",
         limits: "Limits",
@@ -70,7 +63,7 @@ const TEXT = catalog("ClaudeCodeCard.TEXT", {
     },
     it: {
         title: "Piano Claude (Claude Code)",
-        help: "Usa il tuo piano Claude (Pro o Max) per i modelli tramite Claude Code, il programma di Anthropic: le richieste contano sui limiti del piano, non su una fattura. ÆHub non vede mai la tua password o il tuo token di Claude: l'accesso lo fai dentro Claude Code. Dopo l'accesso, aggiungi i modelli claude_code ai ruoli qui sotto.",
+        help: "Accedi con il tuo account Claude nel browser tramite Claude Code. Poi assegna i modelli ai ruoli.",
         checking: "Controllo Claude Code…",
         missing: "Claude Code non è installato su questo computer.",
         install: "Come installarlo",
@@ -80,10 +73,10 @@ const TEXT = catalog("ClaudeCodeCard.TEXT", {
             `Claude Code ha fatto l'accesso con ${method}, che si paga a token: accedi con il tuo piano Claude per usarlo qui.`,
         connected: (version: string) => `Piano Claude in uso · Claude Code ${version}`,
         error: (code: string) => `Claude Code non ha risposto (${code}).`,
-        signIn: "Accedi",
+        signIn: "Continua con Claude",
         recheck: "Ricontrolla",
-        opened: "Si è aperto un terminale con l'accesso di Claude Code: completalo lì. Questa scheda si aggiorna da sola.",
-        typeIt: "Scrivi questo in un terminale, completa l'accesso, poi ricontrolla:",
+        opened: "Completa l'accesso nel browser. Lo stato del piano si aggiorna automaticamente.",
+        typeIt: "Se il browser non si apre, esegui il comando sul computer del provider.",
         copy: "Copia",
         copied: "Copiato",
         limits: "Limiti",

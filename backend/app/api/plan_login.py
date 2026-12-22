@@ -1,10 +1,11 @@
 """
 @file backend/app/api/plan_login.py
-@description Shared terminal launch and status handling for owner-managed CLI plans.
+@description Provider-owned browser sign-in, terminal fallback and status handling for owner-managed CLI plans.
 """
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import os
 import shutil
@@ -18,6 +19,7 @@ from app.api.callback_url import LOOPBACK_HOSTS as LOOPBACK_HOSTS
 from app.api.shapes import Shape
 from app.core.security import Principal
 from app.domain.models.identity import RoleEnum
+from app.llm_config import provider_limits, vibe, vibe_auth
 
 # Linux terminals, in order, with the flag that runs a program in them.
 LINUX_TERMINALS = (
@@ -47,7 +49,7 @@ def terminal_command(arguments: List[str]) -> Optional[List[str]]:
             'tell application "Terminal" to activate',
         ]
     if os.name == "nt":
-        return ["cmd.exe", "/c", "start", "Claude Code", "cmd.exe", "/k", *arguments]
+        return ["cmd.exe", "/c", "start", "Vibe", "cmd.exe", "/k", *arguments]
     for name, flag in LINUX_TERMINALS:
         found = shutil.which(name)
         if found:
@@ -81,7 +83,39 @@ async def plan_status(plan: CliPlan, refresh: bool) -> Dict[str, Any]:
     return {**plan.status(), "check": check, "login_command": plan.login_command()}
 
 
-def sign_in(
+_pending: dict[str, asyncio.Task[bool]] = {}
+
+
+async def _browser(plan: CliPlan, path: str, args: list[str], logger: logging.Logger) -> bool:
+    """Let the provider own the browser, callback, and storage. Never capture sign-in output."""
+    try:
+        if plan is vibe:
+            companion = vibe_auth.companion(path)
+            return companion is not None and await vibe_auth.account(companion, login=True) is True
+        process = await asyncio.create_subprocess_exec(
+            path,
+            *args,
+            env=plan.environment(),
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        )
+        try:
+            return await asyncio.wait_for(process.wait(), 300) == 0
+        finally:
+            if process.returncode is None:
+                process.kill()
+                await process.wait()
+    except (OSError, TimeoutError) as exc:
+        logger.warning("Provider sign-in stopped (%s)", type(exc).__name__)
+        return False
+    finally:
+        plan.forget_status()
+        provider_limits.invalidate()
+        _pending.pop(path, None)
+
+
+async def sign_in(
     request: Request,
     principal: Principal,
     plan: CliPlan,
@@ -102,6 +136,17 @@ def sign_in(
     if (request.url.hostname or "").lower() not in LOOPBACK_HOSTS:
         return fallback
     args = arguments.split(" ") if arguments else []
+    if plan is not vibe or vibe_auth.companion(path):
+        task = _pending.get(path)
+        if task is None:
+            plan.forget_status()
+            task = _pending[path] = asyncio.create_task(_browser(plan, path, args, logger))
+        # Catch immediate launch failures without waiting for a browser callback.
+        done, _ = await asyncio.wait({task}, timeout=0.25)
+        if not done or task.result():
+            return {"opened": True, "command": command}
+        return fallback
+    # Vibe versions without ACP offer browser sign-in inside their setup wizard.
     terminal = terminal_command([path, *args])
     if terminal is None:
         return fallback

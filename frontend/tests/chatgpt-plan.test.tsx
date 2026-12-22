@@ -116,7 +116,7 @@ describe("ChatGPT plan", () => {
         ).toBeInTheDocument();
         expect(screen.getByRole("alert")).toHaveTextContent(/Plan limit reached at .*next model/);
         const manage = screen.getAllByRole("link", { name: "Manage usage" })[0];
-        expect(manage).toHaveAttribute("href", "https://chatgpt.com/settings/usage");
+        expect(manage).toHaveAttribute("href", "/control-plane/usage#provider-limits");
         expect(screen.getByRole("progressbar", { name: "5 hours: 100% used" })).toBeInTheDocument();
         expect(screen.getByRole("progressbar", { name: "Week: 42% used" })).toBeInTheDocument();
     });

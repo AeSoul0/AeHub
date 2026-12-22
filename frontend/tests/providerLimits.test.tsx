@@ -13,6 +13,7 @@ import ProviderLimitsCard, {
     type ProviderLimits,
 } from "@/components/control-plane/ProviderLimitsCard";
 import { chooseLanguage } from "@/lib/i18n";
+import LimitsChip from "@/components/nucleo/LimitsChip";
 
 import { stubFetch } from "./helpers";
 
@@ -240,5 +241,29 @@ describe("Limits per provider", () => {
             "non disponibile"
         );
         expect(screen.getByRole("heading", { name: "Limiti per provider" })).toBeInTheDocument();
+    });
+});
+
+describe("Limits next to the engine status", () => {
+    it("keeps plan quotas visible when the settings request fails and closes with Escape", async () => {
+        stubFetch({
+            "GET /api/settings": () => ({ status: 500, body: {} }),
+            "GET /api/settings/provider-limits": () => ({
+                status: 200,
+                body: { providers: [PROVIDERS[0], limit({ provider: "vibe", kind: "plan" })] },
+            }),
+        });
+        render(<LimitsChip />);
+        const toggle = screen.getByText("Limits");
+        fireEvent.click(toggle);
+        const plan = await screen.findByRole("group", { name: "ChatGPT plan" });
+        expect(within(plan).getByRole("progressbar", { name: "5 hours: 60% left" })).toHaveValue(
+            60
+        );
+        expect(screen.getByRole("group", { name: "Mistral plan (Vibe)" })).toHaveTextContent(
+            "not available"
+        );
+        fireEvent.keyDown(toggle, { key: "Escape" });
+        expect(toggle.closest("details")).not.toHaveAttribute("open");
     });
 });

@@ -4,7 +4,8 @@
  */
 "use client";
 
-import React, { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import Link from "next/link";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 
 import styles from "@/components/control-plane/control.module.css";
 import Badge from "@/components/ui/Badge";
@@ -15,7 +16,8 @@ import { errorMessage } from "@/lib/errors";
 import { useSignInReturn } from "@/lib/signInReturn";
 
 const POLL_MS = 4000;
-const POLL_TRIES = 45;
+const POLL_TRIES = 75;
+const FALLBACK_AFTER = 3;
 
 type PlanStatus = Schemas["ClaudeCodeStatus"] | Schemas["GeminiPlanStatus"] | Schemas["VibeStatus"];
 type Login = Schemas["ClaudeCodeLogin"] | Schemas["GeminiPlanLogin"] | Schemas["VibeLogin"];
@@ -67,15 +69,18 @@ export default function CliPlanCard<Status extends PlanStatus>({
     const [command, setCommand] = useState("");
     const [copied, setCopied] = useState(false);
     const [polls, setPolls] = useState(0);
-    const wasPlan = useRef<boolean | null>(null);
+    const wasPlan = useRef<boolean | null | undefined>(undefined);
+    const reading = useRef(false);
 
     const load = useCallback(
         async (refresh: boolean) => {
+            if (reading.current) return;
+            reading.current = true;
             try {
                 const next = await provider.read(refresh);
                 const connected = isConnected(next.check);
                 // Signed in or out since the last look: the roles may offer it now.
-                if (wasPlan.current !== null && wasPlan.current !== connected) onChange?.();
+                if (wasPlan.current !== undefined && wasPlan.current !== connected) onChange?.();
                 wasPlan.current = connected;
                 setStatus(next);
                 if (connected) {
@@ -86,6 +91,8 @@ export default function CliPlanCard<Status extends PlanStatus>({
                 }
             } catch (error) {
                 setNote(`${t.failed} ${errorMessage(error)}`);
+            } finally {
+                reading.current = false;
             }
         },
         [provider, t, onChange]
@@ -116,8 +123,9 @@ export default function CliPlanCard<Status extends PlanStatus>({
         setNote("");
         try {
             const done = await provider.signIn();
-            setCommand(done.opened ? "" : done.command);
+            setCommand(done.command);
             setNote(done.opened ? t.opened : "");
+            setCopied(false);
             signInLeft();
             setPolls(POLL_TRIES);
         } catch (error) {
@@ -145,9 +153,9 @@ export default function CliPlanCard<Status extends PlanStatus>({
     const check = status?.check;
     const connected = check && isConnected(check);
     const manage = status && (
-        <a className={styles.link} href={status.usage_page} target="_blank" rel="noreferrer">
+        <Link className={styles.link} href="/control-plane/usage#provider-limits">
             {t.manage}
-        </a>
+        </Link>
     );
     const version = check?.version ?? "";
 
@@ -196,7 +204,7 @@ export default function CliPlanCard<Status extends PlanStatus>({
                     )}
                 </div>
             )}
-            {command && (
+            {command && (note !== t.opened || polls <= POLL_TRIES - FALLBACK_AFTER) && (
                 <div className={styles.stack}>
                     <span className={styles.help}>{t.typeIt}</span>
                     <div className={styles.row}>
@@ -217,7 +225,7 @@ export default function CliPlanCard<Status extends PlanStatus>({
                     </Button>
                 </div>
             )}
-            {note && (
+            {note && (note !== t.opened || polls > 0) && (
                 <p className={styles.help} role="status">
                     {note}
                 </p>
