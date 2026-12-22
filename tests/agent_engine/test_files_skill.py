@@ -56,14 +56,14 @@ def run(coroutine):
     return asyncio.run(coroutine)
 
 
-# ==============================================================================
 # WHERE THE AGENTS MAY GO
-# ==============================================================================
 
 
 def test_the_chosen_folders_join_the_working_folder(folders):
     assert allowed_directories() == [folders.work.resolve(), folders.mine.resolve()]
-    assert validate_path(str(folders.mine / "Progetti" / "piano.md")) == (folders.mine / "Progetti" / "piano.md").resolve()
+    assert (
+        validate_path(str(folders.mine / "Progetti" / "piano.md")) == (folders.mine / "Progetti" / "piano.md").resolve()
+    )
     # A relative path is inside the working folder.
     assert validate_path("notes.txt") == (folders.work / "notes.txt").resolve()
 
@@ -101,9 +101,7 @@ def test_the_folder_list_is_validated(tmp_path):
         assert "AEHUB_AGENT_FOLDERS" in refused.value.errors
 
 
-# ==============================================================================
 # THE TOOLS
-# ==============================================================================
 
 
 def test_list_find_and_read(folders):
@@ -132,7 +130,9 @@ def test_search_inside_text_files_and_pdfs(folders):
     """N4: the lines that contain a text, in text files and PDF pages, with where they are."""
     from tests.agent_engine.test_documents import _pdf
 
-    (folders.mine / "Progetti" / "spese.csv").write_text("data,voce\n2026-11-01,Affitto di novembre\n", encoding="utf-8")
+    (folders.mine / "Progetti" / "spese.csv").write_text(
+        "data,voce\n2026-11-01,Affitto di novembre\n", encoding="utf-8"
+    )
     (folders.mine / "bolletta.pdf").write_bytes(_pdf("Importo bolletta luce: 82 euro"))
     (folders.mine / ".env").write_text("affitto segreto", encoding="utf-8")
     (folders.work / "nota.txt").write_text("Ricordarsi l'affitto.", encoding="utf-8")
@@ -144,7 +144,9 @@ def test_search_inside_text_files_and_pdfs(folders):
     assert "segreto" not in found and "fuori" not in found
 
     # Every word on one line, in any order; a PDF by page.
-    assert f"{folders.mine / 'bolletta.pdf'}:p1: Importo bolletta luce: 82 euro" in run(files_skill.search_in_files("luce bolletta"))
+    assert f"{folders.mine / 'bolletta.pdf'}:p1: Importo bolletta luce: 82 euro" in run(
+        files_skill.search_in_files("luce bolletta")
+    )
     assert run(files_skill.search_in_files("bolletta", str(folders.work))).startswith("No file contains")
     assert "Importo bolletta luce" in run(files_skill.read_file(str(folders.mine / "bolletta.pdf")))
 
@@ -165,7 +167,9 @@ def test_write_make_and_move_never_replace(folders):
     assert moved.startswith("Moved") and (folders.mine / "Archivio" / "nuovo.txt").exists()
 
     (folders.mine / "altro.txt").write_text("x", encoding="utf-8")
-    assert "already exists" in run(files_skill.move_path(str(folders.mine / "altro.txt"), str(folders.mine / "Archivio" / "nuovo.txt")))
+    assert "already exists" in run(
+        files_skill.move_path(str(folders.mine / "altro.txt"), str(folders.mine / "Archivio" / "nuovo.txt"))
+    )
 
 
 def test_replace_and_delete(folders):
@@ -256,9 +260,7 @@ def test_risks_and_flags():
     assert tools["search_in_files"].untrusted_output
 
 
-# ==============================================================================
 # THROUGH THE TOOL GATEWAY
-# ==============================================================================
 
 
 @pytest.fixture
@@ -289,11 +291,16 @@ async def test_file_creation_is_scoped_to_the_original_request(gateway, fake_mod
 
     def create(call: str, name: str):
         return fake_model.function_call("write-" + call, "write_file", {"path": name, "content": "note"})
+
     engine = AgentEngine(
-        model_provider=fake_model.adapter([
-            create("unasked", "unasked.txt"), fake_model.text("Listing complete."),
-            create("requested", "requested.txt"), fake_model.text("Note saved."),
-        ]),
+        model_provider=fake_model.adapter(
+            [
+                create("unasked", "unasked.txt"),
+                fake_model.text("Listing complete."),
+                create("requested", "requested.txt"),
+                fake_model.text("Note saved."),
+            ]
+        ),
         checker_provider=fake_model.checker([fake_model.accept(), fake_model.accept()]),
     )
 
@@ -310,17 +317,21 @@ async def test_requested_edit_runs_once_after_the_owner_approves(gateway, fake_m
 
     file = gateway.mine / "Progetti" / "piano.md"
     engine = AgentEngine(
-        model_provider=fake_model.adapter([
-            fake_model.function_call("edit1", "replace_file", {"path": str(file), "content": "Updated."}),
-            fake_model.text("File updated."),
-        ]),
+        model_provider=fake_model.adapter(
+            [
+                fake_model.function_call("edit1", "replace_file", {"path": str(file), "content": "Updated."}),
+                fake_model.text("File updated."),
+            ]
+        ),
         checker_provider=fake_model.checker([fake_model.accept()]),
     )
 
     parked = (await engine.run("files", "Update the file piano.md.", OWNER)).result
     assert parked["status"] == "WAITING_APPROVAL"
     assert file.read_text(encoding="utf-8") == "# Piano\nPrima riga."
-    await ApprovalManager.grant_approval(parked["approval_id"], "allow", decided_by=OWNER.id, workspace_id=OWNER.workspace_id)
+    await ApprovalManager.grant_approval(
+        parked["approval_id"], "allow", decided_by=OWNER.id, workspace_id=OWNER.workspace_id
+    )
     await engine.resume(run_id=parked["run_id"], session_id="files", principal=OWNER)
 
     assert file.read_text(encoding="utf-8") == "Updated."

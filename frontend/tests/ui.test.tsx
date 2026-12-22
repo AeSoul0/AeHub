@@ -5,7 +5,6 @@
  * and the attributes the pages and their tests rely on.
  */
 import { fireEvent, render, screen } from "@testing-library/react";
-import React from "react";
 import { describe, expect, it, vi } from "vitest";
 
 import Badge from "@/components/ui/Badge";

@@ -4,20 +4,16 @@
  */
 "use client";
 
-import CliPlanCard from "@/components/control-plane/CliPlanCard";
-import PlanLimits from "@/components/control-plane/PlanLimits";
-import { getJson, postJson } from "@/lib/api/client";
+import { cliPlanApi } from "@/lib/api/settings";
 import type { Schemas } from "@/lib/api/types";
 import { catalog, useLanguage } from "@/lib/i18n";
 
+import CliPlanCard from "./CliPlanCard";
+import PlanLimits from "./PlanLimits";
+import { planWindowText } from "./usage/limitWindow";
+
 export type ClaudeCodeStatus = Schemas["ClaudeCodeStatus"];
-const provider = {
-    read: (refresh: boolean) =>
-        refresh
-            ? getJson<ClaudeCodeStatus>("/api/models/claude-code?refresh=true")
-            : getJson<ClaudeCodeStatus>("/api/models/claude-code"),
-    signIn: () => postJson<Schemas["ClaudeCodeLogin"]>("/api/models/claude-code/login", {}),
-};
+const provider = cliPlanApi("claude-code");
 
 const TEXT = catalog("ClaudeCodeCard.TEXT", {
     en: {
@@ -33,11 +29,7 @@ const TEXT = catalog("ClaudeCodeCard.TEXT", {
         connected: (version: string) => `Using Claude plan · Claude Code ${version}`,
         error: (code: string) => `Claude Code did not answer (${code}).`,
         signIn: "Continue with Claude",
-        recheck: "Check again",
         opened: "Complete the sign-in process in the browser. The plan status updates automatically.",
-        typeIt: "If the browser does not open, run this on the computer hosting the provider.",
-        copy: "Copy",
-        copied: "Copied",
         limits: "Limits",
         limitsHelp:
             "The plan's five-hour and weekly limits apply, shared with your other Claude apps. Anthropic gives apps no way to read what is left: the windows appear here once Claude Code reports them during a run.",
@@ -50,16 +42,7 @@ const TEXT = catalog("ClaudeCodeCard.TEXT", {
                 `At ${at} Claude Code could not answer a turn: runs moved to the next model.`,
             not_installed: (at: string) => `At ${at} Claude Code was not found on this computer.`,
         },
-        window: (minutes: number | null): string =>
-            minutes === 300 ? "5 hours" : minutes === 10080 ? "Week" : "Window",
-        used: (percent: number) => `${Math.round(percent)}% used`,
-        resets: (seconds: number) =>
-            seconds >= 86400
-                ? `resets in ${Math.round(seconds / 86400)} d`
-                : `resets in ${Math.max(1, Math.round(seconds / 3600))} h`,
-        reportedAt: (at: string) => `as reported at ${at}`,
-        manage: "Manage usage",
-        failed: "Not done:",
+        ...planWindowText("en", "claude-code"),
     },
     it: {
         title: "Piano Claude (Claude Code)",
@@ -74,11 +57,7 @@ const TEXT = catalog("ClaudeCodeCard.TEXT", {
         connected: (version: string) => `Piano Claude in uso · Claude Code ${version}`,
         error: (code: string) => `Claude Code non ha risposto (${code}).`,
         signIn: "Continua con Claude",
-        recheck: "Ricontrolla",
         opened: "Completa l'accesso nel browser. Lo stato del piano si aggiorna automaticamente.",
-        typeIt: "Se il browser non si apre, esegui il comando sul computer del provider.",
-        copy: "Copia",
-        copied: "Copiato",
         limits: "Limiti",
         limitsHelp:
             "Valgono i limiti di cinque ore e settimanali del piano, condivisi con le altre app Claude. Anthropic non dà alle app un modo di leggere quanto resta: le finestre compaiono qui quando Claude Code le riporta durante una run.",
@@ -91,16 +70,7 @@ const TEXT = catalog("ClaudeCodeCard.TEXT", {
                 `Alle ${at} Claude Code non ha saputo rispondere a un turno: le run sono passate al modello successivo.`,
             not_installed: (at: string) => `Alle ${at} Claude Code non era su questo computer.`,
         },
-        window: (minutes: number | null): string =>
-            minutes === 300 ? "5 ore" : minutes === 10080 ? "Settimana" : "Finestra",
-        used: (percent: number) => `${Math.round(percent)}% usato`,
-        resets: (seconds: number) =>
-            seconds >= 86400
-                ? `si azzera tra ${Math.round(seconds / 86400)} g`
-                : `si azzera tra ${Math.max(1, Math.round(seconds / 3600))} h`,
-        reportedAt: (at: string) => `come riportato alle ${at}`,
-        manage: "Gestisci l'uso",
-        failed: "Non fatto:",
+        ...planWindowText("it", "claude-code"),
     },
 });
 

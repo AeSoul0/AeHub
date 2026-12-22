@@ -10,7 +10,7 @@ from __future__ import annotations
 import dataclasses
 import logging
 import time
-from typing import Any, Dict, Optional, Tuple
+from typing import TYPE_CHECKING, Any, Dict, Optional, Tuple
 
 from app.agent_engine.control import RunLimits, SpendLedger, usage_view
 from app.agent_engine.events import EventDispatcher
@@ -19,6 +19,9 @@ from app.contracts.errors import BudgetExceededError, RunCancelledError, RunInte
 from app.contracts.models import AgentRun, AgentRunStatus, Observation, ToolProposal
 from app.core.clock import utc_now
 from app.core.security import SubagentCapabilitySet
+
+if TYPE_CHECKING:
+    from app.agent_engine.runtime_execution import _RunLoop
 
 logger = logging.getLogger(__name__)
 
@@ -119,7 +122,7 @@ class LimitsMixin(RuntimeHost):
         The file a call would change, for tools that modify files.
         """
         try:
-            spec = cls._build_tool_spec(proposal.tool_name)
+            _, spec = cls._resolve_tool(proposal.tool_name)
         except ValueError:
             return None
 
@@ -318,18 +321,9 @@ class LimitsMixin(RuntimeHost):
 
         return None
 
-    def _stop_run(
-        self,
-        agent_run: AgentRun,
-        reason: RunInterrupted,
-        current_attempt: int,
-        turn: int,
-        worker_context: Dict[str, Any],
-        last_feedback: Optional[str],
-    ) -> Dict[str, Any]:
-        """
-        Close a run stopped by the kill switch, a spend limit or a run limit.
-        """
+    def _stop_run(self, loop: _RunLoop, reason: RunInterrupted) -> Dict[str, Any]:
+        """Close a run stopped by the kill switch, a spend limit or a run limit."""
+        agent_run = loop.agent_run
         cancelled = isinstance(reason, RunCancelledError)
         limited = isinstance(reason, RunLimitExceededError)
 
@@ -346,7 +340,7 @@ class LimitsMixin(RuntimeHost):
             details={"reason": agent_run.error},
         )
 
-        self._save(agent_run, current_attempt, turn, worker_context, last_feedback)
+        self._save(loop)
 
         return {
             "status": ("CANCELLED" if cancelled else "LIMIT_EXCEEDED" if limited else "BUDGET_EXCEEDED"),

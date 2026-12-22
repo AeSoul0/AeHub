@@ -16,7 +16,7 @@
  */
 "use client";
 
-import React, { Suspense, lazy } from "react";
+import { Suspense, lazy } from "react";
 
 import Link from "next/link";
 

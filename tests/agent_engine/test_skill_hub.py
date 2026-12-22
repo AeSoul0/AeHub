@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import threading
 from typing import Any, Callable, Dict, Optional
 
 import httpx
@@ -51,8 +52,21 @@ MARKET = {
         {"name": "docs", "description": "Documents", "source": "./", "skills": ["./skills/pdf", "./skills/xlsx"]},
         {"name": "toolbox", "description": "Tools and more", "source": "./plugins/toolbox", "category": "dev"},
         {"name": "outside", "description": "In another repo", "source": {"source": "github", "repo": "other/place"}},
-        {"name": "subdir", "description": "A folder of another repo", "source": {"source": "git-subdir", "url": "https://github.com/other/mono.git", "path": "plugins/sub", "sha": "abc123"}},
-        {"name": "gitlab", "description": "Not on GitHub", "source": {"source": "url", "url": "https://gitlab.com/x/y.git"}},
+        {
+            "name": "subdir",
+            "description": "A folder of another repo",
+            "source": {
+                "source": "git-subdir",
+                "url": "https://github.com/other/mono.git",
+                "path": "plugins/sub",
+                "sha": "abc123",
+            },
+        },
+        {
+            "name": "gitlab",
+            "description": "Not on GitHub",
+            "source": {"source": "url", "url": "https://gitlab.com/x/y.git"},
+        },
         {"name": "escape", "description": "Leaves the repo", "source": "./../../etc"},
     ],
 }
@@ -78,8 +92,7 @@ FILES: Dict[str, Any] = {
 
 
 def github(
-    files: Optional[Dict[str, Any]] = None,
-    hook: Optional[Callable[[httpx.Request], Optional[httpx.Response]]] = None,
+    files: Optional[Dict[str, Any]] = None, hook: Optional[Callable[[httpx.Request], Optional[httpx.Response]]] = None
 ) -> httpx.MockTransport:
     files = files if files is not None else FILES
 
@@ -218,7 +231,9 @@ def test_install_downloads_everything_first_then_keeps_it():
     async def run() -> None:
         job = await _until_done(skill_hub.start("acme/market", "docs", store, transport=github()))
         assert job.state == "done" and job.total == 2 and job.done == 2
-        assert job.bytes == len(FILES["acme/market"]["skills/pdf/SKILL.md"]) + len(FILES["acme/market"]["skills/xlsx/SKILL.md"])
+        assert job.bytes == len(FILES["acme/market"]["skills/pdf/SKILL.md"]) + len(
+            FILES["acme/market"]["skills/xlsx/SKILL.md"]
+        )
         assert sorted(job.imported) == ["pdf", "xlsx"] and job.unchanged == []
 
         again = await _until_done(skill_hub.start("acme/market", "docs", store, transport=github()))
@@ -229,6 +244,30 @@ def test_install_downloads_everything_first_then_keeps_it():
         assert partial.failed[0]["path"] == "plugins/toolbox/skills/broken/SKILL.md"
 
     asyncio.run(run())
+
+
+async def test_cancel_during_import_waits_for_the_actual_result():
+    store = Store()
+    saving = threading.Event()
+    release = threading.Event()
+
+    def save(ready):
+        saving.set()
+        assert release.wait(5)
+        return store(ready)
+
+    job = skill_hub.start("acme/market", "docs", save, transport=github())
+    try:
+        assert await asyncio.to_thread(saving.wait, 5)
+        assert skill_hub.cancel() is job
+        assert job.state == "running" and job.finished_at is None
+        with pytest.raises(skill_hub.HubError, match="Another install is running"):
+            skill_hub.start("acme/market", "docs", store, transport=github())
+    finally:
+        release.set()
+        await _until_done(job)
+    assert job.state == "done" and sorted(job.imported) == ["pdf", "xlsx"]
+    assert job.finished_at is not None
 
 
 def test_cancelled_or_all_failed_keeps_nothing():
@@ -283,9 +322,7 @@ def test_the_sources_are_aehubs_and_the_owners():
     assert skill_hub.sources() == [*skill_hub.DEFAULT_SOURCES, "me/my-skills"]
 
 
-# ==============================================================================
 # THE ROUTES
-# ==============================================================================
 
 
 def _client(principal: Principal = ADMIN) -> TestClient:
@@ -332,7 +369,10 @@ def test_install_and_uninstall_through_the_routes(agent_infrastructure, db_sessi
 
     detail = client.get("/api/skill-hub/plugin", params={"repo": "acme/market", "name": "docs"}).json()
     assert all(item["installed"] for item in detail["skills"])
-    assert {plugin["name"]: plugin["installed"] for plugin in client.get("/api/skill-hub", params={"repo": "acme/market"}).json()["plugins"]}["docs"] == 2
+    assert {
+        plugin["name"]: plugin["installed"]
+        for plugin in client.get("/api/skill-hub", params={"repo": "acme/market"}).json()["plugins"]
+    }["docs"] == 2
 
     removed = client.delete("/api/skill-hub/plugin", params={"repo": "acme/market", "name": "docs"})
     assert removed.json() == {"removed": ["pdf", "xlsx"]}

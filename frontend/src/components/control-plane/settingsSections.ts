@@ -80,12 +80,7 @@ const PLACED = new Set<string>([
     ...Object.values(ADVANCED).flat(),
 ]);
 
-/** The fields with these names, in the order of the names. */
-export function pick(fields: SettingField[], names: readonly string[]): SettingField[] {
-    return names
-        .map((name) => fields.find((field) => field.name === name))
-        .filter((field): field is SettingField => Boolean(field));
-}
+export { pick } from "@/lib/settingFields";
 
 /** The settings of this page's groups that no section names. */
 export function unplaced(fields: SettingField[]): SettingField[] {

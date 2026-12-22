@@ -23,7 +23,7 @@ from __future__ import annotations
 import os
 from typing import Any, Dict, List, Optional, Tuple
 
-from app.llm_config import vibe_auth
+from app.llm_config import cli, vibe_auth
 from app.llm_config.cli import STATUS_CACHE_SECONDS as STATUS_CACHE_SECONDS
 from app.llm_config.cli import STATUS_SECONDS as STATUS_SECONDS
 from app.llm_config.cli import PlanState, find_program
@@ -86,6 +86,11 @@ def configured_key() -> bool:
 
 
 _state = PlanState()
+cached_status = _state.cached_status
+forget_status = _state.forget_status
+note_success = _state.note_success
+reset_for_tests = _state.reset_for_tests
+note_failure = _state.note_failure
 
 
 async def _read_sign_in(path: str, status: Dict[str, Any]) -> Optional[Dict[str, Any]]:
@@ -104,73 +109,24 @@ async def check(refresh: bool = False) -> Dict[str, Any]:
     return await _state.check(refresh, cli_path, environment, _read_sign_in)
 
 
-def cached_status() -> Optional[Dict[str, Any]]:
-    return _state.cached_status()
-
-
-def forget_status() -> None:
-    _state.forget_status()
-
-
 def config_issue(roles: List[str]) -> Optional[Tuple[str, str, Dict[str, str]]]:
-    """
-    Vibe missing, or known to have no key (ADR-101), as the configuration
-    check's (code, message, values). Whether a key is there comes from the
-    last check: a check runs a program, so the configuration check never
-    waits for one, and an unknown sign-in is no problem.
-    """
-    used_by = ", ".join(roles)
-    if cli_path() is None:
-        return (
-            "vibe_missing",
-            f"Vibe is used by {used_by}, but the vibe program is not found: install it "
-            f"({INSTALL_PAGE}) or set {PATH_SETTING}.",
-            {"roles": used_by},
-        )
-    status = cached_status()
-    if status is not None and status["installed"] and not status["signed_in"]:
-        return (
-            "vibe_signed_out",
-            f"Vibe is used by {used_by}, but Vibe is signed out: SETTINGS → Models → Vibe.",
-            {"roles": used_by},
-        )
-    return None
-
-
-def note_failure(kind: str, code: str) -> None:
-    """A turn refused: the plan's limit, no key, or an error of Vibe."""
-    _state.note_failure(kind, code)
-
-
-def note_success() -> None:
-    _state.note_success()
+    return cli.config_issue(
+        roles,
+        PROVIDER,
+        "Vibe",
+        cli_path(),
+        cached_status,
+        missing=f"the vibe program is not found: install it ({INSTALL_PAGE}) or set {PATH_SETTING}.",
+        signed_out="Vibe is signed out: SETTINGS → Models → Vibe.",
+    )
 
 
 def status() -> Dict[str, Any]:
-    """What SETTINGS shows of the plan: the last check and the last refusal."""
-    with _state.lock:
-        checked = dict(_state.status) if _state.status is not None else None
-        limit = dict(_state.limit) if _state.limit else None
-    return {
-        "check": checked,
-        "windows": [],
-        "windows_at": None,
-        "limit": limit,
-        "usage_page": USAGE_PAGE,
-        "install_page": INSTALL_PAGE,
-    }
+    return _state.snapshot(USAGE_PAGE, INSTALL_PAGE)
 
 
 def login_command() -> str:
-    """The command that signs Vibe in, as the owner types it in a terminal."""
-    path = cli_path() or "vibe"
-    quoted = f'"{path}"' if " " in path else path
-    return f"{quoted} {LOGIN_COMMAND}"
-
-
-def reset_for_tests() -> None:
-    with _state.lock:
-        _state.status, _state.checked, _state.limit = None, 0.0, None
+    return cli.command(cli_path() or "vibe", LOGIN_COMMAND)
 
 
 __all__ = [

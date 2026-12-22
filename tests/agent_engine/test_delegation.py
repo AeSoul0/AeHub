@@ -17,20 +17,21 @@ from typing import Any, Dict, List
 
 import pytest
 from agent_test_data import NoteSkill, scripted_engine, tool_names
+from db_test_data import run_snapshot
 
 from app.agent_engine import events as events_module
-from app.agent_engine import runtime as runtime_module
 from app.agent_engine.application import AgentEngine
 from app.agent_engine.command import Command
-from app.agent_engine.control import RunLimits, run_registry
+from app.agent_engine.control import RunLimits
 from app.agent_engine.delegation import UNCAPPED_SUBAGENT_BUDGET, DelegationScope
-from app.agent_engine.resources import PROFILES, TaskClass
 from app.agent_engine.routing import Role, command_role, triage_role
 from app.agent_engine.runtime import AgentRuntime
 from app.api.runs import limits_view, run_detail
 from app.core.security import Principal, RoleEnum
 from app.domain.models.runtime_state import AgentRun as DbAgentRun
 from app.skills.orchestration_skill import OrchestrationSkill
+
+pytestmark = pytest.mark.usefixtures("enough_memory", "clean_registry")
 
 SESSION_ID = "session-f8"
 WORKSPACE_ID = "workspace-f8"
@@ -41,13 +42,6 @@ def skills(agent_infrastructure) -> NoteSkill:
     notes = NoteSkill()
     agent_infrastructure.use_skills(OrchestrationSkill(), notes)
     return notes
-
-
-@pytest.fixture(autouse=True)
-def enough_memory(monkeypatch):
-    monkeypatch.setattr(
-        runtime_module.ResourceManager, "allocate", classmethod(lambda cls, description: PROFILES[TaskClass.STANDARD])
-    )
 
 
 @pytest.fixture(autouse=True)
@@ -66,23 +60,9 @@ def priced(monkeypatch):
     )
 
 
-@pytest.fixture(autouse=True)
-def clean_registry():
-    yield
-    run_registry.resume()
-    for live in run_registry.active():
-        run_registry.unregister(live.run_id)
-
-
 @pytest.fixture
 def admin() -> Principal:
     return Principal(id="admin-f8", role=RoleEnum.ADMIN, workspace_id=WORKSPACE_ID)
-
-
-def _snapshot(db_session_factory, run_id: str) -> Dict[str, Any]:
-    with db_session_factory() as db:
-        row = db.query(DbAgentRun).filter(DbAgentRun.id == run_id).one()
-        return json.loads(row.input_data)
 
 
 def _children(db_session_factory, parent_run_id: str) -> List[Dict[str, Any]]:
@@ -109,9 +89,7 @@ def _verdict(decision: str, instruction: str = "") -> Any:
     return SimpleNamespace(id="resp_v", output_text=json.dumps(payload), output=[], usage=None)
 
 
-# ==============================================================================
 # DELEGATION
-# ==============================================================================
 
 
 async def test_delegate_task_runs_a_checked_subagent(skills, admin, fake_model, db_session_factory):
@@ -176,7 +154,7 @@ async def test_the_subagent_cost_is_charged_to_the_parent(skills, admin, fake_mo
     child_cost = child["usage"]["cost"]
     assert child_cost == pytest.approx(5)
 
-    usage = _snapshot(db_session_factory, result.run_id)["usage"]
+    usage = run_snapshot(db_session_factory, result.run_id)["usage"]
     assert usage["subagents"] == 1
     assert usage["subagent_cost"] == pytest.approx(child_cost)
     # The parent's own calls (3 + 2) plus its subagent.
@@ -186,12 +164,12 @@ async def test_the_subagent_cost_is_charged_to_the_parent(skills, admin, fake_mo
     assert child["current_state"]["worker_context"]["max_cost"] == pytest.approx((100 - 3) / 2)
 
 
-async def test_a_budget_asked_for_never_exceeds_what_is_left(skills, admin, fake_model, db_session_factory):
+async def _delegate_with_budget(fake_model, admin, db_session_factory, budget_usd: int) -> Dict[str, Any]:
     engine = scripted_engine(
         fake_model,
         [
             fake_model.function_call(
-                "call_d", "delegate_task", {"task": "Count the notes.", "budget_usd": 500}, usage=(2, 1)
+                "call_d", "delegate_task", {"task": "Count the notes.", "budget_usd": budget_usd}, usage=(2, 1)
             ),
             fake_model.text("Three."),
             fake_model.text("Three notes."),
@@ -201,13 +179,15 @@ async def test_a_budget_asked_for_never_exceeds_what_is_left(skills, admin, fake
 
     result = await engine.run(session_id=SESSION_ID, task="Delegate counting my notes.", principal=admin)
 
-    child = _children(db_session_factory, result.run_id)[0]
+    return _children(db_session_factory, result.run_id)[0]
+
+
+async def test_a_budget_asked_for_never_exceeds_what_is_left(skills, admin, fake_model, db_session_factory):
+    child = await _delegate_with_budget(fake_model, admin, db_session_factory, budget_usd=500)
     assert child["current_state"]["worker_context"]["max_cost"] == pytest.approx(97)
 
 
-# ==============================================================================
 # NO RUN COST CAP (AEHUB_RUN_MAX_COST=0)
-# ==============================================================================
 
 
 def test_an_uncapped_scope_has_no_end():
@@ -259,21 +239,7 @@ async def test_without_a_run_cap_a_subagent_gets_the_budget_it_asks_for(
     skills, admin, fake_model, db_session_factory, monkeypatch
 ):
     monkeypatch.setenv("AEHUB_RUN_MAX_COST", "0")
-    engine = scripted_engine(
-        fake_model,
-        [
-            fake_model.function_call(
-                "call_d", "delegate_task", {"task": "Count the notes.", "budget_usd": 500}, usage=(2, 1)
-            ),
-            fake_model.text("Three."),
-            fake_model.text("Three notes."),
-        ],
-        [fake_model.accept(), fake_model.accept()],
-    )
-
-    result = await engine.run(session_id=SESSION_ID, task="Delegate counting my notes.", principal=admin)
-
-    child = _children(db_session_factory, result.run_id)[0]
+    child = await _delegate_with_budget(fake_model, admin, db_session_factory, budget_usd=500)
     assert child["status"] == "completed"
     assert child["current_state"]["worker_context"]["max_cost"] == pytest.approx(500)
 
@@ -348,7 +314,7 @@ async def test_a_failed_subagent_is_reported_to_its_parent(skills, admin, fake_m
     assert outcome["answer"] is None
     # Even a failed subagent's spend counts for the parent.
     assert outcome["cost_usd"] == pytest.approx(2)
-    assert _snapshot(db_session_factory, result.run_id)["usage"]["subagent_cost"] == pytest.approx(2)
+    assert run_snapshot(db_session_factory, result.run_id)["usage"]["subagent_cost"] == pytest.approx(2)
 
 
 async def test_a_member_cannot_delegate(skills, fake_model, db_session_factory):
@@ -395,9 +361,7 @@ def test_the_limits_view_shows_the_subagent_cap(monkeypatch):
     assert limits_view(RunLimits.from_env())["max_subagents"] == 2
 
 
-# ==============================================================================
 # THE CRITIC'S VERDICTS IN THE TIMELINE
-# ==============================================================================
 
 
 async def test_critic_verdicts_carry_the_attempt_and_the_instruction(skills, admin, fake_model, monkeypatch):
@@ -454,16 +418,14 @@ async def test_last_checker_rejection_keeps_the_tool_results(
     retries = [event.attempt for event in seen if event.event_type == "retry.requested"]
     failed = next(event for event in seen if event.event_type == "checker.failed")
     assert retries == [2, 3] and failed.attempt == 3
-    snapshot = _snapshot(db_session_factory, failed.run_id)
+    snapshot = run_snapshot(db_session_factory, failed.run_id)
     assert snapshot["status"] == "failed" and snapshot["task_attempts"] == 3
     assert snapshot["current_state"]["worker_context"]["observations"][0]["content"] == "noted partial"
     assert _tool_outputs(engine.model_requests[-1]) == ["noted partial"]
     assert skills.calls == ["partial"]
 
 
-# ==============================================================================
 # THE ROLE CHOSEN FOR ONE COMMAND
-# ==============================================================================
 
 
 def test_a_command_role_wins_over_triage_and_the_forced_role(monkeypatch):
@@ -514,7 +476,7 @@ async def test_the_chosen_role_is_kept_with_the_task(skills, admin, fake_model, 
     )
 
     assert outcome.result == "Done."
-    task = _snapshot(db_session_factory, "run_role")["current_state"]["worker_context"]["task"]
+    task = run_snapshot(db_session_factory, "run_role")["current_state"]["worker_context"]["task"]
     assert task["role"] == "research"
 
     started = next(event for event in seen if event.event_type == "run.started")

@@ -7,8 +7,7 @@
  * answer read, and those it never read coming back.
  */
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import React from "react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import Nucleo from "@/components/nucleo/Nucleo";
 import { applyInterface, chooseLanguage, resetInterface } from "@/lib/i18n";
@@ -21,15 +20,7 @@ import {
 } from "@/lib/nucleo/queue";
 
 import { FakeEventSource, installEventSource } from "./helpers";
-
-const LIMITS = {
-    max_run_cost: 2,
-    max_run_seconds: 900,
-    max_failed_tool_calls: 10,
-    max_files_modified: 20,
-    max_subagents: 3,
-    monthly_budget: 30,
-};
+import { jsonReply, stubNucleoRoutes } from "./runFixtures";
 
 function mode(busy: "queue" | "steer" | "parallel") {
     applyInterface({
@@ -53,36 +44,24 @@ function backend(steer: () => string = () => "accepted") {
     const sent: Sent[] = [];
     const notes: { command_id: string; text: string }[] = [];
     const answers = new Map<string, (body: unknown) => void>();
-    vi.stubGlobal(
-        "fetch",
-        vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-            const url = new URL(String(input));
-            const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200 });
-            if (url.pathname === "/api/orchestrator/ask") {
-                const form = init?.body as FormData;
-                const id = String(form.get("command_id"));
-                sent.push({
-                    id,
-                    text: String(form.get("text")),
-                    files: form.getAll("attachments").map((file) => (file as File).name),
-                });
-                return new Promise<Response>((resolve) =>
-                    answers.set(id, (body) => resolve(json(body)))
-                );
-            }
-            if (url.pathname === "/api/orchestrator/steer") {
-                notes.push(JSON.parse(String(init?.body)));
-                return json({ status: steer() });
-            }
-            if (url.pathname === "/api/runs/live") {
-                return json({ halted: false, halt_reason: null, limits: LIMITS, runs: [] });
-            }
-            if (url.pathname === "/api/runs/stats") {
-                return json({ budget: { month_spent: 0, monthly_budget: 2 } });
-            }
-            return json([]);
-        })
-    );
+    stubNucleoRoutes({
+        "/api/orchestrator/ask": (requestBody) => {
+            const form = requestBody as FormData;
+            const id = String(form.get("command_id"));
+            sent.push({
+                id,
+                text: String(form.get("text")),
+                files: form.getAll("attachments").map((file) => (file as File).name),
+            });
+            return new Promise<Response>((resolve) =>
+                answers.set(id, (body) => resolve(jsonReply(body)))
+            );
+        },
+        "/api/orchestrator/steer": (requestBody) => {
+            notes.push(JSON.parse(String(requestBody)));
+            return jsonReply({ status: steer() });
+        },
+    });
     const answer = async (index: number, body: unknown = { transcription: `risposta ${index}` }) =>
         act(async () => answers.get(sent[index].id)?.(body));
     return { sent, notes, answer };

@@ -90,9 +90,7 @@ def spoken(name: str) -> str:
     return re.sub(r"[^a-z0-9]+", " ", text).strip()
 
 
-# ==============================================================================
 # FINDING THE APPS
-# ==============================================================================
 
 
 def _windows_menus() -> List[Path]:
@@ -264,9 +262,7 @@ def scan(
     return sorted(found.values(), key=lambda app: app.name.lower())
 
 
-# ==============================================================================
 # THE INDEX ON DISK
-# ==============================================================================
 
 
 def index_path() -> Path:
@@ -451,9 +447,7 @@ def find(name: str, path: Optional[Path] = None) -> Optional[InstalledApp]:
     return resolve(name, path).app
 
 
-# ==============================================================================
 # OPENING ONE
-# ==============================================================================
 
 
 def open_installed(app: InstalledApp) -> None:

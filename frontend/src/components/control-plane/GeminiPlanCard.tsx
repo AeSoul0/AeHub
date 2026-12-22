@@ -5,18 +5,12 @@
 "use client";
 
 import CliPlanCard from "@/components/control-plane/CliPlanCard";
-import { getJson, postJson } from "@/lib/api/client";
+import { cliPlanApi } from "@/lib/api/settings";
 import type { Schemas } from "@/lib/api/types";
 import { catalog, useLanguage } from "@/lib/i18n";
 
 export type GeminiPlanStatus = Schemas["GeminiPlanStatus"];
-const provider = {
-    read: (refresh: boolean) =>
-        refresh
-            ? getJson<GeminiPlanStatus>("/api/models/gemini-plan?refresh=true")
-            : getJson<GeminiPlanStatus>("/api/models/gemini-plan"),
-    signIn: () => postJson<Schemas["GeminiPlanLogin"]>("/api/models/gemini-plan/login", {}),
-};
+const provider = cliPlanApi("gemini-plan");
 
 const TEXT = catalog("GeminiPlanCard.TEXT", {
     en: {
@@ -30,15 +24,9 @@ const TEXT = catalog("GeminiPlanCard.TEXT", {
         connected: (version: string) => `Using Gemini plan \u00b7 Antigravity ${version}`,
         error: (code: string) => `Antigravity did not answer (${code}).`,
         signIn: "Continue with Google",
-        recheck: "Check again",
         opened: "Complete the sign-in process in the browser. The plan status updates automatically.",
-        typeIt: "If the browser does not open, run this on the computer hosting the provider.",
-        copy: "Copy",
-        copied: "Copied",
         limitsHelp:
             "Antigravity reports the remaining quota for each model group in Limits. Models in the same group share their quota.",
-        manage: "Manage usage",
-        failed: "Not done:",
     },
     it: {
         title: "Piano Gemini (Antigravity)",
@@ -51,15 +39,9 @@ const TEXT = catalog("GeminiPlanCard.TEXT", {
         connected: (version: string) => `Piano Gemini in uso \u00b7 Antigravity ${version}`,
         error: (code: string) => `Antigravity non ha risposto (${code}).`,
         signIn: "Continua con Google",
-        recheck: "Ricontrolla",
         opened: "Completa l'accesso nel browser. Lo stato del piano si aggiorna automaticamente.",
-        typeIt: "Se il browser non si apre, esegui il comando sul computer del provider.",
-        copy: "Copia",
-        copied: "Copiato",
         limitsHelp:
             "Antigravity riporta in Limiti la quota residua per gruppo. I modelli dello stesso gruppo condividono la quota.",
-        manage: "Gestisci l'uso",
-        failed: "Non fatto:",
     },
 });
 

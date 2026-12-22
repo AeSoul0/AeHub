@@ -4,7 +4,6 @@
  * model that cannot read it, only when the engine says so.
  */
 import { act, createEvent, fireEvent, render, screen } from "@testing-library/react";
-import React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import CommandDock from "@/components/nucleo/CommandDock";
@@ -62,7 +61,6 @@ describe("the warning for an image the model cannot read", () => {
         images = false;
         fetch = stubFetch({
             "POST /api/orchestrator/route": () => ({
-                status: 200,
                 body: { role: "triage", model: "vibe:default", images },
             }),
         });

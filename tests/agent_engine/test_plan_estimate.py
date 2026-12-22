@@ -16,17 +16,17 @@ from __future__ import annotations
 
 import json
 from typing import Any, Dict, List
-from unittest.mock import patch
 
 import pytest
+from agent_test_data import scripted_engine
+from approval_test_data import decide_and_resume
+from db_test_data import run_row
 
 from app.agent_engine.application import AgentEngine
 from app.agent_engine.planning.plan_estimate import DEFAULT_CALL_SECONDS, confirmation_limits, estimate_plan, over_limit
-from app.agent_engine.runtime import AgentRuntime
 from app.api import approvals as approvals_api
 from app.api import runs as runs_api
 from app.core.security import Principal, RoleEnum
-from app.domain.models.runtime_state import AgentRun as DbAgentRun
 from app.instant.approvals import plan_question, question_for_run
 from app.skills.plan_skill import PlanSkill
 
@@ -69,20 +69,17 @@ def test_the_question_said_aloud():
     assert "circa 1 minuti" in plan_question({"cost_usd": 0, "seconds": 5, "steps": 2}, "fr")
 
 
-# ==============================================================================
 # END TO END
-# ==============================================================================
 
 
 def _engine(fake_model, after_plan: List[Any], checker: List[Any]) -> AgentEngine:
-    worker = fake_model.adapter([fake_model.function_call("c1", "plan_steps", {"steps": STEPS}), *after_plan])
-    return AgentEngine(model_provider=worker, checker_provider=fake_model.checker(checker), runtime=AgentRuntime())
+    plan = fake_model.function_call("c1", "plan_steps", {"steps": STEPS})
+    return scripted_engine(fake_model, [plan, *after_plan], checker)
 
 
 def _snapshot(db_session_factory, run_id: str) -> Dict[str, Any]:
-    with db_session_factory() as db:
-        row = db.query(DbAgentRun).filter(DbAgentRun.id == run_id).one()
-        return {"status": row.status.lower(), **json.loads(row.input_data)}
+    row = run_row(db_session_factory, run_id)
+    return {"status": row.status.lower(), **json.loads(row.input_data)}
 
 
 def _plan_events(published: List[Any]) -> List[Dict[str, Any]]:
@@ -103,15 +100,6 @@ def calls_of_eight_seconds(monkeypatch):
 @pytest.fixture
 def over_the_limit(monkeypatch):
     monkeypatch.setenv("AEHUB_PLAN_CONFIRM_MINUTES", "1")
-
-
-async def _decide(engine: AgentEngine, approval_id: str, decision: str) -> None:
-    with patch.object(approvals_api, "_schedule_resume"):
-        approval = await approvals_api.decide_approval(
-            approval_id, approvals_api.ApprovalDecision(decision=decision), principal=DECIDER
-        )
-    with patch.object(approvals_api, "get_agent_engine", return_value=engine):
-        await approvals_api.resume_after_decision(approval)
 
 
 async def test_under_the_limits_the_plan_carries_its_estimate(agent_infrastructure, fake_model, db_session_factory):
@@ -147,7 +135,7 @@ async def test_over_a_limit_the_plan_waits_and_a_yes_goes_on(
     question = await question_for_run(parked["run_id"], DECIDER, "it")
     assert question.startswith("Il piano ha 3 passi: costa circa 0,00 USD")
 
-    await _decide(engine, parked["approval_id"], "allow")
+    await decide_and_resume(engine, parked["approval_id"], "allow", DECIDER)
 
     snapshot = _snapshot(db_session_factory, parked["run_id"])
     assert snapshot["status"] == "completed"
@@ -163,7 +151,7 @@ async def test_over_a_limit_a_no_ends_the_run(agent_infrastructure, fake_model, 
     result = await engine.run(session_id="s-z4", task="Fai il report.", principal=OWNER)
     parked = result.result
 
-    await _decide(engine, parked["approval_id"], "deny")
+    await decide_and_resume(engine, parked["approval_id"], "deny", DECIDER)
 
     snapshot = _snapshot(db_session_factory, parked["run_id"])
     assert snapshot["status"] == "cancelled"

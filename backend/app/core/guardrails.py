@@ -26,9 +26,7 @@ class GuardrailException(Exception):
     """
 
 
-# ==============================================================================
 # SECRET REDACTION
-# ==============================================================================
 
 
 SECRET_PATTERNS: List[Tuple[str, "re.Pattern[str]"]] = [
@@ -104,9 +102,7 @@ def contains_secret(text: str) -> bool:
     return bool(redact_secrets(text)[1])
 
 
-# ==============================================================================
 # INPUT / OUTPUT GUARDRAILS
-# ==============================================================================
 
 
 class InputGuardrail:
@@ -214,9 +210,7 @@ class OutputGuardrail:
         return redact_secrets(text)[0]
 
 
-# ==============================================================================
 # TOOL GUARDRAIL
-# ==============================================================================
 
 
 # Arguments that carry code or shell commands, whatever the tool.

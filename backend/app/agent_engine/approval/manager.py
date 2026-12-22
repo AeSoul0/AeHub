@@ -19,11 +19,10 @@ the request, once: a decided request cannot be decided again.
 
 from __future__ import annotations
 
-import hashlib
-import json
 from datetime import timedelta
 from typing import Any, Dict, List, Optional
 
+from app.core.checksum import canonical_sha256
 from app.core.clock import utc_now
 from app.core.db import SessionLocal
 from app.core.runtime_config import config_value
@@ -74,27 +73,14 @@ class ApprovalManager:
         """
         Resolve the latest approval for an exact execution context.
         """
-        cls._validate_context(
-            session_id=session_id,
-            workspace_id=workspace_id,
-            principal_id=principal_id,
-            run_id=run_id,
-            tool_name=tool_name,
-        )
+        scope = cls._scope(session_id, workspace_id, principal_id, run_id, tool_name)
 
         args_hash = cls.argument_hash(arguments)
 
         with SessionLocal() as db:
             record = (
                 db.query(ApprovalRecord)
-                .filter(
-                    ApprovalRecord.session_id == session_id,
-                    ApprovalRecord.workspace_id == workspace_id,
-                    ApprovalRecord.requested_by == principal_id,
-                    ApprovalRecord.run_id == run_id,
-                    ApprovalRecord.tool == tool_name,
-                    ApprovalRecord.arguments_hash == args_hash,
-                )
+                .filter_by(**scope, arguments_hash=args_hash)
                 .order_by(ApprovalRecord.requested_at.desc())
                 .first()
             )
@@ -153,13 +139,7 @@ class ApprovalManager:
         """
         Create a durable approval request for one exact execution context.
         """
-        cls._validate_context(
-            session_id=session_id,
-            workspace_id=workspace_id,
-            principal_id=principal_id,
-            run_id=run_id,
-            tool_name=tool_name,
-        )
+        scope = cls._scope(session_id, workspace_id, principal_id, run_id, tool_name)
 
         if ttl is None:
             ttl = approval_ttl()
@@ -171,11 +151,7 @@ class ApprovalManager:
 
         with SessionLocal() as db:
             record = ApprovalRecord(
-                session_id=session_id,
-                workspace_id=workspace_id,
-                requested_by=principal_id,
-                run_id=run_id,
-                tool=tool_name,
+                **scope,
                 arguments_hash=args_hash,
                 risk=risk,
                 requires_screen=requires_screen,
@@ -297,26 +273,27 @@ class ApprovalManager:
         """
         Return the canonical SHA-256 hash used by approval records.
         """
-        canonical = json.dumps(arguments, sort_keys=True, separators=(",", ":"), ensure_ascii=False, default=str)
-
-        return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+        return canonical_sha256(arguments)
 
     @staticmethod
-    def _validate_context(session_id: str, workspace_id: str, principal_id: str, run_id: str, tool_name: str) -> None:
-        """
-        Validate every security boundary required by an approval.
-        """
-        values = {
-            "session_id": session_id,
-            "workspace_id": workspace_id,
-            "principal_id": principal_id,
-            "run_id": run_id,
-            "tool_name": tool_name,
-        }
-
-        for name, value in values.items():
+    def _scope(session_id: str, workspace_id: str, principal_id: str, run_id: str, tool_name: str) -> Dict[str, str]:
+        """Use the same validated database columns when recording and resolving a request."""
+        for name, value in (
+            ("session_id", session_id),
+            ("workspace_id", workspace_id),
+            ("principal_id", principal_id),
+            ("run_id", run_id),
+            ("tool_name", tool_name),
+        ):
             if not value or not str(value).strip():
                 raise ValueError(f"{name} is required")
+        return {
+            "session_id": session_id,
+            "workspace_id": workspace_id,
+            "requested_by": principal_id,
+            "run_id": run_id,
+            "tool": tool_name,
+        }
 
 
 __all__ = ["ApprovalClosedError", "ApprovalManager", "DEFAULT_APPROVAL_TTL", "approval_ttl", "TIMEOUT_DECIDER"]

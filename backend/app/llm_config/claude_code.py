@@ -11,10 +11,9 @@ Code, never touches the sign-in:
 - **The program**: the `claude` the owner installed (AEHUB_CLAUDE_CODE_PATH,
   else the one on PATH or in its installer's folder), run as published.
   ÆHub ships no copy.
-- **The sign-in**: `claude auth login`, run by the owner in a terminal
-  (SETTINGS can open one with the command). ÆHub only asks
-  `claude auth status`, whose answer holds no secret, and keeps only
-  whether it is signed in and how.
+- **The sign-in**: SETTINGS starts `claude auth login --claudeai` locally
+  or shows the command to run on the host. ÆHub checks `claude auth status`
+  and keeps only whether the owner signed in and how.
 - **The requests**: each model turn of a run is one `claude -p` with no
   built-in tool (adapters/claude_code.py). ÆHub's API key for the
   `anthropic` provider is never passed to it, so the turn uses the plan.
@@ -31,9 +30,10 @@ import json
 import os
 import sys
 import time
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass
 from typing import Any, Dict, List, Optional, Tuple
 
+from app.llm_config import cli
 from app.llm_config.cli import STATUS_CACHE_SECONDS as STATUS_CACHE_SECONDS
 from app.llm_config.cli import STATUS_SECONDS, PlanState, find_program, probe
 
@@ -125,13 +125,12 @@ class Window:
     status: str
 
 
-@dataclass
-class _State(PlanState):
-    windows: Dict[str, Dict[str, Any]] = field(default_factory=dict)
-    windows_at: Optional[float] = None
-
-
-_state = _State()
+_state = PlanState(usage_from_events=True, clear_missing=False)
+cached_status = _state.cached_status
+forget_status = _state.forget_status
+note_success = _state.note_success
+reset_for_tests = _state.reset_for_tests
+note_failure = _state.note_failure
 
 
 async def _read_sign_in(path: str, status: Dict[str, Any]) -> Optional[Dict[str, Any]]:
@@ -155,38 +154,17 @@ async def check(refresh: bool = False) -> Dict[str, Any]:
     return await _state.check(refresh, cli_path, environment, _read_sign_in, auth_method=None, plan=False)
 
 
-def cached_status() -> Optional[Dict[str, Any]]:
-    return _state.cached_status()
-
-
-def forget_status() -> None:
-    _state.forget_status()
-
-
 def config_issue(roles: List[str]) -> Optional[Tuple[str, str, Dict[str, str]]]:
-    """
-    Claude Code missing, or known to be signed out (ADR-100), as the
-    configuration check's (code, message, values). Whether it is signed in
-    comes from its last check: a check runs a program, so the configuration
-    check never waits for one, and an unknown sign-in is no problem.
-    """
-    used_by = ", ".join(roles)
-    if cli_path() is None:
-        return (
-            "claude_code_missing",
-            f"Claude Code is used by {used_by}, but the claude program is not found: install it "
-            f"({INSTALL_PAGE}) or set {PATH_SETTING}.",
-            {"roles": used_by},
-        )
-    status = cached_status()
-    if status is not None and status["installed"] and not status["plan"]:
-        return (
-            "claude_code_signed_out",
-            f"Claude Code is used by {used_by}, but it is not signed in with a Claude plan: "
-            "SETTINGS → Models → Claude Code.",
-            {"roles": used_by},
-        )
-    return None
+    return cli.config_issue(
+        roles,
+        PROVIDER,
+        "Claude Code",
+        cli_path(),
+        cached_status,
+        missing=f"the claude program is not found: install it ({INSTALL_PAGE}) or set {PATH_SETTING}.",
+        signed_out="it is not signed in with a Claude plan: SETTINGS → Models → Claude Code.",
+        account_field="plan",
+    )
 
 
 def note_rate_limit(info: Dict[str, Any]) -> None:
@@ -197,30 +175,25 @@ def note_rate_limit(info: Dict[str, Any]) -> None:
     used = info.get("utilization")
     resets = info.get("resetsAt")
     with _state.lock:
-        _state.windows[name] = {
+        _state.usage[name] = {
             "status": str(info.get("status") or "allowed")[:20],
             "used_percent": round(float(used) * 100, 1) if isinstance(used, (int, float)) else None,
             "resets_at": float(resets) if isinstance(resets, (int, float)) else None,
         }
-        _state.windows_at = time.time()
+        _state.usage_at = time.time()
         if info.get("status") == "rejected":
             _state.limit = {"kind": "limit", "code": name, "at": time.time()}
 
 
-def note_failure(kind: str, code: str) -> None:
-    """A turn refused: the plan's limit, signed out, or an error of Claude Code."""
-    _state.note_failure(kind, code, clear_missing=False)
-
-
-def note_success() -> None:
-    _state.note_success()
-
-
 def windows() -> List[Window]:
     """The plan's windows last reported, with the time left to their reset."""
-    now = time.time()
     with _state.lock:
-        seen = dict(_state.windows)
+        seen = _state.usage.copy()
+    return _windows_of(seen)
+
+
+def _windows_of(seen: Dict[str, Any]) -> List[Window]:
+    now = time.time()
     return [
         Window(
             name=name,
@@ -233,32 +206,16 @@ def windows() -> List[Window]:
     ]
 
 
+def _window_dicts(usage: Dict[str, Any]) -> List[Dict[str, Any]]:
+    return [asdict(window) for window in _windows_of(usage)]
+
+
 def status() -> Dict[str, Any]:
-    """What SETTINGS shows of the plan: the last check, the windows, the last refusal."""
-    with _state.lock:
-        checked = dict(_state.status) if _state.status is not None else None
-        limit = dict(_state.limit) if _state.limit else None
-        windows_at = _state.windows_at
-    return {
-        "check": checked,
-        "windows": [asdict(window) for window in windows()],
-        "windows_at": windows_at,
-        "limit": limit,
-        "usage_page": USAGE_PAGE,
-        "install_page": INSTALL_PAGE,
-    }
+    return _state.snapshot(USAGE_PAGE, INSTALL_PAGE, _window_dicts)
 
 
 def login_command() -> str:
-    """The command that signs Claude Code in, as the owner types it in a terminal."""
-    path = cli_path() or "claude"
-    quoted = f'"{path}"' if " " in path else path
-    return f"{quoted} {LOGIN_COMMAND}"
-
-
-def reset_for_tests() -> None:
-    with _state.lock:
-        _state.status, _state.checked, _state.windows, _state.windows_at, _state.limit = (None, 0.0, {}, None, None)
+    return cli.command(cli_path() or "claude", LOGIN_COMMAND)
 
 
 __all__ = [

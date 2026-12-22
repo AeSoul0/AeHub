@@ -8,21 +8,18 @@ GET  /api/models/claude-code         installed or not, its version, signed in
                                      and the sign-in command (`refresh=true`
                                      asks Claude Code again)
 POST /api/models/claude-code/login   start provider-owned sign-in (claude auth login --claudeai)
-
-Only the owner can start a local login. Remote clients receive the command
-to run on the provider's host. Credentials stay with the official program.
 """
 
 from __future__ import annotations
 
 import logging
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, Optional
 
 from fastapi import APIRouter, Depends, Request
 
 from app.api.plan_login import LINUX_TERMINALS as LINUX_TERMINALS
 from app.api.plan_login import LOOPBACK_HOSTS as LOOPBACK_HOSTS
-from app.api.plan_login import PlanLimit, PlanLogin, plan_status, sign_in
+from app.api.plan_login import PlanLimit, PlanLogin, PlanStatus, plan_status, sign_in
 from app.api.plan_login import terminal_command as terminal_command
 from app.api.shapes import Shape
 from app.core.security import Principal, resolve_principal
@@ -54,14 +51,8 @@ class ClaudeCodeLimit(PlanLimit):
     pass
 
 
-class ClaudeCodeStatus(Shape):
-    check: ClaudeCodeCheck
-    windows: List[ClaudeCodeWindow]
-    windows_at: Optional[float]
-    limit: Optional[ClaudeCodeLimit]
-    usage_page: str
-    install_page: str
-    login_command: str
+class ClaudeCodeStatus(PlanStatus[ClaudeCodeCheck, ClaudeCodeWindow, ClaudeCodeLimit]):
+    pass
 
 
 class ClaudeCodeLogin(PlanLogin):

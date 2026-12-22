@@ -21,17 +21,18 @@ from __future__ import annotations
 import asyncio
 from typing import Any, Dict, List, Optional, Set
 
-from fastapi import APIRouter, Depends, HTTPException, Path, Query
+from fastapi import APIRouter, Depends, Path, Query
 from pydantic import BaseModel, Field
 
+from app.api.guards import http_errors, require_admin
 from app.api.shapes import Shape
 from app.core.messages import translate
 from app.core.security import Principal, resolve_principal
-from app.domain.models.identity import RoleEnum
 from app.voice import catalog
 from app.voice.engines import tts_config
 
 router = APIRouter(prefix="/api/voice/piper", tags=["voice"])
+_ADMIN_ONLY = "Only an admin can download or delete voices."
 
 # The running download's thread, kept so it is not collected.
 _tasks: Set["asyncio.Future[None]"] = set()
@@ -89,15 +90,6 @@ class RemovedVoice(Shape):
     removed: str
 
 
-def _admin(principal: Principal) -> None:
-    if principal.role != RoleEnum.ADMIN:
-        raise HTTPException(status_code=403, detail="Only an admin can download or delete voices.")
-
-
-def _refused(exc: catalog.VoiceDownloadError) -> HTTPException:
-    return HTTPException(status_code=exc.status, detail=str(exc))
-
-
 def _view(job: Optional[catalog.Job]) -> Dict[str, Any]:
     if job is None:
         return {"state": "idle"}
@@ -121,12 +113,10 @@ def _languages(voices: List[catalog.Voice]) -> List[Dict[str, Any]]:
 async def list_voices(
     refresh: bool = Query(False), principal: Principal = Depends(resolve_principal)
 ) -> Dict[str, Any]:
-    _admin(principal)
-    try:
+    require_admin(principal, _ADMIN_ONLY)
+    with http_errors(catalog.VoiceDownloadError):
         found = await asyncio.to_thread(catalog.catalog, refresh)
         on_disk = await asyncio.to_thread(catalog.installed)
-    except catalog.VoiceDownloadError as exc:
-        raise _refused(exc) from exc
     voices: List[catalog.Voice] = found["voices"]
     config = tts_config()
     return {
@@ -158,27 +148,23 @@ async def list_voices(
 async def remove_voice(
     name: str = Path(max_length=80), principal: Principal = Depends(resolve_principal)
 ) -> Dict[str, str]:
-    _admin(principal)
-    try:
+    require_admin(principal, _ADMIN_ONLY)
+    with http_errors(catalog.VoiceDownloadError):
         await asyncio.to_thread(catalog.remove, name, tts_config())
-    except catalog.VoiceDownloadError as exc:
-        raise _refused(exc) from exc
     return {"removed": name}
 
 
 @router.get("/install", response_model=PiperDownload)
 async def download_state(principal: Principal = Depends(resolve_principal)) -> Dict[str, Any]:
-    _admin(principal)
+    require_admin(principal, _ADMIN_ONLY)
     return _view(catalog.current())
 
 
 @router.post("/install", response_model=PiperDownload)
 async def download(request: DownloadRequest, principal: Principal = Depends(resolve_principal)) -> Dict[str, Any]:
-    _admin(principal)
-    try:
+    require_admin(principal, _ADMIN_ONLY)
+    with http_errors(catalog.VoiceDownloadError):
         job, voice = await asyncio.to_thread(catalog.start, request.voice.strip())
-    except catalog.VoiceDownloadError as exc:
-        raise _refused(exc) from exc
     task = asyncio.ensure_future(asyncio.to_thread(catalog.run, job, voice))
     _tasks.add(task)
     task.add_done_callback(_tasks.discard)
@@ -187,5 +173,5 @@ async def download(request: DownloadRequest, principal: Principal = Depends(reso
 
 @router.delete("/install", response_model=PiperDownload)
 async def cancel_download(principal: Principal = Depends(resolve_principal)) -> Dict[str, Any]:
-    _admin(principal)
+    require_admin(principal, _ADMIN_ONLY)
     return _view(catalog.cancel())

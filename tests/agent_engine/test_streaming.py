@@ -19,9 +19,9 @@ from typing import Any, AsyncIterator, Dict, List
 from unittest.mock import AsyncMock
 
 import pytest
+from agent_test_data import adapter_with
 from pydantic_ai.models.function import AgentInfo, DeltaToolCall, FunctionModel
 
-from app.agent_engine.adapters.pydantic_ai_adapter import PydanticAIAdapter
 from app.agent_engine.checker import AgentChecker
 from app.agent_engine.command import EngineResult
 from app.agent_engine.reply import streaming
@@ -45,13 +45,6 @@ def published(monkeypatch) -> List[tuple]:
     # Every piece on the wire, so the test sees each step.
     monkeypatch.setattr(streaming, "DRAFT_INTERVAL", 0.0)
     return events
-
-
-def adapter_with(model: FunctionModel) -> PydanticAIAdapter:
-    adapter = PydanticAIAdapter(model_name="fake", provider="openai", api_key="test-only")
-    adapter._model = model
-    adapter._model_client = adapter._client
-    return adapter
 
 
 async def words(messages: Any, info: AgentInfo) -> AsyncIterator[str]:
@@ -93,7 +86,13 @@ async def test_a_turn_with_a_tool_call_resets_the_draft(published):
             {
                 "prompt": "cosa c'è?",
                 "run_id": "run-2",
-                "tools": [{"name": "list_folder", "description": "x", "parameters": {"type": "object", "properties": {"path": {"type": "string"}}}}],
+                "tools": [
+                    {
+                        "name": "list_folder",
+                        "description": "x",
+                        "parameters": {"type": "object", "properties": {"path": {"type": "string"}}},
+                    }
+                ],
             }
         )
 
@@ -270,9 +269,7 @@ async def test_commands_running_together_are_told_apart(monkeypatch, published):
     assert all("command_id" not in data for kind, data, _ in published if kind.startswith("answer."))
 
 
-# ==============================================================================
 # A LONG COMMAND IS NOT STOPPED BY ITS REQUEST (Z1)
-# ==============================================================================
 
 
 async def test_a_long_live_command_goes_on_after_its_request(monkeypatch, published):

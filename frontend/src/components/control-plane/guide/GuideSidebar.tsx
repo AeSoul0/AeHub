@@ -7,7 +7,7 @@
  */
 "use client";
 
-import React, { useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 
 import styles from "@/components/control-plane/control.module.css";
 import { Field } from "@/components/ui/Field";
@@ -15,6 +15,7 @@ import { Loading } from "@/components/ui/LoadState";
 import { getJson } from "@/lib/api/client";
 import type { Schemas } from "@/lib/api/types";
 import { useText } from "@/lib/i18n";
+import { errorMessage } from "@/lib/errors";
 
 import guide from "./guide.module.css";
 import { GUIDE_TEXT } from "./guideText";
@@ -23,10 +24,6 @@ type ManualIndex = Schemas["ManualIndex"];
 type ManualSearch = Schemas["ManualSearch"];
 
 const WAIT_MS = 250;
-
-function messageOf(failure: unknown): string {
-    return failure instanceof Error ? failure.message : String(failure);
-}
 
 export default function GuideSidebar({
     index,
@@ -56,7 +53,7 @@ export default function GuideSidebar({
                         setError(null);
                     }
                 })
-                .catch((failure) => alive && setError(messageOf(failure)));
+                .catch((failure) => alive && setError(errorMessage(failure)));
         }, WAIT_MS);
         return () => {
             alive = false;

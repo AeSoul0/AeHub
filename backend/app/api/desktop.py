@@ -22,13 +22,13 @@ from fastapi.responses import HTMLResponse, RedirectResponse
 from sqlalchemy.orm import Session
 
 from app.api.auth import open_admin_session, set_session_cookie
+from app.api.guards import require_admin
 from app.api.shapes import Shape
 from app.core.db import get_db
 from app.core.security import IdentityService, Principal, resolve_principal
 from app.core.settings_service import SECRETS, rebuild_engine
 from app.core.vault import key_store
 from app.desktop.launch import consume_launch_token, desktop_mode
-from app.domain.models.identity import RoleEnum
 
 router = APIRouter(tags=["desktop"])
 
@@ -83,8 +83,7 @@ async def desktop_status(principal: Principal = Depends(resolve_principal)) -> D
 
 @router.put("/api/desktop/secrets", response_model=SavedSecrets)
 async def save_secrets(payload: Dict[str, Any], principal: Principal = Depends(resolve_principal)) -> Dict[str, Any]:
-    if principal.role != RoleEnum.ADMIN:
-        raise HTTPException(status_code=403, detail="Only the owner can change keys.")
+    require_admin(principal, "Only the owner can change keys.")
 
     store = key_store()
     if store is None:

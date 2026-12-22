@@ -167,8 +167,12 @@ def decide(
         why_kind = f"{why_kind}; tauri.conf.json asks for {configured}"
     version = "{}.{}.{}".format(*proposed)
 
-    why = "a security fix" if urgent else "forced by hand" if force and days_since_last < MIN_DAYS else (
-        f"{len(shipped)} shipped change(s)"
+    why = (
+        "a security fix"
+        if urgent
+        else "forced by hand"
+        if force and days_since_last < MIN_DAYS
+        else (f"{len(shipped)} shipped change(s)")
     )
     return Decision(True, version, f"{why} since {last_tag or 'the start'}; {kind} ({why_kind})")
 

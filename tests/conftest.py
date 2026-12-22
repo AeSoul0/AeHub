@@ -7,6 +7,7 @@ production behaviour. Unit tests must not need real credentials, so this
 module provides placeholder values before any app module is imported.
 Values already present in the environment (e.g. from CI) always win.
 """
+
 import os
 
 _TEST_ENV_DEFAULTS = {
@@ -44,9 +45,7 @@ for _key, _value in _TEST_ENV_DEFAULTS.items():
 os.environ.setdefault("AEHUB_TEST_POSTGRES_URL", os.environ["POSTGRES_URL"])
 
 
-# ==============================================================================
 # WINDOWS: A CONNECTION CLOSED AS THE TEST'S LOOP ENDS (Z10, ADR-078)
-# ==============================================================================
 
 import sys  # noqa: E402
 
@@ -71,9 +70,7 @@ def pytest_configure(config):
             config.addinivalue_line("filterwarnings", line)
 
 
-# ==============================================================================
 # INSTALLED APPS: NEVER THIS MACHINE'S MENUS (ADR-093)
-# ==============================================================================
 
 import pytest  # noqa: E402
 
@@ -95,9 +92,7 @@ def _no_real_installed_apps(monkeypatch, tmp_path_factory):
     monkeypatch.setattr(installed_apps, "_last_rescan", 0.0)
 
 
-# ==============================================================================
 # DOCKER: NEVER THIS MACHINE'S (ADR-094)
-# ==============================================================================
 
 
 @pytest.fixture(autouse=True)

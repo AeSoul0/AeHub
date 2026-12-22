@@ -21,6 +21,15 @@
     align-items: center;
     gap: 10px;
 }
+.compact {
+    composes: meters;
+    gap: 5px;
+    font-size: 10.5px;
+}
+.compact li {
+    grid-template-columns: 92px minmax(30px, 1fr) auto;
+    gap: 8px;
+}
 .bar {
     height: 2px;
     background: var(--line);

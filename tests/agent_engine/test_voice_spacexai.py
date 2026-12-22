@@ -14,37 +14,22 @@
 
 from __future__ import annotations
 
-from typing import Any, Dict, List
-
 import pytest
-from fastapi import FastAPI
-from fastapi.testclient import TestClient
-from voice_test_data import FakeResponse, FakeTTS
+from voice_test_data import FakeTTS, assert_local_fallback, capture_speech_requests, local_voice, voice_client
 
-from app.api import voice as voice_api
 from app.core.interface import interface_state, voice_language
 from app.core.runtime_config import replace_stored
-from app.core.security import Principal, resolve_principal
 from app.core.settings_service import SettingsValidationError, check_configuration, validate_changes
-from app.domain.models.identity import RoleEnum
 from app.voice import engines
 
-ADMIN = Principal(id="admin-owner", role=RoleEnum.ADMIN, workspace_id="workspace-1")
 FAKE_KEY = "xai-test-key-not-real"
 
 
 @pytest.fixture(autouse=True)
 def clean_voice(monkeypatch, tmp_path):
-    for name in ("AEHUB_TTS_ENGINE", "AEHUB_SPACEXAI_VOICE", "AEHUB_SPACEXAI_LANGUAGE", "XAI_API_KEY"):
-        monkeypatch.delenv(name, raising=False)
-    monkeypatch.setenv("AEHUB_VOICE", "local")
-    monkeypatch.setenv("AEHUB_VOICE_MODELS_DIR", str(tmp_path / "voice"))
-    monkeypatch.setattr(engines, "missing_packages", lambda: [])
-    replace_stored({})
-    engines.set_engines()
-    yield
-    replace_stored({})
-    engines.set_engines()
+    yield from local_voice(
+        monkeypatch, tmp_path, "AEHUB_TTS_ENGINE", "AEHUB_SPACEXAI_VOICE", "AEHUB_SPACEXAI_LANGUAGE", "XAI_API_KEY"
+    )
 
 
 @pytest.mark.parametrize(
@@ -73,14 +58,7 @@ def test_the_engine_follows_the_settings():
 
 
 def test_the_request_carries_text_voice_language_and_format(monkeypatch):
-    calls: List[Dict[str, Any]] = []
-
-    def post(url, **kwargs):
-        calls.append({"url": url, **kwargs})
-        return FakeResponse(200, b"ID3-mp3")
-
-    monkeypatch.setattr("httpx.post", post)
-    monkeypatch.setenv("XAI_API_KEY", FAKE_KEY)
+    calls = capture_speech_requests(monkeypatch, "XAI_API_KEY", FAKE_KEY)
     local = FakeTTS()
     tts = engines.SpaceXAITTS("altair", "en", fallback=local)
 
@@ -102,27 +80,7 @@ def test_the_request_carries_text_voice_language_and_format(monkeypatch):
 def test_piper_speaks_when_spacexai_cannot(monkeypatch):
     local = FakeTTS()
     tts = engines.SpaceXAITTS("eve", "it", fallback=local)
-    posted: List[str] = []
-
-    def post(url, **kwargs):
-        posted.append(kwargs["json"]["text"])
-        return FakeResponse(401, body={"error": "Incorrect API key provided"})
-
-    monkeypatch.setattr("httpx.post", post)
-
-    # No key: nothing leaves the machine.
-    assert tts.synthesize("uno") == (b"RIFF-local", "audio/wav")
-    assert posted == []
-
-    monkeypatch.setenv("XAI_API_KEY", FAKE_KEY)
-    assert tts.synthesize("due") == (b"RIFF-local", "audio/wav")
-    assert posted == ["due"]
-
-    # A long reply is spoken locally, never sent (cost is per character).
-    long_reply = "x" * (engines.MAX_CLOUD_CHARS + 1)
-    assert tts.synthesize(long_reply) == (b"RIFF-local", "audio/wav")
-    assert posted == ["due"]
-    assert local.spoken == ["uno", "due", long_reply]
+    assert_local_fallback(monkeypatch, tts, local, "XAI_API_KEY", FAKE_KEY, {"error": "Incorrect API key provided"})
 
     with pytest.raises(engines.VoiceUnavailable, match="401: Incorrect API key provided"):
         tts.synthesize_cloud("tre")
@@ -131,10 +89,7 @@ def test_piper_speaks_when_spacexai_cannot(monkeypatch):
 def test_status_interface_and_check(monkeypatch):
     replace_stored({"AEHUB_TTS_ENGINE": "spacexai", "AEHUB_SPACEXAI_VOICE": "altair", "AEHUB_SPACEXAI_LANGUAGE": "en"})
 
-    app = FastAPI()
-    app.include_router(voice_api.router)
-    app.dependency_overrides[resolve_principal] = lambda: ADMIN
-    status = TestClient(app).get("/api/voice").json()["tts"]
+    status = voice_client().get("/api/voice").json()["tts"]
     assert status["engine"] == "spacexai"
     assert status["spacexai_key"] is False
     assert status["spacexai_usd_per_million_chars"] == 15.0

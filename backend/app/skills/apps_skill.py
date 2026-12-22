@@ -22,7 +22,7 @@ from typing import Any, Callable, Dict, List
 from app.instant.apps import FOLDERS, configured_apps, in_container, launch
 from app.instant.apps import open_folder as open_known_folder
 
-from .base import BaseSkill, RiskLevel, SkillMetadata, ToolFactory, ToolMetadata
+from .base import BaseSkill, BuiltinSkill, RiskLevel, SkillMetadata, ToolFactory, ToolMetadata, tool_map
 
 # Words that pick these tools in the skill index, Italian and English.
 EXAMPLES = {
@@ -88,12 +88,10 @@ async def force_close_app(app: str) -> str:
     return await asyncio.to_thread(_close, app, True)
 
 
-class AppsSkill(BaseSkill):
-    @property
-    def metadata(self) -> SkillMetadata:
-        return SkillMetadata(
-            name="apps", description="Opens the user's own apps and folders on this computer.", version="1.0.0"
-        )
+class AppsSkill(BuiltinSkill):
+    _definition = SkillMetadata(
+        name="apps", description="Opens the user's own apps and folders on this computer.", version="1.0.0"
+    )
 
     @staticmethod
     def available() -> bool:
@@ -112,15 +110,15 @@ class AppsSkill(BaseSkill):
 
         meta = ToolFactory(EXAMPLES, permission="tool:execute:safe", max_runtime=15, max_output=500)
 
-        tools = {
-            "open_folder": meta(
+        tools = tool_map(
+            meta(
                 "open_folder",
                 "Open a folder of the user (Downloads, Documents, Desktop, Pictures, Music, Videos) in the file manager.",
                 RiskLevel.LOW,
                 {"folder": {"type": "string", "enum": sorted(FOLDERS)}},
                 ["folder"],
             ),
-            "close_app": meta(
+            meta(
                 "close_app",
                 "Close a running app of the user like its window's X (it may ask to save). Asks the user first.",
                 RiskLevel.MEDIUM,
@@ -128,14 +126,14 @@ class AppsSkill(BaseSkill):
                 ["app"],
                 requires_approval=True,
             ),
-            "force_close_app": meta(
+            meta(
                 "force_close_app",
                 "Kill a running app of the user that does not answer; unsaved work is lost. Asks the user first.",
                 RiskLevel.HIGH,
                 {"app": {"type": "string", "minLength": 1, "maxLength": 60}},
                 ["app"],
             ),
-        }
+        )
         apps = configured_apps()
         if apps:
             tools["open_app"] = meta(

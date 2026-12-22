@@ -44,7 +44,14 @@ from app.core import split_secret
 from app.core.security import resolve_principal
 from app.llm_config import chatgpt_plan, provider_limits
 
-KEYS = ("OPENAI_API_KEY", "OPENROUTER_API_KEY", "GROQ_API_KEY", "ANTHROPIC_API_KEY", "GEMINI_API_KEY", "MISTRAL_API_KEY")
+KEYS = (
+    "OPENAI_API_KEY",
+    "OPENROUTER_API_KEY",
+    "GROQ_API_KEY",
+    "ANTHROPIC_API_KEY",
+    "GEMINI_API_KEY",
+    "MISTRAL_API_KEY",
+)
 
 KEY_ANSWER = {
     "data": {
@@ -145,9 +152,7 @@ def _direct() -> httpx.AsyncHTTPTransport:
     return httpx.AsyncHTTPTransport()
 
 
-# ==============================================================================
 # NOTHING IN USE, AND PROVIDERS WITH NO OFFICIAL ENDPOINT
-# ==============================================================================
 
 
 async def test_no_provider_in_use_lists_nothing() -> None:
@@ -176,17 +181,28 @@ async def test_local_models_have_no_limits_and_are_not_listed(monkeypatch: pytes
 
 
 def test_groq_headers_attach_the_actual_model_and_reset():
-    windows = provider_limits.api_rate_windows("groq", "example-model", {
-        "x-ratelimit-limit-requests": "14000",
-        "x-ratelimit-remaining-requests": "13000",
-        "x-ratelimit-reset-requests": "2m59.56s",
-        "x-ratelimit-limit-tokens": "18000",
-        "x-ratelimit-remaining-tokens": "unknown",
-    }, now=0)
-    assert windows == [provider_limits.Window(
-        name="requests", model="example-model", limit=14000, remaining=13000,
-        window_minutes=1440, resets_at="1970-01-01T00:02:59.560000+00:00",
-    )]
+    windows = provider_limits.api_rate_windows(
+        "groq",
+        "example-model",
+        {
+            "x-ratelimit-limit-requests": "14000",
+            "x-ratelimit-remaining-requests": "13000",
+            "x-ratelimit-reset-requests": "2m59.56s",
+            "x-ratelimit-limit-tokens": "18000",
+            "x-ratelimit-remaining-tokens": "unknown",
+        },
+        now=0,
+    )
+    assert windows == [
+        provider_limits.Window(
+            name="requests",
+            model="example-model",
+            limit=14000,
+            remaining=13000,
+            window_minutes=1440,
+            resets_at="1970-01-01T00:02:59.560000+00:00",
+        )
+    ]
 
 
 async def test_chatgpt_plan_without_reported_windows_is_not_available_with_the_usage_page() -> None:
@@ -227,9 +243,7 @@ async def test_chatgpt_plan_shows_the_five_hour_and_weekly_windows_openai_report
     assert entry["at"] is not None
 
 
-# ==============================================================================
 # EXPIRED OR REFUSED SIGN-INS AND KEYS
-# ==============================================================================
 
 
 async def test_chatgpt_sign_in_ended_by_openai_is_signed_out() -> None:
@@ -282,9 +296,7 @@ async def test_openrouter_key_refused_or_expired_is_unauthorized(monkeypatch: py
     assert entry["balance"] is None
 
 
-# ==============================================================================
 # OPENROUTER: THE KEY'S CREDIT, FOR REAL ON THIS MACHINE
-# ==============================================================================
 
 
 async def test_openrouter_credit_left_on_the_key(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -323,9 +335,7 @@ async def test_openrouter_key_without_a_limit_says_the_account_credit_is_not_ava
     assert entry["balance"]["used"] == 7.5
 
 
-async def test_openrouter_offline_on_a_closed_port_and_the_others_still_listed(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
+async def test_openrouter_offline_on_a_closed_port_and_the_others_still_listed(monkeypatch: pytest.MonkeyPatch) -> None:
     with socket.socket() as probe:
         probe.bind(("127.0.0.1", 0))
         port = probe.getsockname()[1]
@@ -417,9 +427,7 @@ async def test_one_provider_failing_never_hides_the_others(monkeypatch: pytest.M
     assert found["groq"]["state"] == "unavailable"
 
 
-# ==============================================================================
 # ANTHROPIC: THE OFFICIAL PYTHON SDK
-# ==============================================================================
 
 RATE_HEADERS = {
     "anthropic-ratelimit-requests-limit": "50",
@@ -462,9 +470,7 @@ async def test_anthropic_sdk_answer_keeps_its_rate_limits(monkeypatch: pytest.Mo
     client = AsyncAnthropic(
         api_key="sk-ant", http_client=provider_limits.anthropic_http_client(transport=httpx2.MockTransport(answer))
     )
-    await client.messages.create(
-        model="claude-sonnet-5-5", max_tokens=8, messages=[{"role": "user", "content": "Hi"}]
-    )
+    await client.messages.create(model="claude-sonnet-5-5", max_tokens=8, messages=[{"role": "user", "content": "Hi"}])
     await client.close()
 
     (entry,) = await provider_limits.limits()
@@ -507,9 +513,7 @@ async def test_the_adapter_builds_the_anthropic_model_on_the_client_that_keeps_t
     assert any(getattr(hook, "__name__", "") == "keep" for hook in http_client.event_hooks["response"])
 
 
-# ==============================================================================
 # THE CACHE AND THE ROUTE
-# ==============================================================================
 
 
 async def test_answers_are_cached_and_refresh_asks_again(monkeypatch: pytest.MonkeyPatch) -> None:

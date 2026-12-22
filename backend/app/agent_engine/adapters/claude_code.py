@@ -68,9 +68,7 @@ class Turn(CliTurn):
     cache_read_tokens: int = 0
 
 
-# ==============================================================================
 # INPUT
-# ==============================================================================
 
 
 def mcp_tools(tools: List[Any]) -> List[Dict[str, Any]]:
@@ -159,9 +157,7 @@ def _prepare(folder: Path, system_prompt: str, tools: List[Any]) -> None:
     (folder / "mcp.json").write_text(json.dumps({"mcpServers": {"aehub": server}}), encoding="utf-8")
 
 
-# ==============================================================================
 # OUTPUT
-# ==============================================================================
 
 
 def _failure(result: Dict[str, Any], stderr: str) -> ClaudeCodeError:
@@ -255,9 +251,7 @@ async def run_turn(
     raise failure
 
 
-# ==============================================================================
 # THE PYDANTIC AI MODEL
-# ==============================================================================
 
 
 def build_model(model: str, timeout: float) -> Any:

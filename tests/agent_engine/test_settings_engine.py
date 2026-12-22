@@ -71,9 +71,7 @@ def clean(monkeypatch):
     catalog.clear_cache()
 
 
-# ==============================================================================
 # VALIDATION
-# ==============================================================================
 
 
 @pytest.mark.parametrize(
@@ -114,9 +112,7 @@ def test_valid_engine_settings_pass(monkeypatch):
     assert validate_changes(changes) == changes
 
 
-# ==============================================================================
 # THE ENGINE READS THEM WITHOUT A RESTART
-# ==============================================================================
 
 
 def test_engine_settings_apply_without_a_restart():
@@ -170,9 +166,7 @@ def test_role_and_provider_views(monkeypatch):
     assert providers["local"] == {"key": False, "needs_key": False, "base_url": "http://localhost:11434/v1"}
 
 
-# ==============================================================================
 # PROVIDER CATALOG
-# ==============================================================================
 
 
 def client() -> TestClient:

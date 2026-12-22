@@ -69,9 +69,7 @@ from app.memory.retrieval import (  # noqa: F401 - re-exported, imported from he
 logger = logging.getLogger(__name__)
 
 
-# ==============================================================================
 # STORE
-# ==============================================================================
 
 
 class MemoryStore:
@@ -364,6 +362,13 @@ class MemoryStore:
 
             return [self._hit(row) for row in rows]
 
+    def _episodes(self, db: Any, session_id: str) -> Any:
+        return self._scope(db.query(MemoryChunk)).filter(
+            MemoryChunk.kind == MemoryKind.EPISODE.value,
+            MemoryChunk.session_id == session_id,
+            or_(MemoryChunk.source.is_(None), MemoryChunk.source != SUMMARY_SOURCE),
+        )
+
     def recent_episodes(self, session_id: Optional[str], limit: int = RECENT_TURNS) -> List[MemoryHit]:
         """
         The last runs of a session (their episodes), oldest first: what was
@@ -373,17 +378,7 @@ class MemoryStore:
             return []
 
         with self._session() as db:
-            rows = (
-                self._scope(db.query(MemoryChunk))
-                .filter(
-                    MemoryChunk.kind == MemoryKind.EPISODE.value,
-                    MemoryChunk.session_id == session_id,
-                    or_(MemoryChunk.source.is_(None), MemoryChunk.source != SUMMARY_SOURCE),
-                )
-                .order_by(MemoryChunk.created_at.desc())
-                .limit(limit * 4)
-                .all()
-            )
+            rows = self._episodes(db, session_id).order_by(MemoryChunk.created_at.desc()).limit(limit * 4).all()
 
             latest: List[MemoryChunk] = []
             runs: set[str] = set()
@@ -410,16 +405,7 @@ class MemoryStore:
             return 0
 
         with self._session() as db:
-            rows = (
-                self._scope(db.query(MemoryChunk))
-                .filter(
-                    MemoryChunk.kind == MemoryKind.EPISODE.value,
-                    MemoryChunk.session_id == session_id,
-                    or_(MemoryChunk.source.is_(None), MemoryChunk.source != SUMMARY_SOURCE),
-                )
-                .order_by(MemoryChunk.created_at.asc())
-                .all()
-            )
+            rows = self._episodes(db, session_id).order_by(MemoryChunk.created_at.asc()).all()
 
             runs: Dict[str, List[MemoryChunk]] = {}
             for row in rows:

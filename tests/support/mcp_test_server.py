@@ -1,14 +1,20 @@
 """
 @file tests/support/mcp_test_server.py
-@description In-memory OAuth provider and loopback port selection for the MCP test servers.
+@description In-memory provider and lifecycle of the local MCP test servers.
 """
 
 from __future__ import annotations
 
 import secrets
 import socket
+import threading
 import time
-from typing import Any, Dict, List, Optional
+from contextlib import contextmanager
+from typing import Any, Dict, Iterator, List, Literal, Optional
+from urllib.parse import parse_qs, urlsplit
+
+import httpx
+import uvicorn
 
 
 class Provider:
@@ -104,3 +110,47 @@ def free_port() -> int:
     with socket.socket() as probe:
         probe.bind(("127.0.0.1", 0))
         return probe.getsockname()[1]
+
+
+def secure_server_app(base: str, provider: Provider, *, registration: bool = True):
+    from mcp.server.auth.settings import AuthSettings, ClientRegistrationOptions
+    from mcp.server.mcpserver import MCPServer
+
+    return MCPServer(
+        "secure",
+        auth_server_provider=provider,
+        auth=AuthSettings(
+            issuer_url=base,
+            resource_server_url=f"{base}/mcp",
+            validate_token_resource=False,
+            client_registration_options=ClientRegistrationOptions(enabled=registration),
+        ),
+    )
+
+
+@contextmanager
+def serve_mcp(app: Any, port: int, *, lifespan: Literal["auto", "on"] = "auto") -> Iterator[None]:
+    """Wait for startup and stop the loopback server even if setup or a test fails."""
+    runner = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=port, log_level="warning", lifespan=lifespan))
+    thread = threading.Thread(target=runner.run, daemon=True)
+    thread.start()
+    try:
+        deadline = time.monotonic() + 15
+        while not runner.started:
+            if time.monotonic() > deadline:
+                raise RuntimeError("The test MCP server did not start.")
+            time.sleep(0.05)
+        yield
+    finally:
+        runner.should_exit = True
+        thread.join(timeout=10)
+
+
+async def approve_sign_in(page: str, callback: str) -> Dict[str, str]:
+    """The system browser: the owner approves on the service's site, which sends it back to ÆHub."""
+    async with httpx.AsyncClient() as browser:
+        answer = await browser.get(page)
+    assert answer.status_code in (302, 303, 307), answer.text
+    location = answer.headers["location"]
+    assert location.partition("?")[0] == callback
+    return {key: values[0] for key, values in parse_qs(urlsplit(location).query).items()}

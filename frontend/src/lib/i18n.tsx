@@ -19,6 +19,7 @@
  */
 "use client";
 
+import { readLocal, writeLocal } from "@/lib/storage";
 import { useSyncExternalStore } from "react";
 import type { Schemas } from "@/lib/api/types";
 import { translate } from "@/lib/translations";
@@ -48,12 +49,8 @@ export function isLang(value: unknown): value is Lang {
 export const ENGLISH = new Map<string, unknown>();
 
 function storedLanguage(): Lang {
-    try {
-        const stored = window.localStorage.getItem(STORAGE_KEY);
-        return isLang(stored) ? stored : DEFAULT_LANG;
-    } catch {
-        return DEFAULT_LANG;
-    }
+    const stored = readLocal(STORAGE_KEY);
+    return isLang(stored) ? stored : DEFAULT_LANG;
 }
 
 // The interface as last read from the backend; null until then.
@@ -76,11 +73,7 @@ function currentLanguage(): Lang {
 }
 
 function remember(lang: Lang): void {
-    try {
-        window.localStorage.setItem(STORAGE_KEY, lang);
-    } catch {
-        // Storage refused (private window): the backend still has the choice.
-    }
+    writeLocal(STORAGE_KEY, lang);
     if (typeof document !== "undefined") {
         document.documentElement.lang = lang;
     }

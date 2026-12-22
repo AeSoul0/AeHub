@@ -23,14 +23,12 @@ from __future__ import annotations
 import asyncio
 import json
 import socket
-import threading
 import time
 from types import SimpleNamespace
 from typing import Any, Dict, List
 
 import pytest
-import uvicorn
-from mcp_test_server import free_port
+from mcp_test_server import free_port, serve_mcp
 
 from app.agent_engine.application import AgentEngine
 from app.agent_engine.runtime import AgentRuntime
@@ -38,11 +36,8 @@ from app.core.runtime_config import replace_stored
 from app.core.security import Principal, RoleEnum
 from app.skills import mcp_bridge, mcp_connection
 from app.skills.base import RiskLevel
-from app.skills.registry import SkillRegistry
 
-# ==============================================================================
 # A REAL MCP SERVER
-# ==============================================================================
 
 
 class Recorder:
@@ -99,42 +94,17 @@ def mcp_server():
     app = Recorder(server.streamable_http_app())
     app.calls = calls
     port = free_port()
-    runner = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=port, log_level="warning"))
-    thread = threading.Thread(target=runner.run, daemon=True)
-    thread.start()
-
-    deadline = time.monotonic() + 15
-    while not runner.started:
-        if time.monotonic() > deadline:
-            raise RuntimeError("The test MCP server did not start.")
-        time.sleep(0.05)
-
-    app.url = f"http://127.0.0.1:{port}/mcp"
-    app.port = port
-    try:
+    with serve_mcp(app, port):
+        app.url = f"http://127.0.0.1:{port}/mcp"
+        app.port = port
         yield app
-    finally:
-        runner.should_exit = True
-        thread.join(timeout=10)
-
-
-@pytest.fixture
-def registry():
-    """A fresh registry with the `mcp` skill, and a clean skill after."""
-    registry = SkillRegistry()
-    registry.register_skill(mcp_bridge.get_skill())
-    yield registry
-    mcp_bridge.get_skill().load([], {})
-    replace_stored({})
 
 
 def _allow(*urls: str, **settings: str) -> None:
     replace_stored({"AEHUB_MCP_ALLOWED_SERVERS": ",".join(urls), **settings})
 
 
-# ==============================================================================
 # LISTING AND CALLING
-# ==============================================================================
 
 
 async def test_tools_are_listed_high_risk_and_untrusted(mcp_server, registry):
@@ -241,9 +211,7 @@ async def test_a_server_left_out_of_the_allowlist_loses_its_tools(mcp_server, re
     assert registry.get_tool(f"mcp_local{mcp_server.port}_add") is None
 
 
-# ==============================================================================
 # LIMITS (MCP-001, MCP-003, MCP-007)
-# ==============================================================================
 
 
 async def test_an_answer_past_the_byte_limit_fails_while_it_is_read(mcp_server, registry, monkeypatch):
@@ -348,9 +316,7 @@ async def test_plain_http_stays_on_this_computer(registry):
     assert "https" in status[0]["error"]
 
 
-# ==============================================================================
 # NAMES AND SETTINGS
-# ==============================================================================
 
 
 @pytest.mark.parametrize(
@@ -389,9 +355,7 @@ def test_the_risk_setting_is_validated():
             validate_changes({"AEHUB_MCP_TOOL_RISK": bad})
 
 
-# ==============================================================================
 # THROUGH THE ENGINE
-# ==============================================================================
 
 
 async def test_an_mcp_tool_waits_for_approval_in_a_run(mcp_server, agent_infrastructure, fake_model):

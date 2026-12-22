@@ -6,16 +6,16 @@
  * and nothing is said with the voice off.
  */
 import { act, render, waitFor } from "@testing-library/react";
-import React from "react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import Nucleo from "@/components/nucleo/Nucleo";
-import { applyInterface, chooseLanguage, resetInterface } from "@/lib/i18n";
+import { chooseLanguage, resetInterface } from "@/lib/i18n";
 import { liveCommands } from "@/lib/nucleo/keep";
 import { startLine, stepToSay } from "@/lib/nucleo/progressVoice";
 import type { PlanStep } from "@/lib/nucleo/runTypes";
 
 import { installEventSource, stubFetch } from "./helpers";
+import { configureVoice } from "./voiceFixtures";
 
 function plan(...statuses: PlanStep["status"][]): PlanStep[] {
     return statuses.map((status, index) => ({ text: `step ${index + 1}`, status, note: "" }));
@@ -63,34 +63,15 @@ describe("the Nucleo while it works", () => {
         resetInterface();
     });
 
-    function voice(enabled: boolean) {
-        act(() =>
-            applyInterface({
-                language: "it",
-                languages: ["en", "it"],
-                voice_language_warning: false,
-                voice: {
-                    enabled,
-                    engine: "piper",
-                    name: "it_IT-paola-medium",
-                    language: "it",
-                    barge_in: false,
-                },
-                wake: { word: "off", label: "", threshold: 0.5 },
-            })
-        );
-    }
-
     function start() {
         const Source = installEventSource();
         const fetch = stubFetch({
-            "GET /api/approvals": () => ({ status: 200, body: [] }),
-            "GET /api/runs/stats": () => ({ status: 200, body: { budget: null } }),
+            "GET /api/approvals": () => ({ body: [] }),
+            "GET /api/runs/stats": () => ({ body: { budget: null } }),
             "GET /api/runs/live": () => ({
-                status: 200,
                 body: { halted: false, halt_reason: null, runs: [], limits: null },
             }),
-            "POST /api/voice/speak": () => ({ status: 200, body: { audio_base64: "", mime: "" } }),
+            "POST /api/voice/speak": () => ({ body: { audio_base64: "", mime: "" } }),
         });
         render(<Nucleo />);
         const source = Source.instances[0];
@@ -113,7 +94,7 @@ describe("the Nucleo while it works", () => {
     }
 
     it("says a long command has started, then each step of its plan", async () => {
-        voice(true);
+        configureVoice({ enabled: true });
         const { source, spoken } = start();
         liveCommands.set("cmd-1", { adrift: false });
         liveCommands.set("cmd-2", { adrift: false });
@@ -146,7 +127,7 @@ describe("the Nucleo while it works", () => {
     });
 
     it("says nothing with the voice off", async () => {
-        voice(false);
+        configureVoice({ enabled: false });
         const { source, spoken } = start();
         liveCommands.set("cmd-1", { adrift: false });
 

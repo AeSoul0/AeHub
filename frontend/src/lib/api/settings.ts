@@ -12,9 +12,10 @@
 import { useCallback, useEffect, useState } from "react";
 
 import { ApiError, getJson, postJson, putJson } from "@/lib/api/client";
+import type { paths } from "@/lib/api/gen/schema";
 import type { Schemas } from "@/lib/api/types";
 import { errorMessage } from "@/lib/errors";
-import { useDeferredLoad } from "@/lib/useDeferredLoad";
+import { useJsonView } from "@/lib/api/useJsonView";
 
 export type SettingGroup = Schemas["SettingField"]["group"];
 export type SettingKind = Schemas["SettingField"]["kind"];
@@ -32,6 +33,27 @@ export type RoutedModel = Schemas["RoutedModel"];
 
 export type RoleName = keyof Schemas["RoleChains"];
 export type ProviderName = keyof Schemas["ProviderStates"];
+
+const cliPlanRoutes = {
+    "claude-code": { status: "/api/models/claude-code", login: "/api/models/claude-code/login" },
+    "gemini-plan": { status: "/api/models/gemini-plan", login: "/api/models/gemini-plan/login" },
+    vibe: { status: "/api/models/vibe", login: "/api/models/vibe/login" },
+} as const;
+
+type CliPlanRoutes = typeof cliPlanRoutes;
+
+export function cliPlanApi<Plan extends keyof CliPlanRoutes>(plan: Plan) {
+    type Status =
+        paths[CliPlanRoutes[Plan]["status"]]["get"]["responses"][200]["content"]["application/json"];
+    type Login =
+        paths[CliPlanRoutes[Plan]["login"]]["post"]["responses"][200]["content"]["application/json"];
+    const { status, login } = cliPlanRoutes[plan];
+    return {
+        read: (refresh: boolean) =>
+            getJson<Status>(status, refresh ? { params: { refresh } } : undefined),
+        signIn: () => postJson<Login>(login, {}),
+    };
+}
 
 /** A role's chain as the engine uses it now; custom when set in AEHUB_MODEL_ROLES. */
 export type RoleChain = Schemas["RoleChain"];
@@ -60,19 +82,10 @@ function failure(err: unknown): SaveOutcome {
 }
 
 export function useSettings() {
-    const [view, setView] = useState<SettingsView | null>(null);
-    const [error, setError] = useState<string | null>(null);
-
+    const { view, setView, error, refresh: load } = useJsonView<SettingsView>("/api/settings");
     const refresh = useCallback(async () => {
-        try {
-            setView(await getJson<SettingsView>("/api/settings"));
-            setError(null);
-        } catch (err) {
-            setError(errorMessage(err));
-        }
-    }, []);
-
-    useDeferredLoad(refresh);
+        await load();
+    }, [load]);
 
     const save = useCallback(
         async (values: SettingChanges, confirmMcpDowngrade = false): Promise<SaveOutcome> => {
@@ -86,7 +99,7 @@ export function useSettings() {
                 return failure(err);
             }
         },
-        []
+        [setView]
     );
 
     const finishOnboarding = useCallback(async (): Promise<SaveOutcome> => {
@@ -96,7 +109,7 @@ export function useSettings() {
         } catch (err) {
             return failure(err);
         }
-    }, []);
+    }, [setView]);
 
     return { view, error, refresh, save, finishOnboarding };
 }

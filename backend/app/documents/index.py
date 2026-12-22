@@ -103,9 +103,7 @@ def document_folders() -> List[Path]:
     return folders
 
 
-# ==============================================================================
 # PURE HELPERS
-# ==============================================================================
 
 
 def chunk_lines(
@@ -249,9 +247,7 @@ def missing_citations(text: str, workspace_id: str, session_factory: Optional[Ca
     return [tag for tag, path, locator in cited if not (path and locator and _source(path, locator) in existing)]
 
 
-# ==============================================================================
 # INDEX
-# ==============================================================================
 
 
 @dataclass(frozen=True)

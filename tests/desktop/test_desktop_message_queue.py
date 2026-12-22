@@ -25,51 +25,36 @@ the engine needs PostgreSQL with pgvector, like the experience suite.
 from __future__ import annotations
 
 import json
-import os
 import sys
 import time
 from concurrent.futures import ThreadPoolExecutor
-from pathlib import Path
 from typing import Any, Dict, List
 
-import pytest
-
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-from desktop_harness import (  # noqa: E402 - the folder is put on the path above
-    AGENT_ON,
-    AVAILABLE,
-    BROWSER_REASON,
-    CRITIC,
-    EXPORT,
-    Engine,
-    FakeModelServer,
-    browser_ready,
-    configure_models,
-    pg_ctl_status,
-    require_or_skip_reason,
-    running_engine,
-    wait_for,
-)
+import desktop_harness as harness
+from desktop_browser import browser_page, screenshot
 
 WINDOWS = sys.platform == "win32"
 NOTE = "Shorter, please"
 SHORT = "Short answer."
-SHOTS = Path(os.environ.get("AEHUB_SCREENSHOTS", "")) if os.environ.get("AEHUB_SCREENSHOTS") else None
 
 
-class WordsModel(FakeModelServer):
+class WordsModel(harness.FakeModelServer):
     """A model that answers in words; once it reads the note, it answers short."""
 
     def answer(self, body: Dict[str, Any]) -> Dict[str, Any]:
         reply = super().answer(body)
-        if body["model"] != CRITIC:
+        if body["model"] != harness.CRITIC:
             text = SHORT if NOTE in json.dumps(body["messages"]) else f"Long answer number {len(self.requests)}."
             reply["choices"][0]["message"] = {"role": "assistant", "content": text}
         return reply
 
     def asked(self, words: str) -> List[Dict[str, Any]]:
         """The worker's requests that carry these words."""
-        return [body for body in list(self.requests) if body["model"] != CRITIC and words in json.dumps(body["messages"])]
+        return [
+            body
+            for body in list(self.requests)
+            if body["model"] != harness.CRITIC and words in json.dumps(body["messages"])
+        ]
 
 
 def _settle(model: WordsModel, quiet: float = 3.0, timeout: float = 120) -> None:
@@ -85,17 +70,15 @@ def _settle(model: WordsModel, quiet: float = 3.0, timeout: float = 120) -> None
     raise AssertionError("The model kept being asked.")
 
 
-# ==============================================================================
 # 1. STEER THROUGH THE API
-# ==============================================================================
 
 
-@pytest.mark.skipif(not AVAILABLE, reason=require_or_skip_reason())
+@harness.requires_engine()
 def test_a_note_reaches_the_running_command_and_its_answer_follows_it(tmp_path):
     with WordsModel() as model:
-        engine = Engine(tmp_path, model, EXPORT)
-        with running_engine(engine), engine.client() as client:
-            configure_models(lambda path, body: client.put(path, json=body).json(), lambda path: client.post(path).json())
+        engine = harness.Engine(tmp_path, model, harness.EXPORT)
+        with harness.running_engine(engine), engine.client() as client:
+            harness.onboard_client(client)
 
             # Malformed notes are refused before anything else.
             def steer(command_id: str, text: str, note_id: str = "note-1") -> Any:
@@ -117,7 +100,7 @@ def test_a_note_reaches_the_running_command_and_its_answer_follows_it(tmp_path):
                     "/api/orchestrator/ask",
                     data={"text": "Explain why the sky is blue.", "delivery": "live", "command_id": "cmd-1"},
                 )
-                wait_for(lambda: model.asked("sky is blue") or None, 60, "the model to be asked")
+                harness.wait_for(lambda: model.asked("sky is blue") or None, 60, "the model to be asked")
                 assert steer("cmd-1", NOTE).json() == {"status": "accepted"}
                 reply = asked.result(timeout=180)
             model.delay = 0
@@ -129,12 +112,10 @@ def test_a_note_reaches_the_running_command_and_its_answer_follows_it(tmp_path):
             # The command ended: the same note now goes in the queue.
             assert steer("cmd-1", NOTE, note_id="note-2").json() == {"status": "not_running"}
 
-    wait_for(lambda: not pg_ctl_status(engine.data_dir) or None, 30, "Postgres to stop")
+    harness.wait_for(lambda: not harness.pg_ctl_status(engine.data_dir) or None, 30, "Postgres to stop")
 
 
-# ==============================================================================
 # 2. QUEUE AND STEER IN THE PAGE
-# ==============================================================================
 
 
 TEXT = {
@@ -159,80 +140,47 @@ TEXT = {
 }
 
 
-def _launch(playwright: Any) -> Any:
-    try:
-        return playwright.chromium.launch()
-    except Exception:
-        fixed = "/opt/pw-browsers/chromium"
-        if os.path.exists(fixed):
-            return playwright.chromium.launch(executable_path=fixed)
-        raise
-
-
-def _shot(page: Any, name: str) -> None:
-    if SHOTS is not None:
-        SHOTS.mkdir(parents=True, exist_ok=True)
-        page.screenshot(path=str(SHOTS / name))
-
-
-@pytest.mark.skipif(not AVAILABLE, reason=require_or_skip_reason())
-@pytest.mark.skipif(not browser_ready(), reason=BROWSER_REASON)
-@pytest.mark.parametrize(
-    ("language", "size"), [("it", (360, 740)), ("en", (1280, 860))], ids=["italian-narrow", "english"]
-)
+@harness.requires_engine()
+@harness.requires_browser()
+@harness.window_sizes()
 def test_the_queue_survives_a_reload_paused_and_steer_reaches_the_answer(tmp_path, language, size):
-    from playwright.sync_api import expect, sync_playwright
+    from playwright.sync_api import expect
 
     say = TEXT[language]
     with WordsModel() as model:
-        engine = Engine(tmp_path, model, EXPORT)
+        engine = harness.Engine(tmp_path, model, harness.EXPORT)
 
-        with running_engine(engine), sync_playwright() as playwright:
-            browser = _launch(playwright)
-            context = browser.new_context(
-                locale="it-IT" if language == "it" else "en-US", viewport={"width": size[0], "height": size[1]}
-            )
-            context.add_init_script(
-                f"try {{ localStorage.setItem('aehub.language', {json.dumps(language)}); }} catch (e) {{}}"
-            )
-            context.add_init_script(AGENT_ON)
-            page = context.new_page()
-            errors: List[str] = []
-            page.on("pageerror", lambda error: errors.append(str(error)))
-
-            def put(path: str, body: Dict[str, Any]) -> Any:
-                return context.request.put(f"{engine.origin}{path}", data=body).json()
-
+        with (
+            harness.running_engine(engine),
+            browser_page(language, size, init_script=harness.AGENT_ON) as (context, page),
+        ):
             try:
-                page.goto(engine.launch_url)
-                page.wait_for_url(f"{engine.origin}/control-plane**")
-                configure_models(put, lambda path: context.request.post(f"{engine.origin}{path}").json())
-                language_set = context.request.put(
-                    f"{engine.origin}/api/settings", data={"values": {"AEHUB_UI_LANGUAGE": language}}
-                )
-                assert language_set.ok, language_set.text()
+                harness.onboard_page(page, engine)
+                harness.set_language(context, engine, language)
 
                 # --- Queue (the default) -----------------------------------
                 page.goto(f"{engine.origin}/")
-                expect(page.get_by_test_id("engine-state").locator("[data-state='live']")).to_have_count(1, timeout=30_000)
+                expect(page.get_by_test_id("engine-state").locator("[data-state='live']")).to_have_count(
+                    1, timeout=30_000
+                )
                 model.delay = 6
                 command = page.get_by_role("textbox", name=say["command"])
                 command.fill("Tell me about apples")
                 command.press("Enter")
-                wait_for(lambda: model.asked("apples") or None, 60, "the model to be asked")
+                harness.wait_for(lambda: model.asked("apples") or None, 60, "the model to be asked")
 
                 command.fill("Tell me about pears")
                 command.press("Enter")
                 tray = page.get_by_role("region", name="Messaggi in coda" if language == "it" else "Queued messages")
                 expect(tray.get_by_text(say["queued"])).to_be_visible(timeout=10_000)
-                _shot(page, f"queue-{language}-{size[0]}.png")
+                screenshot(page, f"queue-{language}-{size[0]}.png")
 
                 # The window reloads while the answer is still being written.
                 page.reload()
                 expect(tray.get_by_text(say["queued"])).to_be_visible(timeout=30_000)
                 expect(tray.get_by_text(say["paused"])).to_be_visible()
                 expect(tray.get_by_text("Tell me about pears")).to_be_visible()
-                _shot(page, f"queue-paused-{language}-{size[0]}.png")
+                screenshot(page, f"queue-paused-{language}-{size[0]}.png")
 
                 # Paused: the first command ends and nothing else goes.
                 model.delay = 0
@@ -240,25 +188,29 @@ def test_the_queue_survives_a_reload_paused_and_steer_reaches_the_answer(tmp_pat
                 assert model.asked("pears") == [], "A paused queue sent its message."
 
                 tray.get_by_role("button", name=say["resume"]).click()
-                wait_for(lambda: model.asked("pears") or None, 60, "the queued message to be sent")
+                harness.wait_for(lambda: model.asked("pears") or None, 60, "the queued message to be sent")
                 expect(tray).to_have_count(0, timeout=30_000)
                 _settle(model)
 
                 # --- Steer --------------------------------------------------
-                chosen = context.request.put(f"{engine.origin}/api/settings", data={"values": {"AEHUB_BUSY_MESSAGES": "steer"}})
+                chosen = context.request.put(
+                    f"{engine.origin}/api/settings", data={"values": {"AEHUB_BUSY_MESSAGES": "steer"}}
+                )
                 assert chosen.ok, chosen.text()
                 page.reload()
-                expect(page.get_by_test_id("engine-state").locator("[data-state='live']")).to_have_count(1, timeout=30_000)
+                expect(page.get_by_test_id("engine-state").locator("[data-state='live']")).to_have_count(
+                    1, timeout=30_000
+                )
                 model.delay = 4
                 command.fill("Tell me about plums")
                 command.press("Enter")
-                wait_for(lambda: model.asked("plums") or None, 60, "the model to be asked")
+                harness.wait_for(lambda: model.asked("plums") or None, 60, "the model to be asked")
                 command.fill(NOTE)
                 command.press("Enter")
                 expect(page.get_by_text(say["steered"]).first).to_be_visible(timeout=10_000)
                 expect(tray).to_have_count(0)
-                _shot(page, f"steer-{language}-{size[0]}.png")
-                wait_for(lambda: model.asked(NOTE) or None, 60, "the note to reach the model")
+                screenshot(page, f"steer-{language}-{size[0]}.png")
+                harness.wait_for(lambda: model.asked(NOTE) or None, 60, "the note to reach the model")
                 expect(page.get_by_text(SHORT).first).to_be_visible(timeout=60_000)
                 model.delay = 0
 
@@ -268,12 +220,8 @@ def test_the_queue_survives_a_reload_paused_and_steer_reaches_the_answer(tmp_pat
                 field = page.get_by_label(say["field"], exact=True)
                 expect(field).to_have_value("steer")
                 field.scroll_into_view_if_needed()
-                _shot(page, f"settings-{language}-{size[0]}.png")
+                screenshot(page, f"settings-{language}-{size[0]}.png")
             finally:
                 model.delay = 0
-                context.close()
-                browser.close()
 
-            assert errors == []
-
-    wait_for(lambda: not pg_ctl_status(engine.data_dir) or None, 30, "Postgres to stop")
+    harness.wait_for(lambda: not harness.pg_ctl_status(engine.data_dir) or None, 30, "Postgres to stop")

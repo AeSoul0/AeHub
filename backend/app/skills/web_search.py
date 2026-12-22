@@ -11,16 +11,14 @@ from __future__ import annotations
 
 import json
 import logging
-from typing import Any, Callable, Dict, List
+from typing import Dict
 
 from duckduckgo_search import DDGS
 
 from app.core.security import Permission
-from app.skills.base import BaseSkill, RiskLevel, SkillMetadata, ToolMetadata
+from app.skills.base import BaseSkill, BuiltinSkill, RiskLevel, SkillMetadata, ToolMetadata, object_schema, tool_map
 
-# ==============================================================================
 # WEB SEARCH TOOL
-# ==============================================================================
 
 
 logger = logging.getLogger(__name__)
@@ -46,40 +44,27 @@ def perform_web_search(query: str) -> str:
         return f"Web search error: {exc}"
 
 
-# ==============================================================================
 # WEB SEARCH SKILL
-# ==============================================================================
 
 
-class WebSearchSkill(BaseSkill):
+class WebSearchSkill(BuiltinSkill):
     """
     Provides controlled access to public web search.
     """
 
-    @property
-    def metadata(self) -> SkillMetadata:
-        """
-        Return web-search skill metadata.
-        """
-        return SkillMetadata(
-            name="web_search",
-            description=("Searches public web content for current or externally verified information."),
-            version="1.0.0",
-        )
-
-    @property
-    def tools(self) -> List[Callable[..., Any]]:
-        """
-        Return the executable web-search tool.
-        """
-        return [perform_web_search]
+    _definition = SkillMetadata(
+        name="web_search",
+        description="Searches public web content for current or externally verified information.",
+        version="1.0.0",
+    )
+    _fixed_tools = (perform_web_search,)
 
     def get_tool_metadata(self) -> Dict[str, ToolMetadata]:
         """
         Return web-search security and execution metadata.
         """
-        return {
-            "perform_web_search": ToolMetadata(
+        return tool_map(
+            ToolMetadata(
                 name="perform_web_search",
                 examples=[
                     "cerca su internet",
@@ -101,17 +86,12 @@ class WebSearchSkill(BaseSkill):
                 max_output=8000,
                 max_cost=0.0,
                 idempotent=True,
-                input_schema={
-                    "type": "object",
-                    "properties": {"query": {"type": "string", "minLength": 1}},
-                    "required": ["query"],
-                    "additionalProperties": False,
-                },
+                input_schema=object_schema({"query": {"type": "string", "minLength": 1}}, ["query"]),
                 output_schema={"type": "string"},
                 sandbox_profile="network",
                 audit_policy="standard",
             )
-        }
+        )
 
 
 def get_skill() -> BaseSkill:

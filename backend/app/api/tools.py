@@ -33,9 +33,9 @@ from typing import Any, Dict, List
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 
+from app.api.guards import require_admin
 from app.api.tool_shapes import InstalledApps, McpRefreshed, Restored, ToolsView, Trash, TrashEmptied, TrashRemoved
 from app.core.security import Principal, resolve_principal
-from app.domain.models.identity import RoleEnum
 
 router = APIRouter(prefix="/api/tools", tags=["tools"])
 
@@ -176,20 +176,12 @@ async def list_tools(principal: Principal = Depends(resolve_principal)) -> Dict[
 async def refresh_mcp(principal: Principal = Depends(resolve_principal)) -> Dict[str, Any]:
     from app.skills.mcp_bridge import refresh_mcp_servers
 
-    if principal.role != RoleEnum.ADMIN:
-        raise HTTPException(status_code=403, detail="Only the owner can reconnect the MCP servers.")
+    require_admin(principal, "Only the owner can reconnect the MCP servers.")
 
     return {"servers": await refresh_mcp_servers()}
 
 
-# ==============================================================================
 # TRASH (N5)
-# ==============================================================================
-
-
-def _owner(principal: Principal, action: str) -> None:
-    if principal.role != RoleEnum.ADMIN:
-        raise HTTPException(status_code=403, detail=f"Only the owner can {action}.")
 
 
 @router.get("/trash", response_model=Trash)
@@ -198,7 +190,7 @@ async def list_trash(principal: Principal = Depends(resolve_principal)) -> Dict[
 
     from app.files import trash
 
-    _owner(principal, "see the trash")
+    require_admin(principal, "Only the owner can see the trash.")
     items = await asyncio.to_thread(trash.list_items)
     return {"days": trash.keep_days(), "items": [item.to_dict() for item in items]}
 
@@ -212,7 +204,7 @@ async def list_installed_apps(
     from app.instant import installed_apps
     from app.instant.apps import in_container
 
-    _owner(principal, "see the installed apps")
+    require_admin(principal, "Only the owner can see the installed apps.")
     if in_container():
         return {"available": False, "apps": []}
     apps = await asyncio.to_thread(installed_apps.installed, None, fresh)
@@ -225,7 +217,7 @@ async def restore_trash_item(item_id: str, principal: Principal = Depends(resolv
 
     from app.files import trash
 
-    _owner(principal, "restore from the trash")
+    require_admin(principal, "Only the owner can restore from the trash.")
     try:
         path = await asyncio.to_thread(trash.restore, item_id)
     except trash.TrashError as exc:
@@ -239,7 +231,7 @@ async def remove_trash_item(item_id: str, principal: Principal = Depends(resolve
 
     from app.files import trash
 
-    _owner(principal, "empty the trash")
+    require_admin(principal, "Only the owner can empty the trash.")
     try:
         await asyncio.to_thread(trash.remove, item_id)
     except trash.TrashError as exc:
@@ -253,5 +245,5 @@ async def empty_trash(principal: Principal = Depends(resolve_principal)) -> Dict
 
     from app.files import trash
 
-    _owner(principal, "empty the trash")
+    require_admin(principal, "Only the owner can empty the trash.")
     return {"removed": await asyncio.to_thread(trash.empty)}

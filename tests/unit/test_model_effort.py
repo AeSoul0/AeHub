@@ -80,9 +80,7 @@ def _client(provider: str, bodies: List[Dict[str, Any]]) -> Any:
 
     return genai.Client(
         api_key="test-only",
-        http_options=HttpOptions(
-            httpx_async_client=httpx.AsyncClient(transport=httpx.MockTransport(_handler(bodies)))
-        ),
+        http_options=HttpOptions(httpx_async_client=httpx.AsyncClient(transport=httpx.MockTransport(_handler(bodies)))),
     )
 
 
@@ -98,9 +96,7 @@ async def _sent(provider: str, model: str, bodies: List[Dict[str, Any]], effort:
     return bodies[-1]
 
 
-# ==============================================================================
 # THE SETTING
-# ==============================================================================
 
 
 def test_the_levels_are_auto_and_the_five_of_the_settings(monkeypatch):
@@ -130,9 +126,7 @@ def test_the_effort_of_a_request(monkeypatch):
     assert effort_level() is None
 
 
-# ==============================================================================
 # EVERY PROVIDER, IN ITS OWN FORM
-# ==============================================================================
 
 
 async def test_openai_gets_reasoning_effort(monkeypatch, bodies):

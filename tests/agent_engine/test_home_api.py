@@ -23,6 +23,7 @@ from typing import Any, Dict, List, Tuple
 from urllib.parse import urlsplit
 
 import pytest
+from db_test_data import tool_audit
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
@@ -30,10 +31,10 @@ from app.api import home as home_api
 from app.core.runtime_config import replace_stored
 from app.core.security import Principal, RoleEnum, resolve_principal
 from app.core.settings_service import SettingsValidationError, validate_changes
-from app.domain.models.audit import ApprovalRecord, AuditLog
+from app.domain.models.audit import ApprovalRecord
 from app.home import mqtt
 from app.home.devices import Device, DeviceConfigError, parse_state, state_request
-from app.home.store import forget, load_devices
+from app.home.store import load_devices
 from app.skills import home_skill
 from app.skills.home_skill import HomeSkill
 
@@ -45,14 +46,7 @@ LIGHT = {"id": "living_light", "name": "Luce del soggiorno", "type": "light", "t
 LAMP = {"id": "desk_lamp", "name": "Lampada", "type": "light", "topic": "cmnd/desk_lamp/POWER", "format": "tasmota"}
 DOOR = {"id": "front_door", "name": "Porta d'ingresso", "type": "lock", "topic": "z2m/front_door/set"}
 
-
-@pytest.fixture(autouse=True)
-def clean_settings():
-    replace_stored({})
-    forget()
-    yield
-    replace_stored({})
-    forget()
+pytestmark = pytest.mark.usefixtures("clean_home_settings")
 
 
 @pytest.fixture
@@ -99,14 +93,7 @@ def _device_file(tmp_path, monkeypatch, *devices: Dict[str, Any]) -> None:
     monkeypatch.setenv("AEHUB_HOME_DEVICES", str(config / "home.json"))
 
 
-def _audit(db_session_factory, tool: str) -> List[Any]:
-    with db_session_factory() as db:
-        return db.query(AuditLog).filter(AuditLog.tool_name == tool).all()
-
-
-# ==============================================================================
 # BROKER SETTINGS
-# ==============================================================================
 
 
 def test_broker_settings_apply_without_restart(monkeypatch):
@@ -147,9 +134,7 @@ def test_broker_settings_are_validated(name, value):
     assert name in caught.value.errors
 
 
-# ==============================================================================
 # STATE OF A DEVICE
-# ==============================================================================
 
 
 def test_how_a_state_is_asked():
@@ -179,9 +164,7 @@ def test_how_an_answer_is_read():
     assert parse_state(light, '{"state": "LOCK"}') == {"state": None}
 
 
-# ==============================================================================
 # DEVICES
-# ==============================================================================
 
 
 def test_devices_from_the_control_plane_reach_the_agent(home, db_session_factory):
@@ -197,7 +180,7 @@ def test_devices_from_the_control_plane_reach_the_agent(home, db_session_factory
     assert [(d["id"], d["source"]) for d in view["devices"]] == [("front_door", "app"), ("living_light", "app")]
     assert view["tools"]["home_unlock"] == {"registered": True, "disabled": False}
 
-    entries = _audit(db_session_factory, "home.devices.update")
+    entries = tool_audit(db_session_factory, "home.devices.update")
     assert len(entries) == 1 and "z2m/living_light/set" in entries[0].execution_result
 
     _declare()
@@ -224,7 +207,7 @@ def test_every_problem_of_a_list_is_reported_and_nothing_changes(home, db_sessio
         assert word in response.json()["detail"]
 
     assert load_devices() == {}
-    assert _audit(db_session_factory, "home.devices.update") == []
+    assert tool_audit(db_session_factory, "home.devices.update") == []
 
 
 def test_an_id_lives_in_one_place_only(home, tmp_path, monkeypatch, db_session_factory):
@@ -262,18 +245,13 @@ def test_a_wrong_device_file_keeps_the_page_working(home, tmp_path, monkeypatch)
     assert view["devices"] == [] and "not valid JSON" in view["errors"]["file"]
 
 
-# ==============================================================================
 # COMMANDS
-# ==============================================================================
 
 
 def test_a_command_is_the_tool_through_the_gateway(home, db_session_factory):
     client = _declare(LIGHT, LAMP)
 
-    response = client.post(
-        "/api/home/devices/living_light/command",
-        json={"action": "on", "brightness": 50},
-    )
+    response = client.post("/api/home/devices/living_light/command", json={"action": "on", "brightness": 50})
 
     assert response.status_code == 200, response.text
     assert home.messages == [("z2m/living_light/set", json.dumps({"state": "ON", "brightness": 127}))]
@@ -283,7 +261,7 @@ def test_a_command_is_the_tool_through_the_gateway(home, db_session_factory):
     assert device["command"]["brightness"] == 50
     assert device["command"]["by"] == "control-plane"
 
-    decisions = [entry.decision for entry in _audit(db_session_factory, "home_set_light")]
+    decisions = [entry.decision for entry in tool_audit(db_session_factory, "home_set_light")]
     assert "EXECUTING" in decisions and "ALLOW" in decisions
 
     client.post("/api/home/devices/desk_lamp/command", json={"action": "off"})
@@ -299,7 +277,7 @@ def test_a_tool_turned_off_stays_off(home, db_session_factory):
     assert response.status_code == 403
     assert home.messages == []
     assert client.get("/api/home").json()["tools"]["home_set_light"]["disabled"] is True
-    assert [entry.decision for entry in _audit(db_session_factory, "home_set_light")] == ["DENY"]
+    assert [entry.decision for entry in tool_audit(db_session_factory, "home_set_light")] == ["DENY"]
 
 
 def test_unlocking_needs_the_confirmation(home, db_session_factory):
@@ -316,10 +294,7 @@ def test_unlocking_needs_the_confirmation(home, db_session_factory):
 def test_the_confirmation_is_the_approval_of_that_call(home, db_session_factory):
     client = _declare(DOOR)
 
-    response = client.post(
-        "/api/home/devices/front_door/command",
-        json={"action": "unlock", "confirm": True},
-    )
+    response = client.post("/api/home/devices/front_door/command", json={"action": "unlock", "confirm": True})
 
     assert response.status_code == 200, response.text
     assert home.messages == [("z2m/front_door/set", json.dumps({"state": "UNLOCK"}))]
@@ -334,7 +309,7 @@ def test_the_confirmation_is_the_approval_of_that_call(home, db_session_factory)
     with db_session_factory() as db:
         assert db.query(ApprovalRecord).filter(ApprovalRecord.decision.is_(None)).count() == 0
 
-    assert "ALLOW" in [entry.decision for entry in _audit(db_session_factory, "home_unlock")]
+    assert "ALLOW" in [entry.decision for entry in tool_audit(db_session_factory, "home_unlock")]
 
 
 def test_locking_needs_no_confirmation(home):
@@ -388,9 +363,7 @@ async def test_a_command_of_the_agent_shows_too(home):
     assert device["command"]["by"] == "agent"
 
 
-# ==============================================================================
 # STATE AND BROKER CHECK
-# ==============================================================================
 
 
 def test_reading_a_state(home, monkeypatch):
@@ -460,9 +433,7 @@ def test_the_password_is_never_shown(home, monkeypatch):
     assert "s3cret-value" not in response.text
 
 
-# ==============================================================================
 # PERMISSIONS
-# ==============================================================================
 
 
 @pytest.mark.parametrize(
@@ -484,9 +455,7 @@ def test_only_an_admin_controls_the_home(home, method, path, body):
     assert home.messages == []
 
 
-# ==============================================================================
 # REAL BROKER
-# ==============================================================================
 
 
 @pytest.mark.skipif(not os.getenv("AEHUB_TEST_MQTT_URL"), reason="no MQTT broker (AEHUB_TEST_MQTT_URL)")

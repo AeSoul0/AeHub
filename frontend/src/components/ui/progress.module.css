@@ -1,7 +1,6 @@
 /*
- * @file frontend/src/components/control-plane/skills/hub.module.css
- * @description The skill browser's install window (ADR-110): a progress
- * bar in the app's own colours, not the browser's.
+ * @file frontend/src/components/ui/progress.module.css
+ * @description Progress shared by skill installation and voice downloads.
  */
 .meter {
     width: 100%;

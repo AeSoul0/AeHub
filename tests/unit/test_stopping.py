@@ -77,10 +77,7 @@ async def test_a_stopped_run_stops_its_thread_tool():
     worker = Worker()
     token = CancellationToken()
     step = asyncio.ensure_future(
-        run_interruptible(
-            AgentRuntime._execute_registered_tool(worker, {}, session_id="s1", workspace_id="w1"),
-            token,
-        )
+        run_interruptible(AgentRuntime._execute_registered_tool(worker, {}, session_id="s1", workspace_id="w1"), token)
     )
     await asyncio.to_thread(worker.started.wait, 5)
 

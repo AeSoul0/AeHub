@@ -21,12 +21,11 @@ import queue
 import threading
 import uuid
 from pathlib import Path
-from typing import Any, List, Tuple
+from typing import List, Tuple
 
 import pytest
+from agent_test_data import single_tool_engine
 
-from app.agent_engine.application import AgentEngine
-from app.agent_engine.runtime import AgentRuntime
 from app.core.security import Principal, RoleEnum
 from app.core.settings_service import check_configuration
 from app.domain.models.audit import ApprovalRecord
@@ -76,9 +75,7 @@ def published(monkeypatch, tmp_path) -> List[Tuple[str, str]]:
     mqtt.set_publisher(None)
 
 
-# ==============================================================================
 # DEVICE FILE
-# ==============================================================================
 
 
 def test_every_problem_is_reported_at_once():
@@ -133,9 +130,7 @@ def test_messages():
     assert lock_message(devices["front_door"], locked=False)[1] == json.dumps({"state": "UNLOCK"})
 
 
-# ==============================================================================
 # TOOLS
-# ==============================================================================
 
 
 async def test_tools_publish_to_the_declared_topic(published):
@@ -204,9 +199,7 @@ def test_configuration_check(published, monkeypatch, tmp_path):
     assert codes["home_devices_invalid"] == "error"
 
 
-# ==============================================================================
 # END TO END
-# ==============================================================================
 
 
 @pytest.fixture
@@ -220,22 +213,8 @@ def admin() -> Principal:
     return Principal(id="owner", role=RoleEnum.ADMIN, workspace_id=WORKSPACE_ID)
 
 
-def _engine(fake_model, script: List[Any]) -> AgentEngine:
-    return AgentEngine(
-        model_provider=fake_model.adapter(script),
-        checker_provider=fake_model.checker([fake_model.accept(), fake_model.accept()]),
-        runtime=AgentRuntime(),
-    )
-
-
 async def test_light_by_voice_runs(home, admin, fake_model):
-    engine = _engine(
-        fake_model,
-        [
-            fake_model.function_call("call_1", "home_set_light", {"device": "living_light", "on": True}),
-            fake_model.text("Luce accesa."),
-        ],
-    )
+    engine = single_tool_engine(fake_model, "home_set_light", {"device": "living_light", "on": True}, "Luce accesa.")
 
     await engine.run(session_id="s1", task="Accendi la luce del soggiorno.", principal=admin, input_channel="voice")
 
@@ -244,13 +223,7 @@ async def test_light_by_voice_runs(home, admin, fake_model):
 
 @pytest.mark.parametrize("channel", ["text", "voice"])
 async def test_unlocking_a_door_waits_for_approval(home, admin, fake_model, db_session_factory, channel):
-    engine = _engine(
-        fake_model,
-        [
-            fake_model.function_call("call_1", "home_unlock", {"device": "front_door"}),
-            fake_model.text("Porta aperta."),
-        ],
-    )
+    engine = single_tool_engine(fake_model, "home_unlock", {"device": "front_door"}, "Porta aperta.")
 
     await engine.run(session_id="s1", task="Apri la porta d'ingresso.", principal=admin, input_channel=channel)
 
@@ -260,9 +233,7 @@ async def test_unlocking_a_door_waits_for_approval(home, admin, fake_model, db_s
         assert approval.decision is None and approval.risk.lower() == "high"
 
 
-# ==============================================================================
 # REAL BROKER
-# ==============================================================================
 
 
 @pytest.mark.skipif(not os.getenv("AEHUB_TEST_MQTT_URL"), reason="no MQTT broker (AEHUB_TEST_MQTT_URL)")
@@ -279,8 +250,7 @@ async def test_message_reaches_a_real_broker(tmp_path, monkeypatch):
     workspace.mkdir()
     devices = tmp_path / "home.json"
     devices.write_text(
-        json.dumps({"devices": [{"id": "test_light", "type": "light", "topic": topic}]}),
-        encoding="utf-8",
+        json.dumps({"devices": [{"id": "test_light", "type": "light", "topic": topic}]}), encoding="utf-8"
     )
     monkeypatch.setenv("AEHUB_ALLOWED_DIRS", str(workspace))
     monkeypatch.setenv("AEHUB_HOME_DEVICES", str(devices))

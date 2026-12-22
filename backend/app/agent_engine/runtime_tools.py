@@ -14,6 +14,7 @@ from app.agent_engine.control import RunLimits
 from app.agent_engine.delegation import DELEGATE_TOOL, DelegationScope, clear_delegation_scope, set_delegation_scope
 from app.agent_engine.events import EventDispatcher
 from app.agent_engine.planning.plan_estimate import PLAN_TOOL, estimate_plan, not_confirmed, over_limit
+from app.agent_engine.runtime_execution import _Execution
 from app.agent_engine.runtime_host import RuntimeHost
 from app.agent_engine.runtime_limits import live_active_seconds
 from app.contracts.errors import ApprovalRequiredError, RunInterrupted
@@ -50,8 +51,8 @@ class ToolsMixin(RuntimeHost):
     run through the Tool Gateway with its delegation scope.
     """
 
-    @staticmethod
-    def _resolve_tool(tool_name: str) -> Tuple[Any, Any]:
+    @classmethod
+    def _resolve_tool(cls, tool_name: str) -> Tuple[Any, ToolSpec]:
         """
         Resolve a registered executable tool through the public SkillRegistry API.
 
@@ -69,31 +70,20 @@ class ToolsMixin(RuntimeHost):
         if metadata is None:
             raise ValueError(f"Tool '{tool_name}' has no security metadata.")
 
-        return tool, metadata
+        # Derive the policy contract from the same lookup as the executable.
+        return tool, cls._tool_spec(metadata)
 
     @classmethod
-    def _build_tool_spec(cls, tool_name: str) -> ToolSpec:
-        """
-        Convert SkillRegistry metadata into the canonical ToolSpec contract.
-        """
-        _, metadata = cls._resolve_tool(tool_name)
-
+    def _tool_spec(cls, metadata: Any) -> ToolSpec:
         risk_level = getattr(metadata.risk_level, "value", metadata.risk_level)
-
-        input_schema = getattr(metadata, "input_schema", {}) or {}
-
-        output_schema = getattr(metadata, "output_schema", {}) or {}
-
-        permissions = list(getattr(metadata, "permissions_required", []) or [])
-
         return ToolSpec(
             name=metadata.name,
             version=str(getattr(metadata, "version", "1.0.0")),
             description=metadata.description,
-            input_schema=input_schema,
-            output_schema=output_schema,
+            input_schema=getattr(metadata, "input_schema", {}) or {},
+            output_schema=getattr(metadata, "output_schema", {}) or {},
             risk_level=str(risk_level).upper(),
-            permissions=permissions,
+            permissions=list(getattr(metadata, "permissions_required", []) or []),
             network_access=bool(getattr(metadata, "network_access", False)),
             filesystem_access=bool(getattr(metadata, "filesystem_access", False)),
             max_runtime=int(getattr(metadata, "max_runtime", DEFAULT_TOOL_RUNTIME)),
@@ -148,7 +138,7 @@ class ToolsMixin(RuntimeHost):
                 continue
 
             try:
-                spec = cls._build_tool_spec(tool_name)
+                _, spec = cls._resolve_tool(tool_name)
             except ValueError:
                 continue
 
@@ -226,14 +216,9 @@ class ToolsMixin(RuntimeHost):
     async def _execute_proposal(
         self,
         proposal: ToolProposal,
-        principal: Principal,
-        session_id: str,
-        workspace_id: str,
-        run_id: str,
-        untrusted_context: bool = False,
+        run: _Execution,
+        context: Dict[str, Any],
         capabilities: Optional[SubagentCapabilitySet] = None,
-        input_channel: str = "text",
-        exposed_tools: Optional[List[str]] = None,
         delegation: Optional[DelegationScope] = None,
     ) -> Observation:
         """
@@ -243,15 +228,17 @@ class ToolsMixin(RuntimeHost):
         becomes an observation the model can react to. `delegation` is
         installed for the call, so delegate_task can start a subagent.
         """
+        principal, session_id = run.principal, run.session_id
+        run_id, workspace_id = run.run_id, run.workspace_id
+        untrusted_context = bool(context.get("untrusted_context"))
+        input_channel = self._input_channel(context)
+        exposed_tools = context.get("exposed_tools")
         trusted = True
         succeeded = False
         modified_file: Optional[str] = None
 
         try:
-            tool, _ = self._resolve_tool(proposal.tool_name)
-
-            spec = self._build_tool_spec(proposal.tool_name)
-
+            tool, spec = self._resolve_tool(proposal.tool_name)
             trusted = not spec.untrusted_output
 
             # Z4: the first plan of a long task carries its estimate, and over

@@ -9,7 +9,7 @@
 "use client";
 
 import Link from "next/link";
-import React, { forwardRef } from "react";
+import { forwardRef } from "react";
 
 import type { ConnectionState } from "@/lib/api/events";
 import { useText } from "@/lib/i18n";

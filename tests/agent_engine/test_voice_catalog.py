@@ -264,6 +264,61 @@ def test_cancel_stops_the_download_and_keeps_nothing(hub):
     assert download("it_IT-paola-medium").state == "done"
 
 
+def test_cancel_before_worker_starts_never_contacts_the_voice_server(hub):
+    key = "it_IT-paola-medium"
+    hub.serve(key)
+    job, voice = catalog.start(key)
+    assert catalog.cancel() is job
+    before = job.to_dict()
+    chunks = []
+    hub.on_chunk = chunks.append
+    catalog.run(job, voice)
+    assert chunks == []
+    assert job.to_dict() == before and job.state == "cancelled"
+
+
+def test_cancel_while_moving_a_verified_voice_does_not_report_a_false_cancellation(hub, monkeypatch):
+    key = "it_IT-paola-medium"
+    hub.serve(key)
+    job, voice = catalog.start(key)
+    replace = catalog.os.replace
+    states = []
+
+    def move(source, target):
+        states.append(catalog.cancel().state)
+        replace(source, target)
+
+    monkeypatch.setattr(catalog.os, "replace", move)
+    catalog.run(job, voice)
+    assert states == ["running", "running"]
+    assert job.state == "done" and key in catalog.installed()
+
+
+@pytest.mark.parametrize("existing", [False, True])
+def test_model_move_failure_restores_the_previous_voice_files(hub, monkeypatch, existing):
+    key = "it_IT-paola-medium"
+    hub.serve(key)
+    job, voice = catalog.start(key)
+    config, model = folder() / voice.config.name, folder() / voice.model.name
+    if existing:
+        config.write_bytes(b"old config")
+        model.write_bytes(b"old model")
+    replace = catalog.os.replace
+
+    def fail_model(source, target):
+        if target == model:
+            raise OSError("cannot install model")
+        replace(source, target)
+
+    monkeypatch.setattr(catalog.os, "replace", fail_model)
+    catalog.run(job, voice)
+    assert job.state == "failed" and leftovers() == []
+    if existing:
+        assert config.read_bytes() == b"old config" and model.read_bytes() == b"old model"
+    else:
+        assert not config.exists() and not model.exists()
+
+
 def test_one_download_at_a_time(hub):
     hub.serve("it_IT-paola-medium")
     catalog.start("it_IT-paola-medium")

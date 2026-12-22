@@ -5,7 +5,6 @@
  * then on the approval queue.
  */
 import { render, screen, waitFor } from "@testing-library/react";
-import React from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import ControlPlaneIndex from "@/app/control-plane/page";
@@ -39,7 +38,7 @@ describe("the home page", () => {
 
 describe("the Control Plane's index", () => {
     function settings(completed: boolean) {
-        return { status: 200, body: { onboarding: { completed } } };
+        return { body: { onboarding: { completed } } };
     }
 
     it("says it is loading, then opens the setup until it is done", async () => {

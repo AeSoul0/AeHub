@@ -11,9 +11,10 @@
  */
 "use client";
 
-import React, { useCallback, useState } from "react";
+import { useCallback, useState } from "react";
 
 import styles from "@/components/control-plane/control.module.css";
+import DataTable from "./DataTable";
 import Badge from "@/components/ui/Badge";
 import Button from "@/components/ui/Button";
 import Card from "@/components/ui/Card";
@@ -125,84 +126,74 @@ export default function CommandTimings() {
             {error && <p className={styles.error}>{error}</p>}
             {view?.classes && view.commands === 0 && <p className={styles.muted}>{t.none}</p>}
             {view?.classes && (
-                <div className={styles.tableWrap}>
-                    <table className={styles.table}>
-                        <caption className={styles.muted}>{t.caption}</caption>
-                        <thead>
-                            <tr>
-                                <th scope="col">{t.kind}</th>
-                                <th scope="col">{t.count}</th>
-                                <th scope="col">{t.visible}</th>
-                                <th scope="col">{t.total}</th>
-                                <th scope="col">{t.phases}</th>
-                                <th scope="col">{t.promise}</th>
-                                <th scope="col">{t.state}</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {ORDER.map((name) => {
-                                const row = view.classes[name];
-                                const promise = [
-                                    row.target.visible === null
-                                        ? null
-                                        : t.visibleWithin.replace(
-                                              "{s}",
-                                              seconds(row.target.visible, t.dash)
-                                          ),
-                                    row.target.total === null
-                                        ? null
-                                        : t.totalWithin.replace(
-                                              "{s}",
-                                              seconds(row.target.total, t.dash)
-                                          ),
-                                ]
-                                    .filter(Boolean)
-                                    .join(", ");
-                                const tone =
-                                    row.within === null ? undefined : row.within ? "ok" : "warn";
-                                return (
-                                    <tr key={name}>
-                                        <th scope="row">{t.classes[name]}</th>
-                                        <td className={styles.mono}>
-                                            {row.count}
-                                            {row.failed > 0 && (
-                                                <span className={styles.muted}>
-                                                    {" "}
-                                                    ({t.failed.replace("{n}", String(row.failed))})
-                                                </span>
-                                            )}
-                                        </td>
-                                        <td className={styles.mono}>
-                                            {pair(row.visible_median, row.visible_p95)}
-                                        </td>
-                                        <td className={styles.mono}>
-                                            {pair(row.total_median, row.total_p95)}
-                                        </td>
-                                        <td className={styles.mono}>
-                                            {[
-                                                row.phases_median.model,
-                                                row.phases_median.critic,
-                                                row.phases_median.tools,
-                                            ]
-                                                .map((value) => seconds(value, t.dash))
-                                                .join(" · ")}
-                                        </td>
-                                        <td>{promise}</td>
-                                        <td>
-                                            <Badge tone={tone}>
-                                                {row.within === null
-                                                    ? t.noData
-                                                    : row.within
-                                                      ? t.within
-                                                      : t.outside}
-                                            </Badge>
-                                        </td>
-                                    </tr>
-                                );
-                            })}
-                        </tbody>
-                    </table>
-                </div>
+                <DataTable
+                    caption={t.caption}
+                    scope="col"
+                    headings={[t.kind, t.count, t.visible, t.total, t.phases, t.promise, t.state]}
+                >
+                    <tbody>
+                        {ORDER.map((name) => {
+                            const row = view.classes[name];
+                            const promise = [
+                                row.target.visible === null
+                                    ? null
+                                    : t.visibleWithin.replace(
+                                          "{s}",
+                                          seconds(row.target.visible, t.dash)
+                                      ),
+                                row.target.total === null
+                                    ? null
+                                    : t.totalWithin.replace(
+                                          "{s}",
+                                          seconds(row.target.total, t.dash)
+                                      ),
+                            ]
+                                .filter(Boolean)
+                                .join(", ");
+                            const tone =
+                                row.within === null ? undefined : row.within ? "ok" : "warn";
+                            return (
+                                <tr key={name}>
+                                    <th scope="row">{t.classes[name]}</th>
+                                    <td className={styles.mono}>
+                                        {row.count}
+                                        {row.failed > 0 && (
+                                            <span className={styles.muted}>
+                                                {" "}
+                                                ({t.failed.replace("{n}", String(row.failed))})
+                                            </span>
+                                        )}
+                                    </td>
+                                    <td className={styles.mono}>
+                                        {pair(row.visible_median, row.visible_p95)}
+                                    </td>
+                                    <td className={styles.mono}>
+                                        {pair(row.total_median, row.total_p95)}
+                                    </td>
+                                    <td className={styles.mono}>
+                                        {[
+                                            row.phases_median.model,
+                                            row.phases_median.critic,
+                                            row.phases_median.tools,
+                                        ]
+                                            .map((value) => seconds(value, t.dash))
+                                            .join(" · ")}
+                                    </td>
+                                    <td>{promise}</td>
+                                    <td>
+                                        <Badge tone={tone}>
+                                            {row.within === null
+                                                ? t.noData
+                                                : row.within
+                                                  ? t.within
+                                                  : t.outside}
+                                        </Badge>
+                                    </td>
+                                </tr>
+                            );
+                        })}
+                    </tbody>
+                </DataTable>
             )}
             {view?.voice && (
                 <p className={styles.row} aria-label={t.voice}>

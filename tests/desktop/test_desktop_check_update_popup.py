@@ -27,27 +27,18 @@ links and pull request numbers, or an install section.
 
 from __future__ import annotations
 
-import importlib.util
 import io
 import json
 import re
-import shutil
-import subprocess
 import sys
 import threading
-from pathlib import Path
 
 import pytest
+from script_loader import release_manifest
+from update_shell import MAIN, ROOT, run_update_tests, rust_function
 
-ROOT = Path(__file__).resolve().parents[2]
-SHELL = ROOT / "desktop" / "src-tauri" / "src"
-MAIN = SHELL / "main.rs"
-MODULE = SHELL / "update_progress.rs"
-MANIFEST = ROOT / "desktop" / "scripts" / "release_manifest.py"
 PUBLISH = ROOT / ".github" / "workflows" / "desktop-publish.yml"
 RELEASES = ROOT / "docs" / "releases"
-
-EXE = ".exe" if sys.platform == "win32" else ""
 
 fastapi = pytest.importorskip("fastapi")
 from fastapi import FastAPI  # noqa: E402 - after the skip
@@ -105,9 +96,7 @@ def _check(monkeypatch, found: dict, principal: Principal = ADMIN):
     return TestClient(app).post("/api/system/updates/check")
 
 
-# ==============================================================================
 # THE ENGINE TELLS THE SHELL (backend/app/desktop/shell.py)
-# ==============================================================================
 
 
 def test_a_newer_version_opens_the_apps_dialog(monkeypatch, stdout, desktop):
@@ -188,22 +177,12 @@ def test_the_engine_and_the_shell_name_the_same_event():
         assert f'"{event}" => offer_update(app.clone(), Check::Asked)' in source
 
 
-# ==============================================================================
 # THE SHELL'S DIALOG (main.rs, update_progress.rs)
-# ==============================================================================
-
-
-def _function(source: str, name: str) -> str:
-    start = source.index(f"fn {name}(")
-    ends = [
-        i for i in (source.find("\nfn ", start + 1), source.find("\n///", start + 1)) if i != -1
-    ]
-    return source[start : min(ends) if ends else len(source)]
 
 
 def test_check_now_and_the_start_show_the_same_dialog_one_at_a_time():
     source = MAIN.read_text(encoding="utf-8")
-    offer = _function(source, "offer_update")
+    offer = rust_function(source, "offer_update")
     # One dialog at a time: Check now while the start's dialog is open does nothing.
     assert offer.index("UPDATE_BUSY.swap(true") < offer.index("std::thread::spawn")
     assert "let _turn = UpdateTurn;" in offer
@@ -217,12 +196,10 @@ def test_check_now_and_the_start_show_the_same_dialog_one_at_a_time():
 
 
 def test_check_now_is_never_answered_with_silence():
-    offer = _function(MAIN.read_text(encoding="utf-8"), "offer_update")
+    offer = rust_function(MAIN.read_text(encoding="utf-8"), "offer_update")
     none = offer[offer.index("Ok(None) =>") : offer.index("Err(error) =>")]
     failed = offer[
-        offer.index("Err(error) =>") : offer.index(
-            "if STOPPING.load(Ordering::SeqCst) {\n            return;"
-        )
+        offer.index("Err(error) =>") : offer.index("if STOPPING.load(Ordering::SeqCst) {\n            return;")
     ]
     # The signed manifest has no update for this system yet.
     assert "check == Check::Asked" in none and "No update for this system is ready yet" in none
@@ -233,34 +210,12 @@ def test_check_now_is_never_answered_with_silence():
 
 
 def test_the_dialog_rules_pass_their_own_tests(tmp_path):
-    rustc = shutil.which("rustc")
-    if not rustc:
-        pytest.skip("rustc is not installed")
-    binary = tmp_path / f"update_progress_tests{EXE}"
-    build = subprocess.run(
-        [rustc, "--edition", "2021", "--test", str(MODULE), "-o", str(binary)],
-        capture_output=True,
-        check=False,
-        text=True,
-        timeout=300,
-    )
-    assert build.returncode == 0, build.stderr
-    run = subprocess.run([str(binary)], capture_output=True, text=True, timeout=120, check=False)
-    assert run.returncode == 0, run.stdout + run.stderr
+    output = run_update_tests(tmp_path)
     for name in ("the_offer_shows_real_notes_only", "long_notes_are_cut_to_fit_the_dialog"):
-        assert f"tests::{name} ... ok" in run.stdout, run.stdout
+        assert f"tests::{name} ... ok" in output, output
 
 
-# ==============================================================================
 # THE NOTES (release_manifest.py, docs/releases/)
-# ==============================================================================
-
-
-def _manifest():
-    spec = importlib.util.spec_from_file_location("release_manifest", MANIFEST)
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
 
 
 NOTES = """# ÆHub 1.0.3
@@ -290,7 +245,7 @@ Some text between the lists.
 
 
 def test_the_notes_are_plain_text_without_the_install_section():
-    assert _manifest().plain_notes(NOTES) == (
+    assert release_manifest().plain_notes(NOTES) == (
         "• Update progress: a window shows the download and the installation.\n"
         "• Check now opens the update dialog, with these notes.\n"
         "• See the guide for AEHUB_PORT.\n"
@@ -299,17 +254,17 @@ def test_the_notes_are_plain_text_without_the_install_section():
 
 
 def test_notes_written_on_windows_read_the_same():
-    module = _manifest()
+    module = release_manifest()
     assert module.plain_notes(NOTES.replace("\n", "\r\n")) == module.plain_notes(NOTES)
 
 
 def test_an_italian_install_section_is_left_out_too():
     notes = "## Installazione\n\n* `sudo dnf install ./AEHub.rpm`\n\n## Novità\n\n* Finestra di avanzamento\n"
-    assert _manifest().plain_notes(notes) == "• Finestra di avanzamento"
+    assert release_manifest().plain_notes(notes) == "• Finestra di avanzamento"
 
 
 def test_long_notes_are_cut_between_points():
-    module = _manifest()
+    module = release_manifest()
     many = "\n".join(f"* Point {i}" for i in range(1, 30))
     notes = module.plain_notes(many)
     assert notes.splitlines()[-2:] == ["• Point 12", "…"]
@@ -325,15 +280,13 @@ def test_long_notes_are_cut_between_points():
 
 
 def test_a_release_without_notes_keeps_the_bare_title(tmp_path):
-    module = _manifest()
+    module = release_manifest()
     (tmp_path / "AEHub_1.0.3_x64-setup.exe").write_bytes(b"MZ")
     (tmp_path / "AEHub_1.0.3_x64-setup.exe.sig").write_text("c2lnbmF0dXJl\n", encoding="utf-8")
 
     # No file, an empty one, one without bullet points: the dialog shows no notes.
     assert module.manifest("v1.0.3", tmp_path)["notes"] == "ÆHub v1.0.3"
-    assert (
-        module.manifest("v1.0.3", tmp_path, notes=tmp_path / "missing.md")["notes"] == "ÆHub v1.0.3"
-    )
+    assert module.manifest("v1.0.3", tmp_path, notes=tmp_path / "missing.md")["notes"] == "ÆHub v1.0.3"
     empty = tmp_path / "empty.md"
     empty.write_text("# ÆHub 1.0.3\n\nJust a paragraph.\n", encoding="utf-8")
     assert module.manifest("v1.0.3", tmp_path, notes=empty)["notes"] == "ÆHub v1.0.3"
@@ -347,7 +300,5 @@ def test_a_release_without_notes_keeps_the_bare_title(tmp_path):
 
 def test_the_release_passes_its_notes_to_the_manifest():
     workflow = PUBLISH.read_text(encoding="utf-8")
-    assert re.search(
-        r'release_manifest\.py .*--notes "docs/releases/\$\{GITHUB_REF_NAME#v\}\.md"', workflow
-    )
+    assert re.search(r'release_manifest\.py .*--notes "docs/releases/\$\{GITHUB_REF_NAME#v\}\.md"', workflow)
     assert (RELEASES / "README.md").is_file()

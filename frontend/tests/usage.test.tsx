@@ -8,14 +8,13 @@
  * and its retry, another period, Read again with the time of the reading.
  */
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import React from "react";
 import { beforeEach, describe, expect, it } from "vitest";
 
 import UsagePage from "@/app/control-plane/usage/page";
 import { chooseLanguage } from "@/lib/i18n";
 import type { Schemas } from "@/lib/api/types";
 
-import { stubFetch } from "./helpers";
+import { stubFetch, type StubReply } from "./helpers";
 
 type ModelUsage = Schemas["ModelUsage"];
 
@@ -58,9 +57,9 @@ function stats(days: number, rows: ModelUsage[] = ROWS, month: number | null = 1
     };
 }
 
-function routes(answer: (url: URL) => { status: number; body: unknown }) {
+function routes(answer: (url: URL) => StubReply) {
     return stubFetch({
-        "GET /api/settings/provider-limits": () => ({ status: 200, body: { providers: [] } }),
+        "GET /api/settings/provider-limits": () => ({ body: { providers: [] } }),
         "GET /api/runs/stats": answer,
     });
 }
@@ -75,7 +74,7 @@ beforeEach(() => chooseLanguage("it"));
 
 describe("USAGE", () => {
     it("shows the providers' limits and what each model used, never a guessed price", async () => {
-        routes((url) => ({ status: 200, body: stats(Number(url.searchParams.get("days"))) }));
+        routes((url) => ({ body: stats(Number(url.searchParams.get("days"))) }));
         render(<UsagePage />);
 
         expect(await screen.findByRole("heading", { name: "UTILIZZO" })).toBeInTheDocument();
@@ -101,7 +100,6 @@ describe("USAGE", () => {
 
     it("reads another period, and again on request", async () => {
         const fetch = routes((url) => ({
-            status: 200,
             body: stats(Number(url.searchParams.get("days"))),
         }));
         render(<UsagePage />);
@@ -122,7 +120,7 @@ describe("USAGE", () => {
     });
 
     it("says when nothing was used and when the month cannot be read", async () => {
-        routes(() => ({ status: 200, body: stats(30, [], null) }));
+        routes(() => ({ body: stats(30, [], null) }));
         render(<UsagePage />);
         expect(
             await screen.findByText("In questo periodo nessun modello è stato chiamato.")
@@ -136,7 +134,7 @@ describe("USAGE", () => {
         routes(() =>
             fail
                 ? { status: 503, body: { detail: "Database non raggiungibile" } }
-                : { status: 200, body: stats(30) }
+                : { body: stats(30) }
         );
         render(<UsagePage />);
         expect(await screen.findByText(/Database non raggiungibile/)).toBeInTheDocument();
@@ -148,7 +146,7 @@ describe("USAGE", () => {
 
     it("speaks English too", async () => {
         chooseLanguage("en");
-        routes(() => ({ status: 200, body: stats(30) }));
+        routes(() => ({ body: stats(30) }));
         render(<UsagePage />);
         expect(await screen.findByRole("heading", { name: "USAGE" })).toBeInTheDocument();
         await screen.findByRole("table");

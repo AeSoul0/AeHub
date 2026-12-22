@@ -8,7 +8,7 @@
  */
 "use client";
 
-import React, { useEffect, useEffectEvent, useState } from "react";
+import { useEffect, useEffectEvent, useState } from "react";
 
 import { isAgentShortcut, readAgentOn, saveAgentOn } from "@/lib/nucleo/agentSwitch";
 import type { CommandAttachment } from "@/lib/nucleo/attachments";

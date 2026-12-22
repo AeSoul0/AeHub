@@ -193,13 +193,17 @@ def _example_devices(db: Any) -> None:
 _ONE_AT_A_TIME = threading.Lock()
 
 
-def _answer(client: Any, method: str, url: str, body: bytes | None, headers: Dict[str, str]) -> Tuple[int, Dict[str, str], bytes]:
+def _answer(
+    client: Any, method: str, url: str, body: bytes | None, headers: Dict[str, str]
+) -> Tuple[int, Dict[str, str], bytes]:
     with _ONE_AT_A_TIME:
         return _forward(client, method, url, body, headers)
 
 
-def _forward(client: Any, method: str, url: str, body: bytes | None, headers: Dict[str, str]) -> Tuple[int, Dict[str, str], bytes]:
-    path = url[len(API):] or "/"
+def _forward(
+    client: Any, method: str, url: str, body: bytes | None, headers: Dict[str, str]
+) -> Tuple[int, Dict[str, str], bytes]:
+    path = url[len(API) :] or "/"
     if path.startswith("/api/events"):
         # The live stream: its first event, then the browser reconnects.
         return 200, {"content-type": "text/event-stream"}, b'event: stream.open\ndata: {"boot": "screenshots"}\n\n'
@@ -220,8 +224,14 @@ async def take(url: str, out: Path, chromium: str | None) -> List[Path]:
         client, factory = _backend(workspace)
         written: List[Path] = []
         async with async_playwright() as playwright:
-            browser = await playwright.chromium.launch(executable_path=chromium) if chromium else await playwright.chromium.launch()
-            context = await browser.new_context(viewport={"width": 1440, "height": 900}, locale="en-US", reduced_motion="reduce")
+            browser = (
+                await playwright.chromium.launch(executable_path=chromium)
+                if chromium
+                else await playwright.chromium.launch()
+            )
+            context = await browser.new_context(
+                viewport={"width": 1440, "height": 900}, locale="en-US", reduced_motion="reduce"
+            )
             # The page paints its first screen in the language it remembers.
             await context.add_init_script("try { localStorage.setItem('aehub.language', 'en'); } catch (e) {}")
             # The live stream stays open, as with a running backend: a
@@ -260,7 +270,9 @@ def main(argv: List[str]) -> int:
     parser = argparse.ArgumentParser(description="The guide's screenshots, from the real pages (Z11).")
     parser.add_argument("--url", default="http://localhost:3000", help="the running production build")
     parser.add_argument("--out", default=str(OUT), help="where the pictures go (docs/images by default)")
-    parser.add_argument("--chromium", default=os.getenv("AEHUB_CHROMIUM"), help="a Chromium to use instead of Playwright's")
+    parser.add_argument(
+        "--chromium", default=os.getenv("AEHUB_CHROMIUM"), help="a Chromium to use instead of Playwright's"
+    )
     args = parser.parse_args(argv)
     for target in asyncio.run(take(args.url, Path(args.out), args.chromium)):
         print(f"wrote {target.relative_to(ROOT) if target.is_relative_to(ROOT) else target}")

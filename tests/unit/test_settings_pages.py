@@ -27,6 +27,7 @@ SETTINGS_PAGE = SOURCES / "app" / "control-plane" / "settings" / "page.tsx"
 SETTINGS_FORM = SOURCES / "components" / "control-plane" / "SettingsForm.tsx"
 SECTIONS = SOURCES / "components" / "control-plane" / "settingsSections.ts"
 
+
 def _text() -> str:
     return "\n".join(
         path.read_text(encoding="utf-8")
@@ -50,9 +51,7 @@ def _picked() -> set:
 
 
 def _error_beside(name: str, text: str) -> bool:
-    return bool(
-        re.search(r"""<FieldError[^>]*name="%s"|errors\.%s\b|errors\["%s"\]""" % (name, name, name), text)
-    )
+    return bool(re.search(r"""<FieldError[^>]*name="%s"|errors\.%s\b|errors\["%s"\]""" % (name, name, name), text))
 
 
 def test_settings_form_shows_the_error_beside_each_field():

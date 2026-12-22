@@ -25,31 +25,20 @@ interface Props extends React.HTMLAttributes<HTMLElement> {
 
 export default function Dialog({ className, onClose, onKeyDown, ...rest }: Props) {
     const card = useRef<HTMLElement>(null);
-    const close = useRef(onClose);
-    useEffect(() => {
-        close.current = onClose;
-    });
 
     useEffect(() => {
         const before = document.activeElement as HTMLElement | null;
         const root = card.current;
-        if (root?.contains(document.activeElement)) {
-            // A control of its own already took the focus (autoFocus).
-            return () => {
-                if (before && document.contains(before)) {
-                    before.focus();
-                }
-            };
+        // Respect a control which already took focus.
+        if (root && !root.contains(before)) {
+            const first =
+                root.querySelector<HTMLElement>("[data-autofocus]") ??
+                root.querySelector<HTMLElement>(FOCUSABLE) ??
+                root;
+            first.focus();
         }
-        const first =
-            root?.querySelector<HTMLElement>("[data-autofocus]") ??
-            root?.querySelector<HTMLElement>(FOCUSABLE) ??
-            root;
-        first?.focus();
         return () => {
-            if (before && document.contains(before)) {
-                before.focus();
-            }
+            if (before && document.contains(before)) before.focus();
         };
     }, []);
 
@@ -58,10 +47,10 @@ export default function Dialog({ className, onClose, onKeyDown, ...rest }: Props
         if (event.defaultPrevented) {
             return;
         }
-        if (event.key === "Escape" && close.current) {
+        if (event.key === "Escape" && onClose) {
             event.preventDefault();
             event.stopPropagation();
-            close.current();
+            onClose();
             return;
         }
         if (event.key !== "Tab" || !card.current) {

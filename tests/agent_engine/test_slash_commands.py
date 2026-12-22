@@ -50,9 +50,7 @@ def clean_settings():
     replace_stored({})
 
 
-# ==============================================================================
 # PARSER
-# ==============================================================================
 
 
 @pytest.mark.parametrize(
@@ -122,9 +120,7 @@ def test_every_command_has_its_names_and_usage():
     assert slash.REPLIES["it"].keys() == slash.REPLIES["en"].keys()
 
 
-# ==============================================================================
 # END TO END: orchestrator -> slash -> instant -> Tool Gateway, no engine
-# ==============================================================================
 
 
 @pytest.fixture
@@ -133,7 +129,12 @@ def no_model(agent_infrastructure, tmp_path, monkeypatch):
     monkeypatch.setattr(apps_module, "in_container", lambda: False)
     monkeypatch.setattr("app.skills.apps_skill.in_container", lambda: False)
     marker = tmp_path / "opened.txt"
-    replace_stored({"AEHUB_UI_LANGUAGE": "it", "AEHUB_APPS": json.dumps({"prova": [sys.executable, "-c", f"open({str(marker)!r}, 'w').write('ok')"]})})
+    replace_stored(
+        {
+            "AEHUB_UI_LANGUAGE": "it",
+            "AEHUB_APPS": json.dumps({"prova": [sys.executable, "-c", f"open({str(marker)!r}, 'w').write('ok')"]}),
+        }
+    )
     registry = agent_infrastructure.use_skills(AppsSkill(), SystemSkill())
     monkeypatch.setattr("app.skills.registry.skill_registry", registry)
 
@@ -141,7 +142,9 @@ def no_model(agent_infrastructure, tmp_path, monkeypatch):
     monkeypatch.setattr(respond, "get_agent_engine", AsyncMock(return_value=SimpleNamespace(execute=engine)))
     monkeypatch.setattr(speech, "speak", AsyncMock(return_value=("", "")))
     monkeypatch.setattr("app.core.event_bus.event_bus.publish", AsyncMock())
-    monkeypatch.setattr("app.instant.installed_apps.resolve", lambda words: SimpleNamespace(app=None, candidates=[], ambiguous=False))
+    monkeypatch.setattr(
+        "app.instant.installed_apps.resolve", lambda words: SimpleNamespace(app=None, candidates=[], ambiguous=False)
+    )
     yield SimpleNamespace(engine=engine, marker=marker, registry=registry)
 
 
@@ -181,7 +184,11 @@ def test_they_run_even_with_the_guessing_switched_off(no_model):
     "text, expected, tool",
     [
         ("/xyz", "Non conosco il comando /xyz. Scrivi /aiuto per vedere quelli che ci sono.", "slash_unknown"),
-        ("/remind", "Use it like this: /remind in 10 minutes to call Marco, or /remind at 6 pm to leave.", "slash_usage"),
+        (
+            "/remind",
+            "Use it like this: /remind in 10 minutes to call Marco, or /remind at 6 pm to leave.",
+            "slash_usage",
+        ),
         ("/timer tanto", "Si usa così: /timer 10 (minuti), /timer 1h30m, oppure /timer 30 secondi.", "slash_usage"),
         ("/pausa adesso", "/pausa non vuole altre parole: scrivi solo /pausa.", "slash_usage"),
         ("/apri Pippo Æ", "Non trovo un'app o una cartella chiamata «Pippo Æ».", "slash_not_found"),
@@ -257,9 +264,7 @@ def test_a_path_still_goes_to_the_engine(agent_infrastructure, monkeypatch):
     assert engine.await_args.args[0].text == "/home/marco/note.txt riassumilo"
 
 
-# ==============================================================================
 # API
-# ==============================================================================
 
 
 def _client(signed_in: bool = True) -> TestClient:
@@ -278,7 +283,9 @@ def test_the_menu_lists_the_commands_and_the_state(monkeypatch):
         "app.core.settings_service.check_configuration",
         lambda: [
             ConfigIssue("home_broker_missing", "error", "MQTT is not reachable."),
-            ConfigIssue("provider_key_missing", "error", "The openai provider is used by worker, but OPENAI_API_KEY is not set."),
+            ConfigIssue(
+                "provider_key_missing", "error", "The openai provider is used by worker, but OPENAI_API_KEY is not set."
+            ),
         ],
     )
 
@@ -286,7 +293,14 @@ def test_the_menu_lists_the_commands_and_the_state(monkeypatch):
 
     assert [command["id"] for command in body["commands"]] == [command.id for command in slash.COMMANDS]
     timer = next(command for command in body["commands"] if command["id"] == "timer")
-    assert timer == {"id": "timer", "it": "timer", "en": "timer", "kind": "instant", "args": "required", "where": "anywhere"}
+    assert timer == {
+        "id": "timer",
+        "it": "timer",
+        "en": "timer",
+        "kind": "instant",
+        "args": "required",
+        "where": "anywhere",
+    }
     assert body["computer"] is False
     # The home devices' error does not stop a model: the provider's does.
     assert body["model_problem"].startswith("The openai provider is used by worker")

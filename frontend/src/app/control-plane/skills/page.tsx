@@ -18,7 +18,7 @@
  */
 "use client";
 
-import React, { useCallback, useState } from "react";
+import React, { useState } from "react";
 
 import styles from "@/components/control-plane/control.module.css";
 import lists from "@/components/control-plane/lists.module.css";
@@ -35,7 +35,7 @@ import type { Schemas } from "@/lib/api/types";
 import type { ImportedSkill, ImportedSkillDetail } from "@/lib/api/tools";
 import { useLanguage } from "@/lib/i18n";
 import { errorMessage } from "@/lib/errors";
-import { useDeferredLoad } from "@/lib/useDeferredLoad";
+import { useJsonView } from "@/lib/api/useJsonView";
 
 /** The text of a chosen file (FileReader where File.text is missing). */
 function readText(file: File): Promise<string> {
@@ -53,27 +53,15 @@ function readText(file: File): Promise<string> {
 export default function SkillsPage() {
     const lang = useLanguage();
     const t = TEXT[lang];
-    const [skills, setSkills] = useState<ImportedSkill[] | null>(null);
+    const { view, error, refresh } = useJsonView<Schemas["ImportedSkills"]>("/api/skills");
+    const skills = view?.skills ?? null;
     const [selected, setSelected] = useState<ImportedSkillDetail | null>(null);
-    const [error, setError] = useState<string | null>(null);
     const [mode, setMode] = useState<"url" | "file">("url");
     const [url, setUrl] = useState("");
     const [file, setFile] = useState<File | null>(null);
     const [busy, setBusy] = useState(false);
     const [note, setNote] = useState<string | null>(null);
     const [importError, setImportError] = useState<string | null>(null);
-
-    const refresh = useCallback(async () => {
-        try {
-            const result = await getJson<Schemas["ImportedSkills"]>("/api/skills");
-            setSkills(result.skills);
-            setError(null);
-        } catch (err) {
-            setError(errorMessage(err));
-        }
-    }, []);
-
-    useDeferredLoad(refresh);
 
     const open = async (id: string) => {
         try {

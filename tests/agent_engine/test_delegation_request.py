@@ -33,9 +33,7 @@ SESSION_ID = "session-agents"
 WORKSPACE_ID = "workspace-agents"
 
 
-# ==============================================================================
 # WHICH REQUESTS ASK FOR AGENTS
-# ==============================================================================
 
 
 @pytest.mark.parametrize(
@@ -127,9 +125,7 @@ def test_the_spoken_line_joins_paragraphs_with_one_full_stop():
     assert clean_text_for_speech("Steps:\n\nopen it") == "Steps: open it"
 
 
-# ==============================================================================
 # A RUN ASKED TO DELEGATE
-# ==============================================================================
 
 
 @pytest.fixture

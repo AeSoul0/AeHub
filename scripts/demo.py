@@ -46,7 +46,6 @@ ORIGIN = "http://localhost:3000"
 SERVICES = ["postgres", "redis", "backend", "frontend"]
 
 
-
 def demo_command() -> str:
     directory = Path(aehub.read_env(aehub.ROOT_ENV).get("AEHUB_WORKSPACE_DIR", "./workspace")).expanduser()
     if not directory.is_absolute():
@@ -58,9 +57,7 @@ def demo_command() -> str:
     return f'Use the delete_path tool to move "{sample.name}" to the ÆHub trash, then report the outcome.'
 
 
-# ==============================================================================
 # CONFIGURATION
-# ==============================================================================
 
 
 def ask(prompt: str, secret: bool = False) -> str:
@@ -134,17 +131,13 @@ def ensure_models(client: "Client") -> bool:
     return not errors
 
 
-# ==============================================================================
 # HTTP
-# ==============================================================================
 
 
 class Client:
     def __init__(self) -> None:
         self.cookies = http.cookiejar.CookieJar()
-        self.opener = urllib.request.build_opener(
-            urllib.request.HTTPCookieProcessor(self.cookies)
-        )
+        self.opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(self.cookies))
 
     def request(
         self,
@@ -155,10 +148,7 @@ class Client:
         timeout: float = 30.0,
     ) -> Any:
         request = urllib.request.Request(
-            API + path,
-            data=body,
-            method=method,
-            headers={"Origin": ORIGIN, "Content-Type": content_type},
+            API + path, data=body, method=method, headers={"Origin": ORIGIN, "Content-Type": content_type}
         )
 
         with self.opener.open(request, timeout=timeout) as response:
@@ -177,9 +167,7 @@ class Client:
         parts = []
 
         for name, value in data.items():
-            parts.append(
-                f"--{boundary}\r\nContent-Disposition: form-data; name=\"{name}\"\r\n\r\n{value}\r\n"
-            )
+            parts.append(f'--{boundary}\r\nContent-Disposition: form-data; name="{name}"\r\n\r\n{value}\r\n')
 
         parts.append(f"--{boundary}--\r\n")
 
@@ -205,14 +193,10 @@ def wait_for_health(timeout: float) -> None:
 
         time.sleep(3)
 
-    raise SystemExit(
-        "  The backend did not become healthy. Check: docker compose logs backend"
-    )
+    raise SystemExit("  The backend did not become healthy. Check: docker compose logs backend")
 
 
-# ==============================================================================
 # DEMO
-# ==============================================================================
 
 
 def latest_run(client: Client, known: set) -> Optional[Dict[str, Any]]:
@@ -259,11 +243,7 @@ def main() -> int:
     print(f"  > {task}")
 
     try:
-        answer = client.post_form(
-            "/api/orchestrator/ask",
-            {"text": task},
-            timeout=120,
-        )
+        answer = client.post_form("/api/orchestrator/ask", {"text": task}, timeout=120)
     except urllib.error.HTTPError as exc:
         print(f"  The command failed: HTTP {exc.code} {exc.read().decode('utf-8', 'replace')}")
         return 1

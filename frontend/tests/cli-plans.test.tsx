@@ -3,7 +3,6 @@
  * @description Provider-specific sign-in endpoints and controls for Gemini and Vibe.
  */
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import GeminiPlanCard from "@/components/control-plane/GeminiPlanCard";
@@ -29,7 +28,6 @@ describe.each([
     it("links to installation without offering sign-in when the CLI is absent", async () => {
         stubFetch({
             [`GET ${path}`]: () => ({
-                status: 200,
                 body: { ...status, check: { installed: false, signed_in: false } },
             }),
         });
@@ -42,12 +40,11 @@ describe.each([
         let signedIn = false;
         const onChange = vi.fn();
         const read = vi.fn(() => ({
-            status: 200,
             body: { ...status, check: { installed: true, signed_in: signedIn } },
         }));
         stubFetch({
             [`GET ${path}`]: read,
-            [`POST ${path}/login`]: () => ({ status: 200, body: { opened: true, command } }),
+            [`POST ${path}/login`]: () => ({ body: { opened: true, command } }),
         });
         render(<Card onChange={onChange} />);
         fireEvent.click(await screen.findByRole("button", { name: `Continue with ${name}` }));
@@ -64,11 +61,32 @@ describe.each([
         expect(onChange).toHaveBeenCalledOnce();
     });
 
+    it("checks a browser return even when focus precedes the login response", async () => {
+        const read = vi.fn((url: URL) => ({
+            body: {
+                ...status,
+                check: { installed: true, signed_in: url.searchParams.has("refresh") },
+            },
+        }));
+        stubFetch({
+            [`GET ${path}`]: read,
+            [`POST ${path}/login`]: () => {
+                fireEvent.focus(window);
+                return { body: { opened: true, command } };
+            },
+        });
+        render(<Card />);
+        fireEvent.click(await screen.findByRole("button", { name: `Continue with ${name}` }));
+        expect(await screen.findByRole("link", { name: "Manage usage" })).toBeVisible();
+        expect(screen.queryByText(/in the browser. The plan status/)).toBeNull();
+        fireEvent.focus(window);
+        expect(read).toHaveBeenCalledTimes(2);
+    });
+
     it("replaces the manual command with usage after a successful refresh", async () => {
         const onChange = vi.fn();
         stubFetch({
             [`GET ${path}`]: (url) => ({
-                status: 200,
                 body: {
                     ...status,
                     check: {
@@ -78,7 +96,7 @@ describe.each([
                     },
                 },
             }),
-            [`POST ${path}/login`]: () => ({ status: 200, body: { opened: false, command } }),
+            [`POST ${path}/login`]: () => ({ body: { opened: false, command } }),
         });
         render(<Card onChange={onChange} />);
         fireEvent.click(await screen.findByRole("button", { name: `Continue with ${name}` }));

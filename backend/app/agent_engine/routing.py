@@ -55,9 +55,7 @@ from app.llm_config.routing import (
 logger = logging.getLogger(__name__)
 
 
-# ==============================================================================
 # TRIAGE
-# ==============================================================================
 
 
 def _hints(*stems: str) -> "re.Pattern[str]":
@@ -185,9 +183,7 @@ def triage_role(task: str, role: Optional[str] = None) -> Role:
     return Role.FAST_WORKER
 
 
-# ==============================================================================
 # CIRCUIT BREAKER AND FAILOVER
-# ==============================================================================
 
 
 class CircuitBreaker:

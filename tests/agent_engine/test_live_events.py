@@ -41,11 +41,7 @@ async def test_an_event_reaches_the_workspace_and_the_session_live(recorder, bus
     session = bus.subscribe("sess-1")
 
     EventDispatcher().dispatch(
-        "tool.proposed",
-        run_id="run-1",
-        session_id="sess-1",
-        workspace_id="ws-1",
-        tool="home_set_light",
+        "tool.proposed", run_id="run-1", session_id="sess-1", workspace_id="ws-1", tool="home_set_light"
     )
     await _drain()
 
@@ -66,12 +62,7 @@ async def test_a_failing_bus_never_reaches_the_run(recorder, monkeypatch):
 
     monkeypatch.setattr("app.core.event_bus.event_bus.publish", broken)
 
-    event = EventDispatcher().dispatch(
-        "run.started",
-        run_id="run-2",
-        session_id="sess-1",
-        workspace_id="ws-1",
-    )
+    event = EventDispatcher().dispatch("run.started", run_id="run-2", session_id="sess-1", workspace_id="ws-1")
     await _drain()
 
     assert event.event_type == "run.started"
@@ -84,11 +75,6 @@ def test_outside_an_event_loop_nothing_is_sent(recorder, monkeypatch):
 
     monkeypatch.setattr("app.core.event_bus.event_bus.publish", must_not_run)
 
-    EventDispatcher().dispatch(
-        "run.completed",
-        run_id="run-3",
-        session_id="sess-1",
-        workspace_id="ws-1",
-    )
+    EventDispatcher().dispatch("run.completed", run_id="run-3", session_id="sess-1", workspace_id="ws-1")
 
     assert "run.completed" in recorder.read_text(encoding="utf-8")

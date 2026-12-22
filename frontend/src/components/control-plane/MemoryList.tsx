@@ -8,7 +8,7 @@
  * makes it the user's own, so a preference or rule reaches every run; the
  * backend checks the text and writes the change to the audit first.
  */
-import React, { useState } from "react";
+import { useState } from "react";
 
 import styles from "@/components/control-plane/control.module.css";
 import forms from "@/components/control-plane/forms.module.css";
@@ -18,9 +18,9 @@ import Badge from "@/components/ui/Badge";
 import Button from "@/components/ui/Button";
 import { Field } from "@/components/ui/Field";
 import type { Memory, MemoryChanges, MemoryKind } from "@/lib/api/memory";
-import { catalog, localeOf, useLanguage, type Lang } from "@/lib/i18n";
+import { catalog, localeOf, useLanguage } from "@/lib/i18n";
 import { KIND_TEXT, kindLabel, sourceText } from "@/lib/nucleo/memory";
-import { timeOf } from "@/lib/time";
+import { formatTime } from "@/lib/time";
 
 const TEXT = catalog("MemoryList.TEXT", {
     en: {
@@ -53,22 +53,6 @@ const TEXT = catalog("MemoryList.TEXT", {
 });
 
 const EDIT_KINDS: MemoryKind[] = ["fact", "preference", "rule", "episode"];
-
-function date(value: string | null, lang: Lang): string {
-    if (!value) {
-        return "";
-    }
-    const parsed = timeOf(value);
-    return Number.isNaN(parsed.getTime())
-        ? value
-        : parsed.toLocaleString(localeOf(lang), {
-              day: "2-digit",
-              month: "2-digit",
-              year: "numeric",
-              hour: "2-digit",
-              minute: "2-digit",
-          });
-}
 
 function MemoryItem({
     memory,
@@ -107,7 +91,12 @@ function MemoryItem({
                 <Badge>{kindLabel(memory.kind, lang)}</Badge>
                 <TrustBadge trusted={memory.trusted} />
                 <span className={forms.source}>
-                    {[sourceText(memory.source, lang), date(memory.created_at, lang)]
+                    {[
+                        sourceText(memory.source, lang),
+                        memory.created_at
+                            ? formatTime(memory.created_at, localeOf(lang), { year: "numeric" })
+                            : "",
+                    ]
                         .filter(Boolean)
                         .join(" · ")}
                 </span>

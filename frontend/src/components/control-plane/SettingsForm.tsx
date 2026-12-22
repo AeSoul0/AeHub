@@ -8,7 +8,7 @@
  * written with a decimal comma ("0,9", as on an Italian keyboard) is sent
  * with a point, the only form the backend reads.
  */
-import React, { useState } from "react";
+import { useState } from "react";
 
 import base from "@/components/control-plane/control.module.css";
 import styles from "@/components/control-plane/forms.module.css";

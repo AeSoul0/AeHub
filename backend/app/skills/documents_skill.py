@@ -10,12 +10,12 @@ instructions, so after this call every HIGH-risk action needs a human.
 
 from __future__ import annotations
 
-from typing import Any, Callable, Dict, List
+from typing import Dict, List
 
 from app.documents import background
 from app.documents.index import DocumentHit, DocumentIndex, SyncReport
 
-from .base import BaseSkill, RiskLevel, SkillMetadata, ToolMetadata
+from .base import BaseSkill, BuiltinSkill, RiskLevel, SkillMetadata, ToolMetadata, object_schema, tool_map
 from .memory_skill import current_memory_scope
 
 # Part of the tool's runtime spent on indexing changed files; what is left
@@ -75,26 +75,21 @@ def search_documents(query: str) -> str:
     return format_results(hits, report)
 
 
-class DocumentsSkill(BaseSkill):
+class DocumentsSkill(BuiltinSkill):
     """
     Read-only search over the working folder.
     """
 
-    @property
-    def metadata(self) -> SkillMetadata:
-        return SkillMetadata(
-            name="documents",
-            description="Searches the user's documents in the working folder and cites the source.",
-            version="1.0.0",
-        )
-
-    @property
-    def tools(self) -> List[Callable[..., Any]]:
-        return [search_documents]
+    _definition = SkillMetadata(
+        name="documents",
+        description="Searches the user's documents in the working folder and cites the source.",
+        version="1.0.0",
+    )
+    _fixed_tools = (search_documents,)
 
     def get_tool_metadata(self) -> Dict[str, ToolMetadata]:
-        return {
-            "search_documents": ToolMetadata(
+        return tool_map(
+            ToolMetadata(
                 name="search_documents",
                 examples=[
                     "documenti",
@@ -118,15 +113,10 @@ class DocumentsSkill(BaseSkill):
                 # The answer depends on the folder, which changes between
                 # calls: never served from the idempotency cache.
                 idempotent=False,
-                input_schema={
-                    "type": "object",
-                    "properties": {"query": {"type": "string", "minLength": 1}},
-                    "required": ["query"],
-                    "additionalProperties": False,
-                },
+                input_schema=object_schema({"query": {"type": "string", "minLength": 1}}, ["query"]),
                 output_schema={"type": "string"},
             )
-        }
+        )
 
 
 def get_skill() -> BaseSkill:

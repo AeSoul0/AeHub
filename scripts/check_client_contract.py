@@ -20,9 +20,11 @@ DOC_FIELDS = {"description", "summary", "operationId", "title", "tags", "example
 
 def _wire(node: Any) -> Any:
     if isinstance(node, dict):
-        return {key: _wire(value) if key != "properties" else {
-            name: _wire(field) for name, field in value.items()
-        } for key, value in node.items() if key not in DOC_FIELDS}
+        return {
+            key: _wire(value) if key != "properties" else {name: _wire(field) for name, field in value.items()}
+            for key, value in node.items()
+            if key not in DOC_FIELDS
+        }
     if isinstance(node, list):
         return [_wire(value) for value in node]
     return node
@@ -30,9 +32,7 @@ def _wire(node: Any) -> Any:
 
 def _references(node: Any) -> set[str]:
     if isinstance(node, dict):
-        return ({node["$ref"]} if "$ref" in node else set()).union(
-            *(_references(value) for value in node.values())
-        )
+        return ({node["$ref"]} if "$ref" in node else set()).union(*(_references(value) for value in node.values()))
     if isinstance(node, list):
         return set().union(*(_references(value) for value in node))
     return set()
@@ -62,8 +62,7 @@ def removed_or_changed(expected: dict[str, Any], current: dict[str, Any]) -> lis
         if current["paths"].get(path, {}).get(method) != operation
     ]
     changed.extend(
-        name for name, schema in expected["definitions"].items()
-        if current["definitions"].get(name) != schema
+        name for name, schema in expected["definitions"].items() if current["definitions"].get(name) != schema
     )
     return changed
 

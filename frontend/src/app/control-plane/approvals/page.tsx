@@ -11,7 +11,7 @@
  */
 "use client";
 
-import React, { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 
 import ApprovalCard, {
     type ApprovalRequest,
@@ -21,11 +21,13 @@ import styles from "@/components/control-plane/control.module.css";
 import LiveBadge from "@/components/control-plane/LiveBadge";
 import Button from "@/components/ui/Button";
 import { Empty, Loading, LoadError } from "@/components/ui/LoadState";
-import { getJson, postJson } from "@/lib/api/client";
+import { postJson } from "@/lib/api/client";
 import { useLiveRefresh } from "@/lib/api/events";
 import { catalog, useText } from "@/lib/i18n";
 import { askNotifyPermission, notifyState, type NotifyState } from "@/lib/notify";
 import { errorMessage } from "@/lib/errors";
+import { useClock } from "@/lib/useClock";
+import { useJsonView } from "@/lib/api/useJsonView";
 
 const TEXT = catalog("control-plane.approvals.page.TEXT", {
     en: {
@@ -63,10 +65,10 @@ const TEXT = catalog("control-plane.approvals.page.TEXT", {
 // Renders the approvals interface where users can decide pending tool calls
 export default function ApprovalsPage() {
     const t = useText(TEXT);
-    const [approvals, setApprovals] = useState<ApprovalRequest[] | null>(null);
-    const [error, setError] = useState<string | null>(null);
+    const pending = useJsonView<ApprovalRequest[]>("/api/approvals");
+    const { view: approvals, error, refresh } = pending;
     const [busyId, setBusyId] = useState<string | null>(null);
-    const [now, setNow] = useState(() => Date.now());
+    const [now] = useClock(true);
     const [notify, setNotify] = useState<NotifyState>("unsupported");
 
     useEffect(() => {
@@ -74,35 +76,16 @@ export default function ApprovalsPage() {
         return () => clearTimeout(read);
     }, []);
 
-    const refresh = useCallback(async () => {
-        try {
-            setApprovals(await getJson<ApprovalRequest[]>("/api/approvals"));
-            setError(null);
-        } catch (err) {
-            setError(errorMessage(err));
-        }
-    }, []);
-
     const live = useLiveRefresh(refresh, ["approval.requested", "approval.decided"]);
-
-    useEffect(() => {
-        const first = setTimeout(refresh, 0);
-        // Only the countdown ticks; the data comes from events.
-        const tick = setInterval(() => setNow(Date.now()), 1000);
-        return () => {
-            clearTimeout(first);
-            clearInterval(tick);
-        };
-    }, [refresh]);
 
     const decide = async (id: string, decision: Decision) => {
         setBusyId(id);
         try {
             await postJson(`/api/approvals/${encodeURIComponent(id)}`, { decision });
-            setApprovals((current) => current?.filter((item) => item.id !== id) ?? null);
-            setError(null);
+            pending.setView((current) => current?.filter((item) => item.id !== id) ?? null);
+            pending.setError(null);
         } catch (err) {
-            setError(errorMessage(err));
+            pending.setError(errorMessage(err));
             await refresh();
         } finally {
             setBusyId(null);

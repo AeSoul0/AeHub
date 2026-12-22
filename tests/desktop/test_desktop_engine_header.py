@@ -17,60 +17,31 @@ PostgreSQL with pgvector, like the experience suite.
 
 from __future__ import annotations
 
-import json
-import mimetypes
-import sys
-from pathlib import Path
-from typing import Any, List
+from typing import List
 
+import desktop_harness as harness
 import pytest
-from desktop_browser import launch_chromium
-
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-from desktop_harness import (  # noqa: E402 - the folder is put on the path above
-    AGENT_ON,
-    AVAILABLE,
-    BROWSER_REASON,
-    EXPORT,
-    Engine,
-    FakeModelServer,
-    browser_ready,
-    configure_models,
-    pg_ctl_status,
-    require_or_skip_reason,
-    wait_for,
-)
+from desktop_browser import browser_page
+from desktop_export import nucleo_context
 
 ORIGIN = "http://127.0.0.1:47137"
 
 
-# ==============================================================================
 # THE REAL ENGINE: ONLINE, THEN OFFLINE
-# ==============================================================================
 
 
-@pytest.mark.skipif(not AVAILABLE, reason=require_or_skip_reason())
-@pytest.mark.skipif(not browser_ready(), reason=BROWSER_REASON)
+@harness.requires_engine()
+@harness.requires_browser()
 @pytest.mark.parametrize("how", ["closed", "killed"])
 def test_the_header_follows_the_real_engine(tmp_path, how):
-    from playwright.sync_api import expect, sync_playwright
+    from playwright.sync_api import expect
 
-    with FakeModelServer() as model:
-        engine = Engine(tmp_path, model, EXPORT)
-        engine.start()
+    with harness.FakeModelServer() as model:
+        engine = harness.Engine(tmp_path, model, harness.EXPORT)
         try:
-            with sync_playwright() as playwright:
-                browser = launch_chromium(playwright)
-                context = browser.new_context(viewport={"width": 1280, "height": 860})
-                context.add_init_script(AGENT_ON)
-                page = context.new_page()
-                try:
-                    page.goto(engine.launch_url)
-                    page.wait_for_url(f"{engine.origin}/control-plane**")
-                    configure_models(
-                        lambda path, body: context.request.put(f"{engine.origin}{path}", data=body).json(),
-                        lambda path: context.request.post(f"{engine.origin}{path}").json(),
-                    )
+            with harness.running_engine(engine):
+                with browser_page("en", (1280, 860), init_script=harness.AGENT_ON, set_language=False) as (_, page):
+                    harness.onboard_page(page, engine)
                     page.goto(f"{engine.origin}/")
                     state = page.get_by_test_id("engine-state")
                     expect(state).to_have_text("Engine", timeout=30_000)
@@ -85,82 +56,16 @@ def test_the_header_follows_the_real_engine(tmp_path, how):
                         engine.kill()
                     expect(state).to_have_text("Engine", timeout=30_000)
                     expect(state.locator("[data-state='offline']")).to_have_count(1)
-                finally:
-                    context.close()
-                    browser.close()
         finally:
-            if engine.process is not None:
-                engine.close()
             if how == "killed":
                 # As after a real kill: the next start cleans up, then closes.
                 engine.start()
                 engine.close()
 
-    wait_for(lambda: not pg_ctl_status(engine.data_dir) or None, 60, "Postgres to stop")
+    harness.wait_for(lambda: not harness.pg_ctl_status(engine.data_dir) or None, 60, "Postgres to stop")
 
 
-# ==============================================================================
 # THE HINT, CENTRED AT EVERY WIDTH
-# ==============================================================================
-
-
-FAKE_STREAM = """
-(() => {
-    class FakeEventSource {
-        constructor() { setTimeout(() => this.onopen && this.onopen(), 0); }
-        close() {}
-        addEventListener() {}
-        removeEventListener() {}
-    }
-    window.EventSource = FakeEventSource;
-})();
-"""
-
-LIMITS = {
-    "max_run_cost": 2,
-    "max_run_seconds": 900,
-    "max_failed_tool_calls": 10,
-    "max_files_modified": 20,
-    "max_subagents": 3,
-    "monthly_budget": 30,
-}
-
-
-def _nucleo(browser: Any, language: str, width: int) -> Any:
-    context = browser.new_context(
-        locale="it-IT" if language == "it" else "en-US", viewport={"width": width, "height": 860}
-    )
-    context.add_init_script(FAKE_STREAM)
-    context.add_init_script(f"try {{ localStorage.setItem('aehub.language', {json.dumps(language)}); }} catch (e) {{}}")
-
-    def serve(route: Any) -> None:
-        path = route.request.url[len(ORIGIN) :].split("?", 1)[0]
-        replies = {
-            "/api/auth/verify": {"status": "ok", "role": "admin", "workspace_id": "w"},
-            "/api/interface": {
-                "language": language,
-                "languages": ["en", "it"],
-                "voice_language_warning": False,
-                "voice": {"enabled": False, "engine": "piper", "name": "", "language": language, "barge_in": False},
-                "wake": {"word": "off", "label": "", "threshold": 0.5},
-            },
-            "/api/runs/live": {"halted": False, "halt_reason": None, "limits": LIMITS, "runs": []},
-            "/api/runs/stats": {"budget": {"month_spent": 0, "monthly_budget": 30}},
-        }
-        if path.startswith("/api/"):
-            body = replies.get(path, [])
-            return route.fulfill(status=200, content_type="application/json", body=json.dumps(body))
-        file = EXPORT / path.lstrip("/")
-        if path.endswith("/") or file.is_dir():
-            file = file / "index.html"
-        if not file.is_file():
-            html = file.with_suffix(".html")
-            file = html if html.is_file() else EXPORT / "index.html"
-        kind = mimetypes.guess_type(file.name)[0] or "application/octet-stream"
-        return route.fulfill(status=200, content_type=kind, body=file.read_bytes())
-
-    context.route(f"{ORIGIN}/**", serve)
-    return context
 
 
 HINT = {"en": "SPACE to speak", "it": "SPAZIO per parlare"}
@@ -172,8 +77,8 @@ def test_the_hint_stays_centred_under_the_bar_at_every_width(browser, language):
 
     off: List[str] = []
     for width in (861, 900, 1024, 1280, 1440, 1920, 2560):
-        context = _nucleo(browser, language, width)
-        context.add_init_script(AGENT_ON)
+        context = nucleo_context(browser, ORIGIN, language, width)
+        context.add_init_script(harness.AGENT_ON)
         page = context.new_page()
         errors: List[str] = []
         page.on("pageerror", lambda error, seen=errors: seen.append(str(error)))
@@ -209,8 +114,8 @@ def test_the_hint_stays_centred_under_the_bar_at_every_width(browser, language):
 
 
 def test_below_861_px_the_phone_layout_hides_the_hint(browser):
-    context = _nucleo(browser, "en", 800)
-    context.add_init_script(AGENT_ON)
+    context = nucleo_context(browser, ORIGIN, "en", 800)
+    context.add_init_script(harness.AGENT_ON)
     page = context.new_page()
     try:
         page.goto(f"{ORIGIN}/")

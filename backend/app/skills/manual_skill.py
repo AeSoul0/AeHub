@@ -20,7 +20,7 @@ from typing import Any, Callable, Dict, List
 
 from app.manual import library
 
-from .base import BaseSkill, RiskLevel, SkillMetadata, ToolMetadata
+from .base import BaseSkill, BuiltinSkill, RiskLevel, SkillMetadata, ToolFactory, ToolMetadata, tool_map
 
 API_GROUPS = ("developers",)
 MAX_HITS = 8
@@ -88,58 +88,42 @@ async def read_docs(page: str, heading: str = "") -> str:
 TOOLS: List[Callable[..., Any]] = [search_docs, read_docs]
 
 
-class ManualSkill(BaseSkill):
-    @property
-    def metadata(self) -> SkillMetadata:
-        return SkillMetadata(
-            name="manual",
-            description="ÆHub's own documentation: the HTTP API reference and the guides, searched and read by section.",
-            version="1.0.0",
-        )
+class ManualSkill(BuiltinSkill):
+    _definition = SkillMetadata(
+        name="manual",
+        description="ÆHub's own documentation: the HTTP API reference and the guides, searched and read by section.",
+        version="1.0.0",
+    )
 
     @property
     def tools(self) -> List[Callable[..., Any]]:
         return TOOLS
 
     def get_tool_metadata(self) -> Dict[str, ToolMetadata]:
-        def meta(name: str, description: str, properties: Dict[str, Any], required: List[str]) -> ToolMetadata:
-            return ToolMetadata(
-                name=name,
-                examples=EXAMPLES[name],
-                description=description,
-                risk_level=RiskLevel.LOW,
-                permissions_required=["tool:execute:safe"],
-                max_runtime=10,
-                max_output=7000,
-                idempotent=True,
-                input_schema={
-                    "type": "object",
-                    "properties": properties,
-                    "required": required,
-                    "additionalProperties": False,
-                },
-                output_schema={"type": "string"},
-            )
-
-        return {
-            "search_docs": meta(
+        meta = ToolFactory(EXAMPLES, permission="tool:execute:safe", max_runtime=10, max_output=7000)
+        return tool_map(
+            meta(
                 "search_docs",
                 "Search ÆHub's own documentation: its HTTP API endpoints (api_only: true) and its user and developer "
                 "guides. Answers the page, heading and a passage of each section found.",
+                RiskLevel.LOW,
                 {"query": {"type": "string", "minLength": 2, "maxLength": 200}, "api_only": {"type": "boolean"}},
                 ["query"],
+                idempotent=True,
             ),
-            "read_docs": meta(
+            meta(
                 "read_docs",
                 'Read one section of a page of ÆHub\'s documentation (e.g. page "developers/api.md", heading '
                 '"GET /api/runs"), as search_docs named it. Without a heading, the start of the page.',
+                RiskLevel.LOW,
                 {
                     "page": {"type": "string", "minLength": 1, "maxLength": 300},
                     "heading": {"type": "string", "maxLength": 300},
                 },
                 ["page"],
+                idempotent=True,
             ),
-        }
+        )
 
 
 def get_skill() -> BaseSkill:

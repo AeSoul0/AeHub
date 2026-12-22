@@ -76,9 +76,7 @@ class NotSignedIn(RuntimeError):
         super().__init__("The ChatGPT plan is not connected: SETTINGS → Models → Continue with ChatGPT.")
 
 
-# ==============================================================================
 # WHERE THE TOKENS LIVE
-# ==============================================================================
 
 
 def _document() -> Dict[str, Any]:
@@ -142,9 +140,7 @@ class SecretCredentialSource:
         _save(credentials)
 
 
-# ==============================================================================
 # WHO IS SIGNED IN
-# ==============================================================================
 
 
 def _claims(token: Optional[str]) -> Dict[str, Any]:
@@ -265,9 +261,7 @@ def note_success() -> None:
             _state.limit = None
 
 
-# ==============================================================================
 # THE SIGN-IN
-# ==============================================================================
 
 
 @dataclass
@@ -397,9 +391,7 @@ async def sign_out() -> bool:
     return revoked
 
 
-# ==============================================================================
 # THE PROVIDER AND ITS MODELS
-# ==============================================================================
 
 
 def provider(transport: Any = None) -> Any:

@@ -15,7 +15,6 @@ written to the audit chain; the tokens never are.
 from __future__ import annotations
 
 import asyncio
-import html
 import logging
 from typing import Any, Dict, Optional
 
@@ -23,16 +22,17 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 from pydantic import BaseModel, Field
 
-from app.api.callback_url import callback_url, desktop_done, return_origin
+from app.api.callback_url import callback_url, return_origin, sign_in_error, sign_in_result
 from app.api.connection_audit import audit_connection
+from app.api.guards import require_admin
 from app.api.shapes import Shape
 from app.core.security import Principal, resolve_principal
-from app.domain.models.identity import RoleEnum
 from app.skills import mcp_oauth
 
 logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api/tools/mcp/oauth", tags=["tools"])
+_ADMIN_ONLY = "Only the owner can sign in to MCP servers."
 
 RETURN_PATH = "/control-plane/tools"
 
@@ -51,11 +51,6 @@ class McpSignIn(Shape):
 
 class McpSignedOut(Shape):
     signed_out: bool
-
-
-def _owner(principal: Principal) -> None:
-    if principal.role != RoleEnum.ADMIN:
-        raise HTTPException(status_code=403, detail="Only the owner can sign in to MCP servers.")
 
 
 def _allowed_server(url: str) -> str:
@@ -93,7 +88,7 @@ async def _refresh() -> None:
 async def mcp_sign_in(
     body: McpSignInRequest, request: Request, principal: Principal = Depends(resolve_principal)
 ) -> Dict[str, Any]:
-    _owner(principal)
+    require_admin(principal, _ADMIN_ONLY)
     server = _allowed_server(body.url)
     # The page's own origin (checked by the origin guard for this POST).
     origin = return_origin(request, body.origin)
@@ -109,21 +104,6 @@ async def mcp_sign_in(
     return {"url": page, "signed_in": mcp_oauth.signed_in(server)}
 
 
-def _page(message: str) -> HTMLResponse:
-    text = html.escape(message)
-    return HTMLResponse(
-        "<!doctype html><meta charset='utf-8'><title>ÆHub · MCP</title>"
-        "<body style='background:#030714;color:#dce6ff;font-family:system-ui;padding:40px'>"
-        f"<p>{text}</p><p>Go back to ÆHub → Tools → MCP. · Torna su ÆHub → STRUMENTI → MCP.</p></body>",
-        status_code=400,
-    )
-
-
-def _back(return_to: str, outcome: str) -> RedirectResponse:
-    separator = "&" if "?" in return_to else "?"
-    return RedirectResponse(f"{return_to}{separator}mcp={outcome}", status_code=303)
-
-
 @router.get("/callback", response_model=None)
 async def mcp_sign_in_callback(
     state: str = Query(default="", max_length=200),
@@ -133,24 +113,24 @@ async def mcp_sign_in_callback(
 ) -> HTMLResponse | RedirectResponse:
     flow = mcp_oauth.flow_of(state)
     if flow is None:
-        return _page("This MCP sign-in has expired or was already used.")
+        return sign_in_error("MCP", "This MCP sign-in has expired or was already used.")
     if error or not code:
         mcp_oauth.refuse(state)
-        return desktop_done("MCP", False) or _back(flow.return_to, "refused")
+        return sign_in_result("MCP", flow.return_to, "refused")
     try:
         used = await mcp_oauth.finish(state, code, iss or None)
     except mcp_oauth.OAuthFailed as exc:
-        return _page(f"The MCP sign-in did not complete: {exc}")
+        return sign_in_error("MCP", f"The MCP sign-in did not complete: {exc}")
     await asyncio.to_thread(_audit, used.owner_id, used.workspace_id, "sign_in", used.server_url)
     await _refresh()
-    return desktop_done("MCP", True) or _back(used.return_to, "signed_in")
+    return sign_in_result("MCP", used.return_to, "signed_in")
 
 
 @router.delete("", response_model=McpSignedOut)
 async def mcp_sign_out(
     url: str = Query(min_length=1, max_length=2000), principal: Principal = Depends(resolve_principal)
 ) -> Dict[str, Any]:
-    _owner(principal)
+    require_admin(principal, _ADMIN_ONLY)
     from app.skills.mcp_bridge import is_mcp_server_allowed
 
     # A server left out of the allowlist can still be signed out of.

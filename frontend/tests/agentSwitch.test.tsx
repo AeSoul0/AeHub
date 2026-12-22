@@ -8,7 +8,6 @@
  * waits for, and the card goes.
  */
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import React from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import Nucleo from "@/components/nucleo/Nucleo";
@@ -16,15 +15,7 @@ import { chooseLanguage } from "@/lib/i18n";
 import { isAgentShortcut, readAgentOn, saveAgentOn } from "@/lib/nucleo/agentSwitch";
 
 import { FakeEventSource, installEventSource } from "./helpers";
-
-const LIMITS = {
-    max_run_cost: 2,
-    max_run_seconds: 900,
-    max_failed_tool_calls: 10,
-    max_files_modified: 20,
-    max_subagents: 3,
-    monthly_budget: 30,
-};
+import { jsonReply, stubNucleoRoutes } from "./runFixtures";
 
 const QUESTION =
     "Per questa richiesta servono gli agenti: ha più passi. Li attivo solo per questa? Rispondi sì o no.";
@@ -32,26 +23,14 @@ const QUESTION =
 function stubEngine() {
     const asked: FormData[] = [];
     const answers: ((body: unknown) => void)[] = [];
-    vi.stubGlobal(
-        "fetch",
-        vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-            const url = new URL(String(input));
-            const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200 });
-            if (url.pathname === "/api/orchestrator/ask") {
-                asked.push(init?.body as FormData);
-                return new Promise<Response>((resolve) =>
-                    answers.push((body) => resolve(json(body)))
-                );
-            }
-            if (url.pathname === "/api/runs/live") {
-                return json({ halted: false, halt_reason: null, limits: LIMITS, runs: [] });
-            }
-            if (url.pathname === "/api/runs/stats") {
-                return json({ budget: { month_spent: 0, monthly_budget: 2 } });
-            }
-            return json([]);
-        })
-    );
+    stubNucleoRoutes({
+        "/api/orchestrator/ask": (requestBody) => {
+            asked.push(requestBody as FormData);
+            return new Promise<Response>((resolve) =>
+                answers.push((body) => resolve(jsonReply(body)))
+            );
+        },
+    });
     return { asked, answers };
 }
 

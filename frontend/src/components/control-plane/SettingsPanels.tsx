@@ -4,9 +4,10 @@
  * F4): configuration issues, which keys are set (never their values), and
  * the price table for routed models and the provider rates available for them.
  */
-import React, { useState } from "react";
+import { useState } from "react";
 
 import styles from "@/components/control-plane/control.module.css";
+import DataTable from "./DataTable";
 import providerStyles from "./providers.module.css";
 import forms from "@/components/control-plane/forms.module.css";
 import Badge from "@/components/ui/Badge";
@@ -216,48 +217,38 @@ export function PriceTable({
                 onSave(rows);
             }}
         >
-            <div className={styles.tableWrap}>
-                <table className={styles.table}>
-                    <thead>
-                        <tr>
-                            <th>{t.model}</th>
-                            <th>{t.inputPrice}</th>
-                            <th>{t.outputPrice}</th>
-                            <th>{t.inUse}</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        {models.map((entry) => (
-                            <tr key={entry.model}>
-                                <td>
-                                    <span className={styles.mono}>{entry.model}</span>
-                                    {/* Where the price comes from is in the In use column. */}
-                                    <span className={styles.sub}>{entry.roles.join(", ")}</span>
+            <DataTable headings={[t.model, t.inputPrice, t.outputPrice, t.inUse]}>
+                <tbody>
+                    {models.map((entry) => (
+                        <tr key={entry.model}>
+                            <td>
+                                <span className={styles.mono}>{entry.model}</span>
+                                {/* Where the price comes from is in the In use column. */}
+                                <span className={styles.sub}>{entry.roles.join(", ")}</span>
+                            </td>
+                            {(["input", "output"] as const).map((side) => (
+                                <td key={side}>
+                                    <input
+                                        aria-label={t.priceOf(side, entry.model)}
+                                        inputMode="decimal"
+                                        value={rows[entry.model]?.[side] ?? ""}
+                                        placeholder={
+                                            entry.catalog_price?.[side] == null
+                                                ? ""
+                                                : String(entry.catalog_price[side])
+                                        }
+                                        onChange={(event) =>
+                                            update(entry.model, side, event.target.value)
+                                        }
+                                        className={`${forms.input} ${styles.narrow}`}
+                                    />
                                 </td>
-                                {(["input", "output"] as const).map((side) => (
-                                    <td key={side}>
-                                        <input
-                                            aria-label={t.priceOf(side, entry.model)}
-                                            inputMode="decimal"
-                                            value={rows[entry.model]?.[side] ?? ""}
-                                            placeholder={
-                                                entry.catalog_price?.[side] == null
-                                                    ? ""
-                                                    : String(entry.catalog_price[side])
-                                            }
-                                            onChange={(event) =>
-                                                update(entry.model, side, event.target.value)
-                                            }
-                                            className={`${forms.input} ${styles.narrow}`}
-                                        />
-                                    </td>
-                                ))}
-                                <td>{priceInUse(entry.price, t)}</td>
-                            </tr>
-                        ))}
-                    </tbody>
-                </table>
-            </div>
+                            ))}
+                            <td>{priceInUse(entry.price, t)}</td>
+                        </tr>
+                    ))}
+                </tbody>
+            </DataTable>
             <div className={styles.row}>
                 <Button type="submit" disabled={busy || !complete} variant="go">
                     {t.savePrices}

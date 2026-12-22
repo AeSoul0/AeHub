@@ -6,8 +6,6 @@
  */
 "use client";
 
-import React from "react";
-
 import styles from "@/components/control-plane/control.module.css";
 
 export function FieldError({ errors, name }: { errors: Record<string, string>; name: string }) {

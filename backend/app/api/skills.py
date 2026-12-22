@@ -21,12 +21,13 @@ from typing import Any, Dict, Optional
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
+from app.api.guards import require_admin
 from app.api.tool_shapes import ImportedSkill, ImportedSkillDetail, ImportedSkills, SkillImported, SkillRemoved
 from app.core.security import Principal, resolve_principal
-from app.domain.models.identity import RoleEnum
 from app.skills.skill_md import MAX_SKILL_CHARS
 
 router = APIRouter(prefix="/api/skills", tags=["skills"])
+_ADMIN_ONLY = "Only an admin can change skills."
 
 
 class SkillImport(BaseModel):
@@ -39,11 +40,6 @@ class SkillImport(BaseModel):
 
 class SkillUpdate(BaseModel):
     enabled: bool
-
-
-def _require_admin(principal: Principal) -> None:
-    if principal.role != RoleEnum.ADMIN:
-        raise HTTPException(status_code=403, detail="Only an admin can change skills.")
 
 
 @router.get("", response_model=ImportedSkills)
@@ -82,7 +78,7 @@ async def import_skill(request: SkillImport, principal: Principal = Depends(reso
     from app.skills import imported_skills
     from app.skills.skill_md import SkillFetchError, SkillFormatError, fetch_skill_md, parse_skill_md
 
-    _require_admin(principal)
+    require_admin(principal, _ADMIN_ONLY)
 
     url = (request.url or "").strip()
     content = request.content
@@ -123,7 +119,7 @@ async def update_skill(
     from app.core.db import SessionLocal
     from app.skills.imported_skills import set_skill_enabled, skill_record
 
-    _require_admin(principal)
+    require_admin(principal, _ADMIN_ONLY)
 
     with SessionLocal() as db:
         row = set_skill_enabled(
@@ -141,7 +137,7 @@ async def remove_skill(skill_id: str, principal: Principal = Depends(resolve_pri
     from app.core.db import SessionLocal
     from app.skills.imported_skills import delete_skill
 
-    _require_admin(principal)
+    require_admin(principal, _ADMIN_ONLY)
 
     with SessionLocal() as db:
         if not delete_skill(db, skill_id[:32], principal_id=principal.id, workspace_id=principal.workspace_id):

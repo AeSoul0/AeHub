@@ -17,6 +17,7 @@ numpy, written as an ONNX graph with input [1, 16, 96] and output [1, 1].
 
 train_aurora.py uses these with Piper voices to make the samples.
 """
+
 from __future__ import annotations
 
 from dataclasses import dataclass, field
@@ -75,7 +76,11 @@ class FeatureStream:
             self.context = data[-MEL_CONTEXT:]
             raw = np.asarray(self.mel_model(data), dtype=np.float32).reshape(-1, MEL_BINS)
             self.frames = np.concatenate([self.frames, raw / 10 + 2])[-MEL_WINDOW:]
-            out.append(np.asarray(self.embed_model(self.frames.reshape(1, MEL_WINDOW, MEL_BINS, 1)), dtype=np.float32).reshape(EMBEDDING))
+            out.append(
+                np.asarray(self.embed_model(self.frames.reshape(1, MEL_WINDOW, MEL_BINS, 1)), dtype=np.float32).reshape(
+                    EMBEDDING
+                )
+            )
         return out
 
 
@@ -110,9 +115,7 @@ def onnx_models(mel_path: str, embed_path: str):
     return run(mel_path), run(embed_path)
 
 
-# ==============================================================================
 # THE WORD MODEL
-# ==============================================================================
 
 
 def _sigmoid(x: np.ndarray) -> np.ndarray:
@@ -192,9 +195,7 @@ class WordModel:
         import onnx
         from onnx import TensorProto, helper, numpy_helper
 
-        nodes = [
-            helper.make_node("Reshape", ["input", "shape"], ["flat"]),
-        ]
+        nodes = [helper.make_node("Reshape", ["input", "shape"], ["flat"])]
         initializers = [numpy_helper.from_array(np.array([-1, FEATURES * EMBEDDING], dtype=np.int64), "shape")]
         previous = "flat"
         last = len(self.layers) // 2 - 1
@@ -224,9 +225,7 @@ class WordModel:
         onnx.save(model, path)
 
 
-# ==============================================================================
 # THE MEASURES
-# ==============================================================================
 
 
 def recall(clip_scores: Sequence[np.ndarray], threshold: float) -> float:

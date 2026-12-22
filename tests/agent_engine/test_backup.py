@@ -138,7 +138,9 @@ def test_the_routes_need_the_owner_and_a_confirmation(engine, monkeypatch):
 
     files = {"file": ("b.aehub", made.content)}
     assert client.post("/api/system/backup/restore", files=files, data={"passphrase": PASSPHRASE}).status_code == 428
-    wrong = client.post("/api/system/backup/restore", files=files, data={"passphrase": "sbagliata sbagliata", "confirm": "true"})
+    wrong = client.post(
+        "/api/system/backup/restore", files=files, data={"passphrase": "sbagliata sbagliata", "confirm": "true"}
+    )
     assert wrong.status_code == 422
     done = client.post("/api/system/backup/restore", files=files, data={"passphrase": PASSPHRASE, "confirm": "true"})
     assert done.status_code == 200 and done.json()["tables"]["app_settings"] == 1

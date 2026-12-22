@@ -6,61 +6,22 @@
  */
 import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import React from "react";
 import { beforeEach, describe, expect, it } from "vitest";
 
 import Nucleo from "@/components/nucleo/Nucleo";
 import { chooseLanguage } from "@/lib/i18n";
 
 import { installEventSource, stubFetch } from "./helpers";
+import { idleRoutes, pendingApproval } from "./runFixtures";
 
 beforeEach(() => chooseLanguage("it"));
 
-const PENDING = [
-    {
-        id: "ap-1",
-        run_id: "run-1",
-        session_id: "s",
-        tool: "home_unlock",
-        risk: "high",
-        arguments_hash: "abc",
-        arguments: { door: "ingresso" },
-        requested_by: "u",
-        requested_at: "2026-10-24T10:00:00",
-        expires_at: "2999-01-01T00:00:00",
-        workspace_id: "w1",
-        decision: null,
-        decided_by: null,
-        decided_at: null,
-    },
-];
-
 function routes(pending: () => unknown[]) {
     return stubFetch({
-        "GET /api/approvals": () => ({ status: 200, body: pending() }),
-        "GET /api/documents": () => ({ status: 200, body: { files: [] } }),
-        "GET /api/runs/stats": () => ({
-            status: 200,
-            body: { budget: { month_spent: 0, monthly_budget: 2 } },
-        }),
-        "GET /api/runs/live": () => ({
-            status: 200,
-            body: {
-                halted: false,
-                halt_reason: null,
-                runs: [],
-                limits: {
-                    max_run_cost: 2,
-                    max_run_seconds: 900,
-                    max_failed_tool_calls: 10,
-                    max_files_modified: 20,
-                    max_subagents: 3,
-                    monthly_budget: 30,
-                },
-            },
-        }),
+        ...idleRoutes(),
+        "GET /api/approvals": () => ({ body: pending() }),
+        "GET /api/documents": () => ({ body: { files: [] } }),
         "POST /api/approvals/ap-1": () => ({
-            status: 200,
             body: { id: "ap-1", decision: "allow" },
         }),
     });
@@ -80,7 +41,7 @@ function focusedName(): string {
 describe("the Nucleo by keyboard", () => {
     it("reaches every control with Tab and decides an approval with Enter", async () => {
         const Source = installEventSource();
-        let pending: unknown[] = PENDING;
+        let pending: unknown[] = pendingApproval();
         const fetch = routes(() => pending);
         const user = userEvent.setup();
 

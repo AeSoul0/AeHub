@@ -66,9 +66,7 @@ def _when(item: Dict[str, Any]) -> str:
         return value
 
 
-# ==============================================================================
 # CALENDAR
-# ==============================================================================
 
 
 async def list_events(days: float = 7, query: str = "", now: Optional[datetime] = None) -> List[Dict[str, str]]:
@@ -135,9 +133,7 @@ async def create_event(**fields: Any) -> Dict[str, str]:
     }
 
 
-# ==============================================================================
 # GMAIL
-# ==============================================================================
 
 
 def _headers(payload: Dict[str, Any]) -> Dict[str, str]:

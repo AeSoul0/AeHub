@@ -201,7 +201,7 @@
     outline: 1px solid var(--ice);
     outline-offset: 2px;
 }
-.historyList {
+.panelList {
     list-style: none;
     margin: 0;
     padding: 0 4px 0 0;

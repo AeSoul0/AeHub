@@ -28,11 +28,9 @@ if TYPE_CHECKING:
     from playwright.async_api import Route, WebSocketRoute
 
 from app.core.security import Permission
-from app.skills.base import BaseSkill, RiskLevel, SkillMetadata, ToolMetadata
+from app.skills.base import BaseSkill, BuiltinSkill, RiskLevel, SkillMetadata, ToolMetadata, object_schema, tool_map
 
-# ==============================================================================
 # BROWSER TOOL
-# ==============================================================================
 
 
 logger = logging.getLogger(__name__)
@@ -159,9 +157,7 @@ async def browse_and_extract(url: str) -> str:
         return f"Browser Error: {exc}"
 
 
-# ==============================================================================
 # BROWSER SKILL
-# ==============================================================================
 
 
 def browser_available() -> bool:
@@ -173,21 +169,16 @@ def browser_available() -> bool:
     return importlib.util.find_spec("playwright") is not None
 
 
-class BrowserSkill(BaseSkill):
+class BrowserSkill(BuiltinSkill):
     """
     Provides controlled browser navigation and rendered page extraction.
     """
 
-    @property
-    def metadata(self) -> SkillMetadata:
-        """
-        Return the browser skill metadata.
-        """
-        return SkillMetadata(
-            name="browser_automation",
-            description=("Provides controlled browser navigation and extraction of rendered web page content."),
-            version="1.0.0",
-        )
+    _definition = SkillMetadata(
+        name="browser_automation",
+        description="Provides controlled browser navigation and extraction of rendered web page content.",
+        version="1.0.0",
+    )
 
     @property
     def tools(self) -> List[Callable[..., Any]]:
@@ -202,8 +193,8 @@ class BrowserSkill(BaseSkill):
         """
         if not browser_available():
             return {}
-        return {
-            "browse_and_extract": ToolMetadata(
+        return tool_map(
+            ToolMetadata(
                 name="browse_and_extract",
                 examples=[
                     "apri il sito",
@@ -227,17 +218,12 @@ class BrowserSkill(BaseSkill):
                 max_output=10_000,
                 max_cost=0.0,
                 idempotent=True,
-                input_schema={
-                    "type": "object",
-                    "properties": {"url": {"type": "string", "format": "uri"}},
-                    "required": ["url"],
-                    "additionalProperties": False,
-                },
+                input_schema=object_schema({"url": {"type": "string", "format": "uri"}}, ["url"]),
                 output_schema={"type": "string"},
                 sandbox_profile="browser",
                 audit_policy="standard",
             )
-        }
+        )
 
 
 def get_skill() -> BaseSkill:

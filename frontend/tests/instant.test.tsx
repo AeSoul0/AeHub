@@ -3,7 +3,6 @@
  * @description Instant commands (V1, ADR-035): the Nucleo marks a reply that came without the model, and Settings edits the app list row by row.
  */
 import { fireEvent, render, screen, within } from "@testing-library/react";
-import React from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import AppListEditor, { appRows, splitArgs } from "@/components/control-plane/AppListEditor";
@@ -12,29 +11,13 @@ import Nucleo from "@/components/nucleo/Nucleo";
 import { chooseLanguage } from "@/lib/i18n";
 
 import { installEventSource, stubFetch } from "./helpers";
-
-const LIMITS = {
-    max_run_cost: 2,
-    max_run_seconds: 900,
-    max_failed_tool_calls: 10,
-    max_files_modified: 20,
-    max_subagents: 3,
-    monthly_budget: 30,
-};
+import { idleRoutes } from "./runFixtures";
 
 function nucleo(reply: Record<string, unknown>) {
     installEventSource();
     stubFetch({
-        "GET /api/approvals": () => ({ status: 200, body: [] }),
-        "GET /api/runs/stats": () => ({
-            status: 200,
-            body: { budget: { month_spent: 0, monthly_budget: 2 } },
-        }),
-        "GET /api/runs/live": () => ({
-            status: 200,
-            body: { halted: false, halt_reason: null, limits: LIMITS, runs: [] },
-        }),
-        "POST /api/orchestrator/ask": () => ({ status: 200, body: reply }),
+        ...idleRoutes(),
+        "POST /api/orchestrator/ask": () => ({ body: reply }),
     });
     render(<Nucleo />);
 }
@@ -141,7 +124,6 @@ describe("finding the installed apps (ADR-093)", () => {
     it("adds an installed app to the list with its shortcut, and looks again on request", async () => {
         const fetchMock = stubFetch({
             "GET /api/tools/installed-apps": () => ({
-                status: 200,
                 body: {
                     available: true,
                     apps: [
@@ -177,7 +159,6 @@ describe("finding the installed apps (ADR-093)", () => {
     it("says when ÆHub cannot see the computer's apps", async () => {
         stubFetch({
             "GET /api/tools/installed-apps": () => ({
-                status: 200,
                 body: { available: false, apps: [] },
             }),
         });

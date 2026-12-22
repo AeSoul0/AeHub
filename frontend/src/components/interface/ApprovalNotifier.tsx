@@ -23,6 +23,7 @@ import type { ControlEvent } from "@/lib/api/events";
 import type { Schemas } from "@/lib/api/types";
 import { catalog, useLanguage } from "@/lib/i18n";
 import { notifyState, showsApprovals, titleWithCount, wouldMiss } from "@/lib/notify";
+import { useLatest } from "@/lib/usePolling";
 
 const BODY_LIMIT = 180;
 
@@ -68,13 +69,8 @@ export function useApprovalNotices(): {
     const lang = useLanguage();
     const [count, setCount] = useState(0);
     const shown = useRef(new Map<string, Notification>());
-    const where = useRef(pathname);
-    const langRef = useRef(lang);
-
-    useEffect(() => {
-        where.current = pathname;
-        langRef.current = lang;
-    });
+    const where = useLatest(pathname);
+    const langRef = useLatest(lang);
 
     const pending = useCallback(async (): Promise<ApprovalRequest[] | null> => {
         try {
@@ -138,7 +134,7 @@ export function useApprovalNotices(): {
                 }
             }
         },
-        [pending, close]
+        [pending, close, where, langRef]
     );
 
     const onEvent = useCallback(

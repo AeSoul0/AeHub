@@ -8,7 +8,7 @@
  */
 "use client";
 
-import React, { useState } from "react";
+import { useState } from "react";
 
 import { attachmentNames, type QueuedMessage } from "@/lib/nucleo/queue";
 import { catalog, useText } from "@/lib/i18n";

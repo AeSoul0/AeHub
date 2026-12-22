@@ -54,9 +54,7 @@ from app.skills import system_skill
 CALCULATOR = "Microsoft.WindowsCalculator_8wekyb3d8bbwe!App"
 WHATSAPP = "5319275A.WhatsAppDesktop_cv1g1gvanyjgm!App"
 
-# ==============================================================================
 # KNOWN FOLDERS
-# ==============================================================================
 
 
 def test_windows_uses_the_folder_windows_reports_onedrive_included(monkeypatch, tmp_path):
@@ -128,9 +126,7 @@ def test_an_unknown_folder_is_refused():
         apps_module.folder_path("system32", platform="win32")
 
 
-# ==============================================================================
 # MICROSOFT STORE APPS
-# ==============================================================================
 
 
 def _powershell_answers(monkeypatch, stdout: Any = None, error: Exception | None = None) -> List[List[str]]:
@@ -162,7 +158,9 @@ def test_store_apps_keep_only_packaged_app_ids(monkeypatch):
 
 
 def test_one_store_app_is_an_object_not_a_list(monkeypatch):
-    _powershell_answers(monkeypatch, json.dumps({"Name": "Foto", "AppID": "Microsoft.Windows.Photos_8wekyb3d8bbwe!App"}).encode())
+    _powershell_answers(
+        monkeypatch, json.dumps({"Name": "Foto", "AppID": "Microsoft.Windows.Photos_8wekyb3d8bbwe!App"}).encode()
+    )
     assert store_apps() == [("Foto", "Microsoft.Windows.Photos_8wekyb3d8bbwe!App")]
 
 
@@ -211,9 +209,7 @@ def test_a_store_app_opens_through_the_shell_on_windows_only(monkeypatch):
         open_installed(InstalledApp("Calcolatrice", STORE_PREFIX + CALCULATOR))
 
 
-# ==============================================================================
 # VOLUME LEVELS AND DURATIONS
-# ==============================================================================
 
 
 @pytest.mark.parametrize(
@@ -236,7 +232,9 @@ def test_a_volume_level_is_instant(sentence, level, language):
     )  # fmt: skip
 
 
-@pytest.mark.parametrize("sentence", ["volume 101", "volume 1000", "volume -5", "volume al 40 e apri spotify", "volume 4 0"])
+@pytest.mark.parametrize(
+    "sentence", ["volume 101", "volume 1000", "volume -5", "volume al 40 e apri spotify", "volume 4 0"]
+)
 def test_a_wrong_level_goes_to_the_engine(sentence):
     command = match(sentence)
     assert command is None or command.arguments.get("action") != "set_volume", sentence
@@ -266,8 +264,7 @@ def test_terminal_levels_and_durations(line, said):
 
 
 @pytest.mark.parametrize(
-    "line, minutes",
-    [("timer 1h30m", 90.0), ("timer 45s", 0.75), ("timer 1h30m15s", 90.25), ("timer 2h", 120.0)],
+    "line, minutes", [("timer 1h30m", 90.0), ("timer 45s", 0.75), ("timer 1h30m15s", 90.25), ("timer 2h", 120.0)]
 )
 def test_a_duration_starts_the_right_timer(line, minutes):
     said = terminal_sentence(line, "it")
@@ -319,9 +316,7 @@ def test_the_tool_schema_takes_a_level(monkeypatch):
     assert schema["required"] == ["action"]
 
 
-# ==============================================================================
 # /APPS
-# ==============================================================================
 
 
 @pytest.fixture

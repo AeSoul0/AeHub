@@ -12,9 +12,7 @@
  * FormData and binary request bodies.
  */
 
-// ============================================================================
 // API CONFIGURATION
-// ============================================================================
 
 // The desktop app serves this frontend from the API's own origin (M14), on
 // a port chosen at every start: there the base is wherever the page is.
@@ -25,17 +23,13 @@ export const API_BASE_URL =
         ? window.location.origin
         : process.env.NEXT_PUBLIC_API_URL || process.env.API_URL || "http://127.0.0.1:3002";
 
-// ============================================================================
 // REQUEST TYPES
-// ============================================================================
 
 export interface ApiClientOptions extends RequestInit {
     params?: Record<string, string | number | boolean>;
 }
 
-// ============================================================================
 // CORE HTTP CLIENT
-// ============================================================================
 
 /**
  * Executes an HTTP request against the configured backend.
@@ -71,9 +65,7 @@ export async function fetchApi(
     });
 }
 
-// ============================================================================
 // ERRORS
-// ============================================================================
 
 /**
  * A non-2xx response. `status` lets callers tell an expired session (401)
@@ -121,9 +113,7 @@ async function raiseForStatus(response: Response): Promise<void> {
     throw new ApiError(response.status, message, errors);
 }
 
-// ============================================================================
 // JSON HELPERS
-// ============================================================================
 
 async function checkedResponse(endpoint: string, options: ApiClientOptions): Promise<Response> {
     const response = await fetchApi(endpoint, options);

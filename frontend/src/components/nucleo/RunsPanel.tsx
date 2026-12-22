@@ -7,8 +7,9 @@
 "use client";
 
 import Link from "next/link";
-import React, { useEffect, useState } from "react";
+import { useState } from "react";
 
+import RunMeters from "@/components/control-plane/RunMeters";
 import { runHref } from "@/lib/routes";
 import { estimateLine } from "@/lib/nucleo/estimate";
 import { meters, offset, usd } from "@/lib/nucleo/runMeters";
@@ -18,6 +19,7 @@ import { canStop, isEnded, ordered, STATUS_LABELS } from "@/lib/nucleo/runs";
 import styles from "./runs.module.css";
 import stream from "./stream.module.css";
 import { catalog, useLanguage } from "@/lib/i18n";
+import { useClock } from "@/lib/useClock";
 
 const TEXT = catalog("RunsPanel.TEXT", {
     en: {
@@ -64,20 +66,6 @@ const TEXT = catalog("RunsPanel.TEXT", {
 
 const short = (id: string) => id.slice(0, 4);
 
-/** Re-render once a second while a run's clock is running. */
-function useClock(ticking: boolean): number {
-    const [now, setNow] = useState(() => Date.now());
-    useEffect(() => {
-        if (!ticking) {
-            return;
-        }
-        const timer = setInterval(() => setNow(Date.now()), 1000);
-        return () => clearInterval(timer);
-    }, [ticking]);
-    // Only a running clock reads the time, so a stale value is harmless.
-    return now;
-}
-
 export default function RunsPanel({
     state,
     onStop,
@@ -88,7 +76,7 @@ export default function RunsPanel({
     const lang = useLanguage();
     const t = TEXT[lang];
     const runs = ordered(state.runs);
-    const now = useClock(
+    const [now] = useClock(
         runs.some((run) => run.status === "running" || run.status === "cancelling")
     );
     // The newest run opens its timeline; the others on request.
@@ -169,17 +157,11 @@ export default function RunsPanel({
                             </div>
                         )}
 
-                        <ul className={styles.meters} aria-label={t.limits(short(run.id))}>
-                            {meters(run, state.limits, now, lang).map((item) => (
-                                <li key={item.key} data-level={item.level}>
-                                    <span>{item.label}</span>
-                                    <span className={styles.bar2} aria-hidden="true">
-                                        <i style={{ width: `${item.ratio * 100}%` }} />
-                                    </span>
-                                    <span className={styles.meterText}>{item.text}</span>
-                                </li>
-                            ))}
-                        </ul>
+                        <RunMeters
+                            compact
+                            label={t.limits(short(run.id))}
+                            items={meters(run, state.limits, now, lang)}
+                        />
 
                         <div className={styles.row}>
                             {canStop(run) && (

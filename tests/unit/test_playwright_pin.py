@@ -26,7 +26,9 @@ def _pin(requirements: str) -> str:
 def test_docker_and_the_desktop_app_pin_the_same_playwright():
     assert _pin("requirements-browser.txt") == _pin("requirements-desktop.txt")
     # Not in the base requirements: an image without the browser leaves it out.
-    assert "playwright" not in (BACKEND / "requirements.txt").read_text(encoding="utf-8").lower().split("# playwright")[0]
+    assert (
+        "playwright" not in (BACKEND / "requirements.txt").read_text(encoding="utf-8").lower().split("# playwright")[0]
+    )
 
 
 def test_the_image_installs_the_browser_of_its_pin_only_when_asked():

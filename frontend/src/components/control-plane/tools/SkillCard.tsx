@@ -7,7 +7,6 @@
 "use client";
 
 import Link from "next/link";
-import React from "react";
 
 import common from "@/components/control-plane/control.module.css";
 import styles from "@/components/control-plane/forms.module.css";

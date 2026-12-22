@@ -143,6 +143,13 @@ def user_messages() -> Iterator[Tuple[str, str]]:
         if relative.startswith("desktop/"):
             continue
         tree = ast.parse(path.read_text(encoding="utf-8"))
+        constants = {
+            target.id: stmt.value
+            for stmt in tree.body
+            if isinstance(stmt, ast.Assign)
+            for target in stmt.targets
+            if isinstance(target, ast.Name) and target.id.isupper()
+        }
         for node in ast.walk(tree):
             if isinstance(node, ast.FunctionDef) and node.name == "_check_value":
                 for inner in ast.walk(node):
@@ -178,6 +185,9 @@ def user_messages() -> Iterator[Tuple[str, str]]:
                 for keyword in node.keywords:
                     if keyword.arg == "detail":
                         found += _template(keyword.value)
+            elif name == "require_admin" and len(node.args) == 2:
+                detail = node.args[1]
+                found += _template(constants.get(detail.id, detail) if isinstance(detail, ast.Name) else detail)
             elif name == "sign_in" and relative.startswith("api/"):
                 # The CLI login routes pass the 403 and 404 details to plan_login.
                 for keyword in node.keywords:
@@ -226,13 +236,13 @@ def _shown(template: str) -> str:
     return _FIELD.sub("{…}", template)
 
 
-# ==============================================================================
 # EVERY MESSAGE HAS ITS ITALIAN VERSION
-# ==============================================================================
 
 
 def test_the_scan_finds_the_messages():
     found = {_shown(text) for _, text in user_messages()}
+    assert "Only an admin can change settings." in found
+    assert "Only the owner can see the trash." in found
     assert "Only the owner can sign Claude Code in." in found
     assert "The Antigravity CLI is not installed." in found
     assert "Vibe is not installed." in found
@@ -264,9 +274,7 @@ def test_both_versions_have_the_same_values():
         assert sorted(messages.fields(english)) == sorted(messages.fields(italian)), english
 
 
-# ==============================================================================
 # THE TRANSLATION
-# ==============================================================================
 
 
 def test_english_stays_english():
@@ -304,9 +312,7 @@ def test_the_language_of_the_interface_is_the_default(monkeypatch):
     assert translate("Skill not found.") == "Skill non trovata."
 
 
-# ==============================================================================
 # WHERE THE MESSAGES LEAVE
-# ==============================================================================
 
 
 @pytest.fixture

@@ -6,7 +6,7 @@
  */
 import { catalog, type Lang, localeOf } from "@/lib/i18n";
 import { type RunLimits, type Step, TICKING, type TrackedRun } from "@/lib/nucleo/runTypes";
-import { parseTime } from "@/lib/time";
+import { formatTime } from "@/lib/time";
 
 /** Seconds the run has been executing, ticking while it runs. */
 export function elapsedSeconds(run: TrackedRun, now: number): number {
@@ -24,18 +24,7 @@ export function duration(seconds: number): string {
 
 /** A backend timestamp (naive UTC) in local time: "25/10, 17:38". */
 export function localTime(timestamp: string | null | undefined, lang: Lang = "en"): string {
-    if (!timestamp) {
-        return "-";
-    }
-    const parsed = parseTime(timestamp);
-    return Number.isNaN(parsed)
-        ? timestamp
-        : new Date(parsed).toLocaleString(localeOf(lang), {
-              day: "2-digit",
-              month: "2-digit",
-              hour: "2-digit",
-              minute: "2-digit",
-          });
+    return formatTime(timestamp, localeOf(lang));
 }
 
 export const usd = (value: number) => `$${value.toFixed(value >= 1 ? 2 : 4)}`;

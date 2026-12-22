@@ -13,12 +13,12 @@ from __future__ import annotations
 
 import asyncio
 import json
-import os
 import sys
 from pathlib import Path
-from typing import Any, Dict, List
+from typing import Any, Dict
 
 import pytest
+from plan_cli import CLOCK, WINDOWS, ask, cli_source, clock_params, fake_program, seen, streamed_greeting
 from pydantic_ai.direct import model_request, model_request_stream
 from pydantic_ai.messages import (
     BinaryContent,
@@ -29,8 +29,6 @@ from pydantic_ai.messages import (
     ToolReturnPart,
     UserPromptPart,
 )
-from pydantic_ai.models import ModelRequestParameters
-from pydantic_ai.tools import ToolDefinition
 
 from app.agent_engine.adapters import claude_code as adapter
 from app.agent_engine.adapters import claude_code_tools
@@ -39,26 +37,10 @@ from app.agent_engine.catalog import _mistral, provider_models
 from app.api import claude_code as claude_code_api
 from app.llm_config import claude_code, pricing, provider_limits
 
-WINDOWS = os.name == "nt"
-TOOL = ToolDefinition(
-    name="read_clock",
-    description="Read the clock.",
-    parameters_json_schema={"type": "object", "properties": {"zone": {"type": "string"}}},
-)
-
 # What the fake does on a turn, by the word in the conversation.
-FAKE = r"""
-import json
-import os
-import sys
-import time
-from pathlib import Path
-
-HERE = Path(__file__).resolve().parent
-args = sys.argv[1:]
-if args[:1] == ["--version"]:
-    print("2.1.346 (Claude Code)")
-    sys.exit(0)
+FAKE = cli_source(
+    "2.1.346 (Claude Code)",
+    r"""
 if args[:2] == ["auth", "status"]:
     print((HERE / "status.txt").read_text(encoding="utf-8"))
     sys.exit(0)
@@ -114,28 +96,20 @@ for piece in ("Hello ", "from the plan."):
 out({"type": "assistant", "message": {"content": [{"type": "text", "text": "Hello from the plan."}]}})
 out({"type": "result", "subtype": "success", "is_error": False,
      "usage": {"input_tokens": 30, "cache_read_input_tokens": 70, "output_tokens": 5}})
-"""
+""",
+)
 
 
-def fake_program(folder: Path, status: Dict[str, Any]) -> Path:
-    folder.mkdir(parents=True, exist_ok=True)
-    script = folder / "fake_claude.py"
-    script.write_text(FAKE, encoding="utf-8")
+def fake_claude(folder: Path, status: Dict[str, Any]) -> Path:
+    program = fake_program(folder, "claude", FAKE)
     (folder / "status.txt").write_text(json.dumps(status), encoding="utf-8")
-    if WINDOWS:
-        program = folder / "claude.cmd"
-        program.write_text(f'@"{sys.executable}" "{script}" %*\r\n', encoding="utf-8")
-    else:
-        program = folder / "claude"
-        program.write_text(f"#!{sys.executable}\n{FAKE}", encoding="utf-8")
-        program.chmod(0o755)
     return program
 
 
 @pytest.fixture
 def fake(tmp_path, monkeypatch):
     claude_code.reset_for_tests()
-    program = fake_program(tmp_path / "bin", {"loggedIn": True, "authMethod": "claude.ai"})
+    program = fake_claude(tmp_path / "bin", {"loggedIn": True, "authMethod": "claude.ai"})
     monkeypatch.setenv(claude_code.PATH_SETTING, str(program))
     monkeypatch.setenv("ANTHROPIC_API_KEY", "test-anthropic-key-not-for-the-plan")
     monkeypatch.setenv("CLAUDECODE", "1")
@@ -144,22 +118,7 @@ def fake(tmp_path, monkeypatch):
     claude_code.reset_for_tests()
 
 
-def seen(folder: Path) -> Dict[str, Any]:
-    value: Dict[str, Any] = json.loads((folder / "seen.json").read_text(encoding="utf-8"))
-    return value
-
-
-def ask(text: str, instructions: str = "Be brief.") -> List[Any]:
-    return [ModelRequest(parts=[UserPromptPart(content=text)], instructions=instructions)]
-
-
-def params() -> ModelRequestParameters:
-    return ModelRequestParameters(function_tools=[TOOL])
-
-
-# ==============================================================================
 # THE PROGRAM AND ITS ENVIRONMENT
-# ==============================================================================
 
 
 def test_the_environment_leaves_out_the_api_keys_and_an_outer_session(monkeypatch):
@@ -186,7 +145,7 @@ def test_the_program_is_found_on_path_or_in_the_installer_folder(tmp_path, monke
 
     # Opened from the Dock or the Start menu, PATH lacks ~/.local/bin: found there anyway.
     local = home / ".local" / "bin"
-    program = fake_program(local, {})
+    program = fake_claude(local, {})
     if WINDOWS:
         program = program.rename(local / "claude.exe")
     assert claude_code.cli_path() == str(program)
@@ -241,15 +200,13 @@ async def test_a_missing_program_is_not_installed(tmp_path, monkeypatch):
     assert (status["installed"], status["plan"], status["error"]) == (False, False, None)
 
 
-# ==============================================================================
 # A TURN
-# ==============================================================================
 
 
 async def test_a_turn_answers_with_the_plan_and_streams_its_words(fake):
     model = adapter.build_model("sonnet", timeout=30)
     assert model.model_name == "claude_code:sonnet"
-    response = await model_request(model, ask("Say hello."), model_request_parameters=params())
+    response = await model_request(model, ask("Say hello."), model_request_parameters=clock_params())
     assert [part.content for part in response.parts if isinstance(part, TextPart)] == ["Hello from the plan."]
     assert (response.usage.input_tokens, response.usage.output_tokens) == (100, 5)
     assert response.usage.cache_read_tokens == 70
@@ -263,19 +220,7 @@ async def test_a_turn_answers_with_the_plan_and_streams_its_words(fake):
     assert args[args.index("--permission-prompts") + 1] == "none"
     assert "--no-session-persistence" in args and "--strict-mcp-config" in args
 
-    pieces: List[str] = []
-    async with model_request_stream(model, ask("Say hello."), model_request_parameters=params()) as stream:
-        async for event in stream:
-            # The first piece starts the part, the next ones extend it.
-            started = getattr(event, "part", None)
-            delta = getattr(getattr(event, "delta", None), "content_delta", None)
-            if type(event).__name__ == "PartStartEvent" and isinstance(started, TextPart):
-                pieces.append(started.content)
-            elif delta:
-                pieces.append(delta)
-        final = stream.get()
-    assert "".join(pieces) == "Hello from the plan."
-    assert isinstance(final, ModelResponse)
+    assert await streamed_greeting(model, clock_params()) == "Hello from the plan."
 
     windows = {window.name: window for window in claude_code.windows()}
     assert set(windows) == {"five_hour"}, "an unknown window is left out"
@@ -285,7 +230,7 @@ async def test_a_turn_answers_with_the_plan_and_streams_its_words(fake):
 
 async def test_the_tool_calls_come_back_once_each_and_never_run_inside(fake):
     model = adapter.build_model("opus", timeout=30)
-    response = await model_request(model, ask("TOOLS please"), model_request_parameters=params())
+    response = await model_request(model, ask("TOOLS please"), model_request_parameters=clock_params())
     calls = [part for part in response.parts if isinstance(part, ToolCallPart)]
     assert [(call.tool_name, call.args, call.tool_call_id) for call in calls] == [
         ("read_clock", {"zone": "Rome"}, "toolu_1"),
@@ -293,7 +238,7 @@ async def test_the_tool_calls_come_back_once_each_and_never_run_inside(fake):
     ]
 
     # Streamed, the calls come at the end, after the words.
-    async with model_request_stream(model, ask("TOOLS please"), model_request_parameters=params()) as stream:
+    async with model_request_stream(model, ask("TOOLS please"), model_request_parameters=clock_params()) as stream:
         async for _ in stream:
             pass
         streamed = stream.get()
@@ -308,7 +253,7 @@ async def test_the_tool_calls_come_back_once_each_and_never_run_inside(fake):
 async def test_a_refused_turn_says_why(fake, word, kind):
     model = adapter.build_model("sonnet", timeout=30)
     with pytest.raises(adapter.ClaudeCodeError) as refused:
-        await model_request(model, ask(word), model_request_parameters=params())
+        await model_request(model, ask(word), model_request_parameters=clock_params())
     assert refused.value.kind == kind
     assert "test-anthropic-key" not in str(refused.value)
     limit = claude_code.status()["limit"]
@@ -350,13 +295,11 @@ def test_the_conversation_is_written_out_with_its_images():
     assert content[1]["type"] == "image" and content[1]["source"]["media_type"] == "image/png"
 
 
-# ==============================================================================
 # THE MCP SERVER THAT LISTS THE TOOLS
-# ==============================================================================
 
 
 def test_the_tool_server_lists_and_never_runs():
-    tools = adapter.mcp_tools([TOOL])
+    tools = adapter.mcp_tools([CLOCK])
     hello = claude_code_tools.answer({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {}}, tools)
     assert hello is not None and hello["result"]["serverInfo"]["name"] == "aehub"
     listed = claude_code_tools.answer({"jsonrpc": "2.0", "id": 2, "method": "tools/list"}, tools)
@@ -368,9 +311,7 @@ def test_the_tool_server_lists_and_never_runs():
     assert claude_code_tools.answer({"jsonrpc": "2.0", "method": "notifications/initialized"}, tools) is None
 
 
-# ==============================================================================
 # SETTINGS, LIMITS, PRICE, CATALOG
-# ==============================================================================
 
 
 async def test_the_limits_show_the_plan_once_signed_in(fake):
@@ -382,6 +323,10 @@ async def test_the_limits_show_the_plan_once_signed_in(fake):
     claude_code.note_rate_limit({"status": "allowed", "rateLimitType": "five_hour", "utilization": 0.5})
     entry = provider_limits._claude_code()
     assert entry is not None and entry.state == "ok" and entry.windows[0].used_percent == 50.0
+    # A sign-in probe reports no quota and must preserve the last turn's window.
+    before = claude_code.status()
+    await claude_code.check(refresh=True)
+    assert claude_code.status() == before
     claude_code.note_failure("limit", "429")
     entry = provider_limits._claude_code()
     assert entry is not None and (entry.state, entry.reason) == ("limited", "claude_limited")
@@ -419,9 +364,7 @@ def test_the_adapters(monkeypatch):
     assert plan._build_model().model_name == "claude_code:sonnet"
 
 
-# ==============================================================================
 # THE SIGN-IN'S TERMINAL
-# ==============================================================================
 
 
 @pytest.mark.skipif(WINDOWS, reason="Linux terminals")
@@ -450,6 +393,6 @@ def test_on_macos_the_terminal_app_runs_it(monkeypatch):
 
 def test_the_login_command_quotes_a_path_with_spaces(tmp_path, monkeypatch):
     folder = tmp_path / "Program Files"
-    program = fake_program(folder, {})
+    program = fake_claude(folder, {})
     monkeypatch.setenv(claude_code.PATH_SETTING, str(program))
     assert claude_code.login_command() == f'"{program}" auth login --claudeai'

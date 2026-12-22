@@ -31,26 +31,11 @@ import time
 from pathlib import Path
 from typing import Any, Dict
 
+import desktop_harness as harness
 import httpx
 import pytest
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-from desktop_harness import (  # noqa: E402 - the folder is put on the path above
-    AVAILABLE,
-    COMMAND,
-    FAKE_LAUNCHER,
-    PG_BIN,
-    Engine,
-    FakeModelServer,
-    configure_models,
-    pg_ctl_status,
-    read_line,
-    require_or_skip_reason,
-    running_engine,
-    wait_for,
-)
-
-pytestmark = pytest.mark.skipif(not AVAILABLE, reason=require_or_skip_reason())
+pytestmark = harness.requires_engine()
 
 # A close may take the API's graceful shutdown (10 s) and Postgres's fast stop.
 CLOSE_SECONDS = 30
@@ -63,19 +48,12 @@ def _frontend(root: Path) -> Path:
     return frontend
 
 
-def _setup(client: httpx.Client) -> None:
-    configure_models(
-        lambda path, body: client.put(path, json=body).json(),
-        lambda path: client.post(path).json(),
-    )
-
-
-def _refused(engine: Engine) -> Dict[str, Any]:
+def _refused(engine: harness.Engine) -> Dict[str, Any]:
     """Start an engine that must refuse: its one JSON line, exit code 1."""
     process = engine.launch()
     assert process.stdout is not None
     try:
-        line = read_line(process.stdout, 120)
+        line = harness.read_line(process.stdout, 120)
         assert process.wait(timeout=60) == 1, line
     finally:
         for pipe in (process.stdin, process.stdout):
@@ -85,69 +63,76 @@ def _refused(engine: Engine) -> Dict[str, Any]:
     return line
 
 
-# ==============================================================================
 # CLOSING AT THE WRONG MOMENT
-# ==============================================================================
 
 
 def test_the_window_closed_while_starting_leaves_nothing_running(tmp_path):
-    with FakeModelServer() as model:
-        engine = Engine(tmp_path, model, _frontend(tmp_path))
+    with harness.FakeModelServer() as model:
+        engine = harness.Engine(tmp_path, model, _frontend(tmp_path))
         engine.process = engine.launch()
         # The owner closes the window at once: the engine finishes starting,
         # sees its stdin closed and stops everything, without a word.
         assert engine.close(timeout=180) < 180
-        assert not pg_ctl_status(engine.data_dir), "Postgres is still running."
+        assert not harness.pg_ctl_status(engine.data_dir), "Postgres is still running."
 
         # The next start is an ordinary one.
-        with running_engine(engine), engine.client() as client:
+        with harness.running_engine(engine), engine.client() as client:
             assert client.get("/api/settings").status_code == 200
 
 
 def test_the_window_closed_while_aurora_is_thinking(tmp_path):
-    with FakeModelServer() as model:
-        engine = Engine(tmp_path, model, _frontend(tmp_path))
-        with running_engine(engine):
+    with harness.FakeModelServer() as model:
+        engine = harness.Engine(tmp_path, model, _frontend(tmp_path))
+        with harness.running_engine(engine):
             with engine.client() as client:
-                _setup(client)
+                harness.onboard_client(client)
                 # The model takes two minutes: the command is still waiting on it.
                 model.delay = 120
                 asked = threading.Thread(target=_ask_quietly, args=(client,), daemon=True)
                 asked.start()
-                wait_for(lambda: model.requests or None, 60, "the model to be asked")
+                harness.wait_for(lambda: model.requests or None, 60, "the model to be asked")
 
                 seconds = engine.close(timeout=CLOSE_SECONDS + 30)
                 assert seconds < CLOSE_SECONDS, f"Closing took {seconds:.1f} s while a command was running."
-                assert not pg_ctl_status(engine.data_dir)
+                assert not harness.pg_ctl_status(engine.data_dir)
                 model.delay = 0
                 asked.join(timeout=30)
 
         # Reopened, the interrupted command is not left "running" for ever.
-        with running_engine(engine), engine.client() as client:
+        with harness.running_engine(engine), engine.client() as client:
             runs = client.get("/api/runs").json()["runs"]
             assert all(run["status"] not in ("running", "waiting_approval") for run in runs), runs
 
 
 def _ask_quietly(client: httpx.Client) -> None:
     try:
-        client.post("/api/orchestrator/ask", data={"text": COMMAND}, timeout=180)
+        client.post("/api/orchestrator/ask", data={"text": harness.COMMAND}, timeout=180)
     except httpx.HTTPError:
         pass  # the engine went away under it: expected
 
 
 def test_the_database_stopping_under_a_running_app(tmp_path):
-    with FakeModelServer() as model:
-        engine = Engine(tmp_path, model, _frontend(tmp_path))
-        with running_engine(engine):
+    with harness.FakeModelServer() as model:
+        engine = harness.Engine(tmp_path, model, _frontend(tmp_path))
+        with harness.running_engine(engine):
             with engine.client() as client:
-                _setup(client)
+                harness.onboard_client(client)
                 assert client.post("/api/memory", json={"content": "Kept through a database crash."}).status_code == 201
 
                 # Postgres dies (a crash, an antivirus, the owner in Task Manager).
                 stop = subprocess.run(
-                    [str(PG_BIN / ("pg_ctl.exe" if sys.platform == "win32" else "pg_ctl")),
-                     "stop", "-D", str(engine.data_dir / "pgdata"), "-m", "immediate", "-w"],
-                    capture_output=True, text=True, check=False,
+                    [
+                        str(harness.PG_BIN / ("pg_ctl.exe" if sys.platform == "win32" else "pg_ctl")),
+                        "stop",
+                        "-D",
+                        str(engine.data_dir / "pgdata"),
+                        "-m",
+                        "immediate",
+                        "-w",
+                    ],
+                    capture_output=True,
+                    text=True,
+                    check=False,
                 )
                 assert stop.returncode == 0, stop.stderr
 
@@ -162,14 +147,12 @@ def test_the_database_stopping_under_a_running_app(tmp_path):
             assert engine.close() < CLOSE_SECONDS
 
         # Next start: Postgres recovers from its log; nothing written is lost.
-        with running_engine(engine), engine.client() as client:
+        with harness.running_engine(engine), engine.client() as client:
             memories = [item["content"] for item in client.get("/api/memory").json()["memories"]]
             assert "Kept through a database crash." in memories
 
 
-# ==============================================================================
 # THE COMPUTER RESTARTED AFTER A CRASH
-# ==============================================================================
 
 
 def test_a_pid_file_naming_another_program_after_a_restart(tmp_path):
@@ -178,22 +161,20 @@ def test_a_pid_file_naming_another_program_after_a_restart(tmp_path):
     postmaster.pid belongs to some other program (here: this test). The app
     must start, and must not stop that program.
     """
-    with FakeModelServer() as model:
-        engine = Engine(tmp_path, model, _frontend(tmp_path))
-        with running_engine(engine):
+    with harness.FakeModelServer() as model:
+        engine = harness.Engine(tmp_path, model, _frontend(tmp_path))
+        with harness.running_engine(engine):
             pass
         pid_file = engine.data_dir / "pgdata" / "postmaster.pid"
         pid_file.write_text(f"{os.getpid()}\n{engine.data_dir / 'pgdata'}\n", encoding="utf-8")
 
-        with running_engine(engine), engine.client() as client:
+        with harness.running_engine(engine), engine.client() as client:
             assert client.get("/api/settings").status_code == 200
         # Still alive: nothing signalled this process.
-        assert pg_ctl_status(engine.data_dir) is False
+        assert harness.pg_ctl_status(engine.data_dir) is False
 
 
-# ==============================================================================
 # WHAT THE SYSTEM DOES NOT GIVE
-# ==============================================================================
 
 
 def test_a_fixed_port_already_taken_is_said(tmp_path):
@@ -201,23 +182,23 @@ def test_a_fixed_port_already_taken_is_said(tmp_path):
         taken.bind(("127.0.0.1", 0))
         taken.listen(1)
         port = taken.getsockname()[1]
-        with FakeModelServer() as model:
-            engine = Engine(tmp_path, model, _frontend(tmp_path), env={"AEHUB_DESKTOP_PORT": str(port)})
+        with harness.FakeModelServer() as model:
+            engine = harness.Engine(tmp_path, model, _frontend(tmp_path), env={"AEHUB_DESKTOP_PORT": str(port)})
             refused = _refused(engine)
     assert f"Port {port}" in refused["message"] and "already in use" in refused["message"]
-    assert not pg_ctl_status(engine.data_dir)
+    assert not harness.pg_ctl_status(engine.data_dir)
 
 
-NO_KEYRING = FAKE_LAUNCHER.replace(
+NO_KEYRING = harness.FAKE_LAUNCHER.replace(
     "def open_store():\n    return FileStore()",
     "def open_store():\n    raise RuntimeError('No system keyring is available: install or unlock it, then open ÆHub again.')",
 )
 
 
 def test_no_keyring_is_said(tmp_path):
-    assert NO_KEYRING != FAKE_LAUNCHER
-    with FakeModelServer() as model:
-        refused = _refused(Engine(tmp_path, model, _frontend(tmp_path), launcher=NO_KEYRING))
+    assert NO_KEYRING != harness.FAKE_LAUNCHER
+    with harness.FakeModelServer() as model:
+        refused = _refused(harness.Engine(tmp_path, model, _frontend(tmp_path), launcher=NO_KEYRING))
     assert "keyring" in refused["message"]
 
 
@@ -227,28 +208,26 @@ def test_a_data_folder_it_may_not_write_is_said(tmp_path):
     locked.mkdir()
     locked.chmod(0o500)
     try:
-        with FakeModelServer() as model:
-            refused = _refused(Engine(tmp_path, model, _frontend(tmp_path), data_dir=locked / "data"))
+        with harness.FakeModelServer() as model:
+            refused = _refused(harness.Engine(tmp_path, model, _frontend(tmp_path), data_dir=locked / "data"))
         assert "ermission" in refused["message"] or "denied" in refused["message"], refused
     finally:
         locked.chmod(0o700)
 
 
-# ==============================================================================
 # SIDE BY SIDE, AND ANY SCRIPT
-# ==============================================================================
 
 
 def test_two_installations_side_by_side(tmp_path):
     """Two users of one computer: two engines, two clusters, two ports, each its own data."""
-    with FakeModelServer() as model:
-        first = Engine(tmp_path / "anna", model, _frontend(tmp_path))
-        second = Engine(tmp_path / "luca", model, _frontend(tmp_path))
-        with running_engine(first), running_engine(second):
+    with harness.FakeModelServer() as model:
+        first = harness.Engine(tmp_path / "anna", model, _frontend(tmp_path))
+        second = harness.Engine(tmp_path / "luca", model, _frontend(tmp_path))
+        with harness.running_engine(first), harness.running_engine(second):
             assert first.origin != second.origin
             with first.client() as anna, second.client() as luca:
-                _setup(anna)
-                _setup(luca)
+                harness.onboard_client(anna)
+                harness.onboard_client(luca)
                 assert anna.post("/api/memory", json={"content": "Anna's note."}).status_code == 201
                 assert luca.post("/api/memory", json={"content": "Luca's note."}).status_code == 201
                 assert [m["content"] for m in anna.get("/api/memory").json()["memories"]] == ["Anna's note."]
@@ -257,12 +236,12 @@ def test_two_installations_side_by_side(tmp_path):
 
 def test_text_in_any_script_survives_a_restart(tmp_path):
     text = "Ægir è già qui 😀 — 中文 · ελληνικά · עברית · emoji 🧪"
-    with FakeModelServer() as model:
-        engine = Engine(tmp_path / "Utente d'Æ", model, _frontend(tmp_path))
-        with running_engine(engine), engine.client() as client:
-            _setup(client)
+    with harness.FakeModelServer() as model:
+        engine = harness.Engine(tmp_path / "Utente d'Æ", model, _frontend(tmp_path))
+        with harness.running_engine(engine), engine.client() as client:
+            harness.onboard_client(client)
             assert client.post("/api/memory", json={"content": text}).status_code == 201
-        with running_engine(engine), engine.client() as client:
+        with harness.running_engine(engine), engine.client() as client:
             memories = [item["content"] for item in client.get("/api/memory").json()["memories"]]
             assert memories == [text]
         # The log, written in UTF-8 everywhere, reads back.
@@ -271,8 +250,8 @@ def test_text_in_any_script_survives_a_restart(tmp_path):
 
 def test_the_launch_line_is_one_json_object(tmp_path):
     """The window reads exactly one line before it opens: nothing printed by the app may come first."""
-    with FakeModelServer() as model:
-        engine = Engine(tmp_path, model, _frontend(tmp_path))
-        with running_engine(engine):
+    with harness.FakeModelServer() as model:
+        engine = harness.Engine(tmp_path, model, _frontend(tmp_path))
+        with harness.running_engine(engine):
             assert set(engine.announced) >= {"event", "url", "port", "frontend"}
             json.dumps(engine.announced)

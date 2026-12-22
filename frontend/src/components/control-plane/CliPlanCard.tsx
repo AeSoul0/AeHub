@@ -12,8 +12,10 @@ import Badge from "@/components/ui/Badge";
 import Button from "@/components/ui/Button";
 import Card from "@/components/ui/Card";
 import type { Schemas } from "@/lib/api/types";
-import { errorMessage } from "@/lib/errors";
+import { catalog, useText } from "@/lib/i18n";
 import { useSignInReturn } from "@/lib/signInReturn";
+import { errorMessage } from "@/lib/errors";
+import { useDeferredLoad } from "@/lib/useDeferredLoad";
 
 const POLL_MS = 4000;
 const POLL_TRIES = 75;
@@ -21,6 +23,25 @@ const FALLBACK_AFTER = 3;
 
 type PlanStatus = Schemas["ClaudeCodeStatus"] | Schemas["GeminiPlanStatus"] | Schemas["VibeStatus"];
 type Login = Schemas["ClaudeCodeLogin"] | Schemas["GeminiPlanLogin"] | Schemas["VibeLogin"];
+
+const SHARED = catalog("CliPlanCard.SHARED", {
+    en: {
+        recheck: "Check again",
+        typeIt: "If the browser does not open, run this on the computer hosting the provider.",
+        copy: "Copy",
+        copied: "Copied",
+        manage: "Manage usage",
+        failed: "Not done:",
+    },
+    it: {
+        recheck: "Ricontrolla",
+        typeIt: "Se il browser non si apre, esegui il comando sul computer del provider.",
+        copy: "Copia",
+        copied: "Copiato",
+        manage: "Gestisci l'uso",
+        failed: "Non fatto:",
+    },
+});
 
 interface PlanText {
     title: string;
@@ -33,14 +54,8 @@ interface PlanText {
     connected: (version: string) => string;
     error: (code: string) => string;
     signIn: string;
-    recheck: string;
     opened: string;
-    typeIt: string;
-    copy: string;
-    copied: string;
-    manage: string;
     limitsHelp: string;
-    failed: string;
 }
 
 interface Props<Status extends PlanStatus> {
@@ -63,6 +78,7 @@ export default function CliPlanCard<Status extends PlanStatus>({
     onChange,
     renderLimits,
 }: Props<Status>) {
+    const common = useText(SHARED);
     const [status, setStatus] = useState<Status | null>(null);
     const [note, setNote] = useState("");
     const [busy, setBusy] = useState(false);
@@ -71,6 +87,7 @@ export default function CliPlanCard<Status extends PlanStatus>({
     const [polls, setPolls] = useState(0);
     const wasPlan = useRef<boolean | null | undefined>(undefined);
     const reading = useRef(false);
+    const opening = useRef<{ returned: boolean } | null>(null);
 
     const load = useCallback(
         async (refresh: boolean) => {
@@ -90,18 +107,15 @@ export default function CliPlanCard<Status extends PlanStatus>({
                     setNote("");
                 }
             } catch (error) {
-                setNote(`${t.failed} ${errorMessage(error)}`);
+                setNote(`${common.failed} ${errorMessage(error)}`);
             } finally {
                 reading.current = false;
             }
         },
-        [provider, t, onChange]
+        [provider, common, onChange]
     );
 
-    useEffect(() => {
-        const first = setTimeout(() => void load(false), 0);
-        return () => clearTimeout(first);
-    }, [load]);
+    useDeferredLoad(useCallback(() => load(false), [load]));
 
     // Poll only after a sign-in attempt, until connected or the retry limit.
     useEffect(() => {
@@ -114,23 +128,28 @@ export default function CliPlanCard<Status extends PlanStatus>({
     }, [polls, load]);
 
     const probeOnReturn = useCallback(() => {
-        if (polls > 0) void load(true);
+        // The system browser can return while the login request is still in flight.
+        if (opening.current) opening.current.returned = true;
+        else if (polls > 0) void load(true);
     }, [load, polls]);
     const signInLeft = useSignInReturn(probeOnReturn);
 
     const signIn = async () => {
         setBusy(true);
         setNote("");
+        opening.current = { returned: false };
+        signInLeft();
         try {
             const done = await provider.signIn();
             setCommand(done.command);
             setNote(done.opened ? t.opened : "");
             setCopied(false);
-            signInLeft();
             setPolls(POLL_TRIES);
+            if (opening.current.returned) void load(true);
         } catch (error) {
-            setNote(`${t.failed} ${errorMessage(error)}`);
+            setNote(`${common.failed} ${errorMessage(error)}`);
         } finally {
+            opening.current = null;
             setBusy(false);
         }
     };
@@ -154,7 +173,7 @@ export default function CliPlanCard<Status extends PlanStatus>({
     const connected = check && isConnected(check);
     const manage = status && (
         <Link className={styles.link} href="/control-plane/usage#provider-limits">
-            {t.manage}
+            {common.manage}
         </Link>
     );
     const version = check?.version ?? "";
@@ -206,10 +225,12 @@ export default function CliPlanCard<Status extends PlanStatus>({
             )}
             {command && (note !== t.opened || polls <= POLL_TRIES - FALLBACK_AFTER) && (
                 <div className={styles.stack}>
-                    <span className={styles.help}>{t.typeIt}</span>
+                    <span className={styles.help}>{common.typeIt}</span>
                     <div className={styles.row}>
                         <code className={styles.mono}>{command}</code>
-                        <Button onClick={() => void copy()}>{copied ? t.copied : t.copy}</Button>
+                        <Button onClick={() => void copy()}>
+                            {copied ? common.copied : common.copy}
+                        </Button>
                     </div>
                 </div>
             )}
@@ -221,7 +242,7 @@ export default function CliPlanCard<Status extends PlanStatus>({
                         </Button>
                     )}
                     <Button disabled={busy} onClick={() => void recheck()}>
-                        {t.recheck}
+                        {common.recheck}
                     </Button>
                 </div>
             )}

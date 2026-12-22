@@ -65,9 +65,7 @@ def desktop_off():
     launch.disable()
 
 
-# ==============================================================================
 # NO REDIS
-# ==============================================================================
 
 
 async def test_local_cache_counts_and_expires(monkeypatch):
@@ -137,9 +135,7 @@ def test_event_bus_uses_redis_by_default(monkeypatch):
     assert EventBus().local is False
 
 
-# ==============================================================================
 # LOOPBACK HARDENING
-# ==============================================================================
 
 
 @pytest.mark.parametrize(
@@ -191,19 +187,11 @@ def test_api_refuses_unknown_host_and_foreign_origin(monkeypatch):
     assert client.get("/health").status_code == 200
     assert client.get("/health", headers={"Host": "evil.example"}).status_code == 400
 
-    refused = client.post(
-        "/api/auth/login",
-        json={"key": "x"},
-        headers={"Origin": "http://localhost:9999"},
-    )
+    refused = client.post("/api/auth/login", json={"key": "x"}, headers={"Origin": "http://localhost:9999"})
     assert refused.status_code == 403
 
     # Our own origin reaches the route (wrong key: 401, not 403).
-    allowed = client.post(
-        "/api/auth/login",
-        json={"key": "wrong"},
-        headers={"Origin": "http://localhost:3000"},
-    )
+    allowed = client.post("/api/auth/login", json={"key": "wrong"}, headers={"Origin": "http://localhost:3000"})
     assert allowed.status_code in (401, 429)
 
 
@@ -242,9 +230,7 @@ def test_a_revalidated_page_keeps_its_policy(tmp_path):
     assert "Content-Security-Policy" not in again.headers
 
 
-# ==============================================================================
 # LAUNCH TOKEN
-# ==============================================================================
 
 
 def test_launch_token_is_single_use_and_expires(monkeypatch):
@@ -272,11 +258,7 @@ def test_launch_token_is_single_use_and_expires(monkeypatch):
 
 @pytest.fixture
 def identity_db():
-    engine = create_engine(
-        "sqlite://",
-        connect_args={"check_same_thread": False},
-        poolclass=StaticPool,
-    )
+    engine = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
     Base.metadata.create_all(
         engine,
         tables=[
@@ -358,9 +340,7 @@ def test_provider_keys_go_to_the_keyring_only(identity_db, monkeypatch):
     assert member.put("/api/desktop/secrets", json={"OPENAI_API_KEY": "sk-1"}).status_code == 403
 
 
-# ==============================================================================
 # SIDECAR ENVIRONMENT
-# ==============================================================================
 
 
 def test_sidecar_environment(tmp_path):
@@ -399,7 +379,13 @@ def test_the_engine_writes_only_into_its_data_folder(tmp_path):
 
     # The owner's own choice still wins.
     mine = sidecar.desktop_environment(
-        MemoryStore({}), [], "postgresql://x", 6000, None, base={"AEHUB_FLIGHT_RECORDER_PATH": "/logs/events.jsonl"}, data_dir=data_dir
+        MemoryStore({}),
+        [],
+        "postgresql://x",
+        6000,
+        None,
+        base={"AEHUB_FLIGHT_RECORDER_PATH": "/logs/events.jsonl"},
+        data_dir=data_dir,
     )
     assert mine["AEHUB_FLIGHT_RECORDER_PATH"] == "/logs/events.jsonl"
 
@@ -407,11 +393,7 @@ def test_the_engine_writes_only_into_its_data_folder(tmp_path):
 def _requirements(name: str) -> Dict[str, str]:
     lines = (BACKEND / name).read_text(encoding="utf-8").splitlines()
     entries = [line.split("#")[0].strip() for line in lines]
-    return {
-        entry.split(">")[0].split("=")[0].split("[")[0].lower(): entry
-        for entry in entries
-        if entry
-    }
+    return {entry.split(">")[0].split("=")[0].split("[")[0].lower(): entry for entry in entries if entry}
 
 
 def test_desktop_requirements_follow_the_backend_ones():
@@ -441,9 +423,7 @@ def test_generated_secret_is_created_once():
     assert sidecar.secret(store, "AEHUB_DESKTOP_DB_PASSWORD") == first
 
 
-# ==============================================================================
 # MANAGED POSTGRES
-# ==============================================================================
 
 
 def _pg_bin() -> Optional[Path]:
@@ -510,7 +490,6 @@ def test_second_instance_on_the_same_data_is_refused(tmp_path):
             second.start()
     finally:
         cluster.stop()
-
 
 
 @needs_postgres

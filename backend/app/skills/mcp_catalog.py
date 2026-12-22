@@ -112,9 +112,7 @@ def client_kind(url: str) -> str:
     return known.client if known else ""
 
 
-# ==============================================================================
 # THE OWNER'S GOOGLE CLIENT
-# ==============================================================================
 
 
 def google_client() -> Optional[Tuple[str, str]]:

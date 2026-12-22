@@ -20,16 +20,17 @@ from __future__ import annotations
 
 from typing import Any, Callable, Dict, List, Literal, Optional, Set, Tuple
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel, Field
 
+from app.api.guards import http_errors, require_admin
 from app.api.shapes import Shape
 from app.core.messages import translate
 from app.core.security import Principal, resolve_principal
-from app.domain.models.identity import RoleEnum
 from app.skills import skill_hub
 
 router = APIRouter(prefix="/api/skill-hub", tags=["skills"])
+_ADMIN_ONLY = "Only an admin can browse and install skills."
 
 
 class HubPlugin(Shape):
@@ -116,15 +117,6 @@ class Uninstalled(Shape):
     removed: List[str]
 
 
-def _admin(principal: Principal) -> None:
-    if principal.role != RoleEnum.ADMIN:
-        raise HTTPException(status_code=403, detail="Only an admin can browse and install skills.")
-
-
-def _refused(exc: skill_hub.HubError) -> HTTPException:
-    return HTTPException(status_code=exc.status, detail=str(exc))
-
-
 def _job_view(job: Optional[skill_hub.Job]) -> Dict[str, Any]:
     """The job, its reasons in the interface's language."""
     if job is None:
@@ -166,12 +158,10 @@ def import_all(principal: Principal) -> Callable[[List[Tuple[Any, str]]], List[T
 async def browse(
     repo: str = Query(default="", max_length=150), principal: Principal = Depends(resolve_principal)
 ) -> Dict[str, Any]:
-    _admin(principal)
+    require_admin(principal, _ADMIN_ONLY)
     offered = skill_hub.sources()
-    try:
+    with http_errors(skill_hub.HubError):
         found = await skill_hub.browse(repo or offered[0], installed_sources())
-    except skill_hub.HubError as exc:
-        raise _refused(exc) from exc
     return {**found, "sources": offered}
 
 
@@ -181,11 +171,9 @@ async def plugin(
     name: str = Query(max_length=200),
     principal: Principal = Depends(resolve_principal),
 ) -> Dict[str, Any]:
-    _admin(principal)
-    try:
+    require_admin(principal, _ADMIN_ONLY)
+    with http_errors(skill_hub.HubError):
         found = await skill_hub.details(repo, name, installed_sources())
-    except skill_hub.HubError as exc:
-        raise _refused(exc) from exc
     for item in found["skills"]:
         item["error"] = translate(item["error"])
     return found
@@ -201,11 +189,9 @@ async def uninstall(
     from app.domain.models.skills import ImportedSkill
     from app.skills.imported_skills import delete_skill
 
-    _admin(principal)
-    try:
+    require_admin(principal, _ADMIN_ONLY)
+    with http_errors(skill_hub.HubError):
         urls = set(await skill_hub.plugin_sources(repo, name))
-    except skill_hub.HubError as exc:
-        raise _refused(exc) from exc
     removed: List[str] = []
     with SessionLocal() as db:
         rows = db.query(ImportedSkill).filter(ImportedSkill.source.in_(urls)).all() if urls else []
@@ -217,20 +203,18 @@ async def uninstall(
 
 @router.get("/install", response_model=InstallJob)
 async def install_state(principal: Principal = Depends(resolve_principal)) -> Dict[str, Any]:
-    _admin(principal)
+    require_admin(principal, _ADMIN_ONLY)
     return _job_view(skill_hub.current())
 
 
 @router.post("/install", response_model=InstallJob)
 async def install(request: InstallRequest, principal: Principal = Depends(resolve_principal)) -> Dict[str, Any]:
-    _admin(principal)
-    try:
+    require_admin(principal, _ADMIN_ONLY)
+    with http_errors(skill_hub.HubError):
         return _job_view(skill_hub.start(request.repo, request.plugin, import_all(principal)))
-    except skill_hub.HubError as exc:
-        raise _refused(exc) from exc
 
 
 @router.delete("/install", response_model=InstallJob)
 async def cancel_install(principal: Principal = Depends(resolve_principal)) -> Dict[str, Any]:
-    _admin(principal)
+    require_admin(principal, _ADMIN_ONLY)
     return _job_view(skill_hub.cancel())

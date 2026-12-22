@@ -29,6 +29,7 @@ import { runHref } from "@/lib/routes";
 
 import CitedText from "./CitedText";
 import styles from "./control.module.css";
+import DataTable from "./DataTable";
 import runsStyles from "./runs.module.css";
 import RunMeters from "./RunMeters";
 
@@ -320,40 +321,27 @@ export default function RunDetailView({
                 {run.audit.length === 0 ? (
                     <p className={styles.muted}>{t.noAudit}</p>
                 ) : (
-                    <div className={styles.tableWrap}>
-                        <table className={styles.table}>
-                            <thead>
-                                <tr>
-                                    <th>{t.time}</th>
-                                    <th>{t.tool}</th>
-                                    <th>{t.risk}</th>
-                                    <th>{t.decision}</th>
-                                    <th>{t.result}</th>
+                    <DataTable headings={[t.time, t.tool, t.risk, t.decision, t.result]}>
+                        <tbody>
+                            {run.audit.map((entry) => (
+                                <tr key={entry.id}>
+                                    <td className={styles.mono}>{entry.timestamp}</td>
+                                    <td className={styles.mono}>{entry.tool_name}</td>
+                                    <td className={styles.mono}>{entry.risk.toUpperCase()}</td>
+                                    <td className={styles.mono}>{entry.decision ?? "-"}</td>
+                                    <td>
+                                        {entry.decision === "EXECUTING" ? (
+                                            <Badge>{t.toolStarted}</Badge>
+                                        ) : (
+                                            <Badge tone={entry.success ? "ok" : "bad"}>
+                                                {entry.success ? "ok" : (entry.error ?? t.failed)}
+                                            </Badge>
+                                        )}
+                                    </td>
                                 </tr>
-                            </thead>
-                            <tbody>
-                                {run.audit.map((entry) => (
-                                    <tr key={entry.id}>
-                                        <td className={styles.mono}>{entry.timestamp}</td>
-                                        <td className={styles.mono}>{entry.tool_name}</td>
-                                        <td className={styles.mono}>{entry.risk.toUpperCase()}</td>
-                                        <td className={styles.mono}>{entry.decision ?? "-"}</td>
-                                        <td>
-                                            {entry.decision === "EXECUTING" ? (
-                                                <Badge>{t.toolStarted}</Badge>
-                                            ) : (
-                                                <Badge tone={entry.success ? "ok" : "bad"}>
-                                                    {entry.success
-                                                        ? "ok"
-                                                        : (entry.error ?? t.failed)}
-                                                </Badge>
-                                            )}
-                                        </td>
-                                    </tr>
-                                ))}
-                            </tbody>
-                        </table>
-                    </div>
+                            ))}
+                        </tbody>
+                    </DataTable>
                 )}
             </Section>
         </div>

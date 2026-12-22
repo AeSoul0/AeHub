@@ -12,11 +12,11 @@ from __future__ import annotations
 from datetime import datetime, timedelta, timezone
 from unittest.mock import patch
 
-from app.contracts.models import ToolSpec
-from app.core.security import Principal, RoleEnum
+from gateway_test_data import audit_invocation
+
 from app.domain.models.audit import AuditChainLink, AuditLog
 from app.runtime.audit_chain import GENESIS_HASH, append_audit_record, compute_record_hash, verify_audit_chain
-from app.runtime.tool_gateway import ToolGateway, ToolInvocation
+from app.runtime.tool_gateway import ToolGateway
 
 
 def _append(db, n: int) -> list:
@@ -106,40 +106,7 @@ def test_deleted_link_breaks_the_chain(db_session_factory):
     assert result.broken_at_seq == 2
 
 
-# ==============================================================================
 # FAIL-CLOSED GATEWAY
-# ==============================================================================
-
-
-def _invocation() -> ToolInvocation:
-    spec = ToolSpec(
-        name="write_note",
-        version="1.0.0",
-        description="Write a note.",
-        input_schema={},
-        output_schema={},
-        risk_level="LOW",
-        permissions=[],
-        network_access=False,
-        filesystem_access=False,
-        max_runtime=10,
-        max_output=1000,
-        max_cost=0.0,
-        idempotent=False,
-        requires_approval=False,
-        sandbox_profile="default",
-        audit_policy="standard",
-    )
-
-    return ToolInvocation(
-        tool_name="write_note",
-        arguments={"text": "hello"},
-        principal=Principal(id="u1", role=RoleEnum.USER, workspace_id="w1"),
-        session_id="s1",
-        spec=spec,
-        tool_call_id="call_1",
-        run_id="run_1",
-    )
 
 
 async def test_gateway_blocks_tool_when_audit_is_unavailable():
@@ -152,10 +119,8 @@ async def test_gateway_blocks_tool_when_audit_is_unavailable():
     def broken_session():
         raise RuntimeError("database is down")
 
-    with (
-        patch("app.core.db.SessionLocal", broken_session),
-    ):
-        result = await ToolGateway.execute(_invocation(), executor)
+    with patch("app.core.db.SessionLocal", broken_session):
+        result = await ToolGateway.execute(audit_invocation(max_output=1000), executor)
 
     assert calls == []
     assert result.success is False
@@ -171,10 +136,8 @@ async def test_gateway_records_intent_before_execution(db_session_factory):
             seen_rows.extend(row.decision for row in db.query(AuditLog).all())
         return "written"
 
-    with (
-        patch("app.core.db.SessionLocal", db_session_factory),
-    ):
-        result = await ToolGateway.execute(_invocation(), executor)
+    with patch("app.core.db.SessionLocal", db_session_factory):
+        result = await ToolGateway.execute(audit_invocation(max_output=1000), executor)
 
     assert result.success is True
     assert seen_rows == ["EXECUTING"]
@@ -189,10 +152,8 @@ async def test_gateway_redacts_secrets_from_output_and_audit(db_session_factory)
     async def executor(**kwargs):
         return f"config token={secret}"
 
-    with (
-        patch("app.core.db.SessionLocal", db_session_factory),
-    ):
-        result = await ToolGateway.execute(_invocation(), executor)
+    with patch("app.core.db.SessionLocal", db_session_factory):
+        result = await ToolGateway.execute(audit_invocation(max_output=1000), executor)
 
     assert secret not in result.output
     assert "[REDACTED:github_token]" in result.output

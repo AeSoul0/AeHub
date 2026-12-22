@@ -9,29 +9,24 @@ a live PostgreSQL connection.
 
 import asyncio
 from functools import partial
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import AsyncMock, patch
 
+import pytest
 from gateway_test_data import make_invocation as invocation
-from gateway_test_data import make_spec
+from gateway_test_data import make_spec, policy_allow
 
+from app.agent_engine.timings import timing_command
 from app.contracts.errors import ApprovalRequiredError
 from app.core.security import Principal
 from app.runtime.tool_gateway import ToolGateway, ToolInvocation
 
-# ==============================================================================
 # TEST FIXTURES
-# ==============================================================================
 
 
 make_invocation = partial(invocation, "tester", "ws-test")
 
 
-def authorize_allow(*args, **kwargs):
-    """Return a deterministic policy ALLOW decision for unit tests."""
-    decision = MagicMock()
-    decision.decision = "ALLOW"
-    decision.reason = "test"
-    return decision
+authorize_allow = partial(policy_allow, reason="test")
 
 
 def run_gateway(invocation: ToolInvocation, executor):
@@ -39,9 +34,30 @@ def run_gateway(invocation: ToolInvocation, executor):
     return asyncio.run(ToolGateway.execute(invocation, executor))
 
 
-# ==============================================================================
 # TESTS
-# ==============================================================================
+
+
+@pytest.mark.parametrize("outcome", ["ALLOW", "ERROR", "CANCELLED"])
+def test_each_tool_attempt_records_its_audited_duration_once(outcome):
+    failures = {"ERROR": RuntimeError, "CANCELLED": asyncio.CancelledError}
+    executor = AsyncMock(return_value="done", side_effect=failures.get(outcome))
+    with (
+        patch("app.runtime.tool_gateway.time") as clock,
+        patch.object(ToolGateway, "_log_audit_async", return_value="audit-1") as audit,
+        timing_command() as timing,
+    ):
+        clock.monotonic.side_effect = [1, 1.25]
+        attempt = ToolGateway._run(make_invocation(), executor, None)
+        if outcome == "CANCELLED":
+            with pytest.raises(asyncio.CancelledError):
+                asyncio.run(attempt)
+        else:
+            assert asyncio.run(attempt).success == (outcome == "ALLOW")
+
+    audit.assert_awaited_once()
+    assert audit.await_args.kwargs["decision"] == outcome
+    assert audit.await_args.kwargs["duration"] == "250ms"
+    assert timing.phases["tools"] == 0.25
 
 
 def test_execute_success():

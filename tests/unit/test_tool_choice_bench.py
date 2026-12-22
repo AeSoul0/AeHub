@@ -5,6 +5,7 @@ those that need a setup included, has requests in Italian and English and
 is picked for them; a tool without requests, a request for a tool that does
 not exist, a drop and a request that matches nothing fail the gate.
 """
+
 from __future__ import annotations
 
 import json

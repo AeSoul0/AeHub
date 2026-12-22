@@ -24,9 +24,7 @@ from sqlalchemy.orm import Mapped, mapped_column
 from app.core.clock import UTCDateTime, utc_now
 from app.domain.models.identity import Base
 
-# ==============================================================================
 # NATIVE AGENT RUN
-# ==============================================================================
 
 
 class AgentRun(Base):
@@ -59,9 +57,7 @@ class AgentRun(Base):
     updated_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utc_now, onupdate=utc_now, nullable=False)
 
 
-# ==============================================================================
 # IDEMPOTENCY STATE
-# ==============================================================================
 
 
 class IdempotencyKey(Base):
@@ -80,9 +76,7 @@ class IdempotencyKey(Base):
     expires_at: Mapped[datetime] = mapped_column(UTCDateTime, nullable=False, index=True)
 
 
-# ==============================================================================
 # PRINCIPAL BUDGET
-# ==============================================================================
 
 
 class Budget(Base):
@@ -104,9 +98,7 @@ class Budget(Base):
     currency: Mapped[str] = mapped_column(String, nullable=False, default="USD")
 
 
-# ==============================================================================
 # MONTHLY MODEL SPEND
-# ==============================================================================
 
 
 class MonthlySpend(Base):

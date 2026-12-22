@@ -3,7 +3,6 @@
  * @description Tests of the desktop helpers: DesktopKeys and runHref.
  */
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import DesktopKeys from "@/components/control-plane/DesktopKeys";
@@ -41,7 +40,6 @@ describe("DesktopKeys", () => {
     it("sends only the keys typed, then forgets them", async () => {
         const fetch = stubFetch({
             "PUT /api/desktop/secrets": () => ({
-                status: 200,
                 body: { saved: ["OPENROUTER_API_KEY"] },
             }),
         });

@@ -22,6 +22,7 @@ from typing import Any, Dict, List, Tuple
 from unittest.mock import AsyncMock
 
 import pytest
+from db_test_data import tool_audit
 
 from app.agent_engine.command import EngineResult
 from app.agents import orchestrator
@@ -29,9 +30,7 @@ from app.agents.command import respond, speech
 from app.core.runtime_config import replace_stored
 from app.core.security import Principal, RoleEnum
 from app.core.settings_service import SettingsValidationError, validate_changes
-from app.domain.models.audit import AuditLog
 from app.home import mqtt
-from app.home.store import forget
 from app.instant import apps as apps_module
 from app.instant.apps import AppConfigError, LaunchError, launch, parse_apps
 from app.instant.matcher import match
@@ -45,19 +44,10 @@ APPS = ["spotify", "visual studio code", "firefox"]
 LIGHTS = [("kitchen", "Cucina"), ("living_room", "Soggiorno")]
 LOCKS = [("front_door", "Porta di casa")]
 
-
-@pytest.fixture(autouse=True)
-def clean_settings():
-    replace_stored({})
-    forget()
-    yield
-    replace_stored({})
-    forget()
+pytestmark = pytest.mark.usefixtures("clean_home_settings")
 
 
-# ==============================================================================
 # MATCHER
-# ==============================================================================
 
 
 @pytest.mark.parametrize(
@@ -112,9 +102,7 @@ def test_the_reply_names_the_device_not_its_id():
     assert match("lock the front door", APPS, LIGHTS, LOCKS).name == "Porta di casa"
 
 
-# ==============================================================================
 # APP LIST
-# ==============================================================================
 
 
 def test_the_app_list_is_validated():
@@ -134,9 +122,7 @@ def test_the_app_list_is_validated():
     validate_changes({"AEHUB_APPS": '{"spotify": "spotify"}', "AEHUB_INSTANT_COMMANDS": "off"})
 
 
-# ==============================================================================
 # LAUNCH
-# ==============================================================================
 
 
 def _wait_for(path: Path, seconds: float = 10) -> bool:
@@ -170,9 +156,7 @@ def test_nothing_starts_in_a_container_or_when_missing(monkeypatch):
         launch(["/no/such/program-aehub"])
 
 
-# ==============================================================================
 # END TO END: orchestrator -> instant -> Tool Gateway
-# ==============================================================================
 
 
 @pytest.fixture
@@ -195,7 +179,9 @@ def instant(agent_infrastructure, tmp_path, monkeypatch):
     mqtt.set_publisher(lambda topic, payload: messages.append((topic, payload)))
 
     marker = tmp_path / "opened.txt"
-    replace_stored({"AEHUB_APPS": json.dumps({"prova": [sys.executable, "-c", f"open({str(marker)!r}, 'w').write('ok')"]})})
+    replace_stored(
+        {"AEHUB_APPS": json.dumps({"prova": [sys.executable, "-c", f"open({str(marker)!r}, 'w').write('ok')"]})}
+    )
 
     registry = agent_infrastructure.use_skills(AppsSkill(), HomeSkill())
     monkeypatch.setattr("app.skills.registry.skill_registry", registry)
@@ -214,11 +200,6 @@ def _ask(text: str, channel: str = "text") -> Dict[str, Any]:
     return asyncio.run(orchestrator.generate_ai_response(text, "", "", OWNER.id, OWNER, input_channel=channel))
 
 
-def _audit(db_session_factory, tool: str) -> List[Any]:
-    with db_session_factory() as db:
-        return db.query(AuditLog).filter(AuditLog.tool_name == tool).all()
-
-
 def test_an_app_opens_without_the_engine(instant, db_session_factory):
     reply = _ask("Apri prova")
 
@@ -228,7 +209,7 @@ def test_an_app_opens_without_the_engine(instant, db_session_factory):
     assert _wait_for(instant.marker)
     instant.engine.assert_not_awaited()
     # Through the Tool Gateway: the call is in the audit, allowed by the policy.
-    decisions = [entry.decision for entry in _audit(db_session_factory, "open_app")]
+    decisions = [entry.decision for entry in tool_audit(db_session_factory, "open_app")]
     assert "EXECUTING" in decisions and "ALLOW" in decisions
 
 
@@ -238,7 +219,7 @@ def test_a_light_answers_in_the_language_spoken(instant, db_session_factory):
     assert _ask("lock the front door")["transcription"] == "Porta di casa: locked."
 
     assert [topic for topic, _ in instant.messages] == ["z2m/kitchen/set", "z2m/kitchen/set", "z2m/front_door/set"]
-    assert [entry.decision for entry in _audit(db_session_factory, "home_set_light")].count("ALLOW") == 2
+    assert [entry.decision for entry in tool_audit(db_session_factory, "home_set_light")].count("ALLOW") == 2
     instant.engine.assert_not_awaited()
 
 

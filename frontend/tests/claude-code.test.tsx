@@ -7,7 +7,6 @@
  * claude_code only once it is signed in.
  */
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import ClaudeCodeCard, { type ClaudeCodeStatus } from "@/components/control-plane/ClaudeCodeCard";
@@ -47,7 +46,6 @@ describe("Claude plan", () => {
     it("says Claude Code is missing, with the install page and no Sign in", async () => {
         stubFetch({
             "GET /api/models/claude-code": () => ({
-                status: 200,
                 body: status({ installed: false, version: null }),
             }),
         });
@@ -66,13 +64,11 @@ describe("Claude plan", () => {
         let signedIn = false;
         const fetchMock = stubFetch({
             "GET /api/models/claude-code": () => ({
-                status: 200,
                 body: signedIn
                     ? status({ signed_in: true, auth_method: "claude.ai", plan: true })
                     : status(),
             }),
             "POST /api/models/claude-code/login": () => ({
-                status: 200,
                 body: { opened: false, command: "claude auth login --claudeai" },
             }),
         });
@@ -96,9 +92,8 @@ describe("Claude plan", () => {
 
     it("guides the owner to the browser on sign-in", async () => {
         stubFetch({
-            "GET /api/models/claude-code": () => ({ status: 200, body: status() }),
+            "GET /api/models/claude-code": () => ({ body: status() }),
             "POST /api/models/claude-code/login": () => ({
-                status: 200,
                 body: { opened: true, command: "claude auth login --claudeai" },
             }),
         });
@@ -111,7 +106,6 @@ describe("Claude plan", () => {
     it("tells an API-key sign-in apart from the plan", async () => {
         stubFetch({
             "GET /api/models/claude-code": () => ({
-                status: 200,
                 body: status({ signed_in: true, auth_method: "api_key", plan: false }),
             }),
         });
@@ -125,7 +119,6 @@ describe("Claude plan", () => {
     it("shows the windows Claude Code reported and the limit reached", async () => {
         stubFetch({
             "GET /api/models/claude-code": () => ({
-                status: 200,
                 body: status(
                     { signed_in: true, auth_method: "claude.ai", plan: true },
                     {
@@ -155,7 +148,7 @@ describe("Claude plan", () => {
     it("speaks Italian", async () => {
         chooseLanguage("it");
         stubFetch({
-            "GET /api/models/claude-code": () => ({ status: 200, body: status() }),
+            "GET /api/models/claude-code": () => ({ body: status() }),
         });
         render(<ClaudeCodeCard />);
         expect(await screen.findByText(/non ha fatto l'accesso con un piano Claude/)).toBeTruthy();

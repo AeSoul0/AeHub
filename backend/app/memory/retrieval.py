@@ -132,9 +132,7 @@ def _min_similarity() -> float:
         return DEFAULT_MIN_SIMILARITY
 
 
-# ==============================================================================
 # PURE HELPERS
-# ==============================================================================
 
 
 def chunk_text(text: str, max_chars: int = CHUNK_MAX_CHARS, overlap: int = CHUNK_OVERLAP) -> List[str]:

@@ -4,6 +4,7 @@
 what to do, and read in the language of the interface (the RUN pages and
 the Nucleo translate them).
 """
+
 from __future__ import annotations
 
 import pytest
@@ -25,7 +26,10 @@ CASES = [
         "The run has no budget left for a subagent: do the rest in the run itself, or raise the run budget in SETTINGS.",
         "IMPOSTAZIONI",
     ),
-    ("No enabled imported skill is called 'x': check the name (find_skill searches them), or turn the skill on in SKILLS.", "attiva la skill"),
+    (
+        "No enabled imported skill is called 'x': check the name (find_skill searches them), or turn the skill on in SKILLS.",
+        "attiva la skill",
+    ),
     ("There is no plan yet: write it with plan_steps.", "scrivilo"),
 ]
 

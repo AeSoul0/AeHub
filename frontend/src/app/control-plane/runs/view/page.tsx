@@ -14,7 +14,7 @@
 
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import React, { Suspense, useCallback, useState } from "react";
+import { Suspense, useCallback, useState } from "react";
 
 import LiveBadge from "@/components/control-plane/LiveBadge";
 import RunDetailView from "@/components/control-plane/RunDetailView";

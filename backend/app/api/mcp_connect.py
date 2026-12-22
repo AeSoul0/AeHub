@@ -33,14 +33,15 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel, Field
 
 from app.api.callback_url import callback_url, return_origin
+from app.api.guards import require_admin
 from app.api.shapes import Shape
 from app.core.security import Principal, resolve_principal
-from app.domain.models.identity import RoleEnum
 from app.skills import mcp_catalog, mcp_oauth
 
 logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api/tools/mcp/services", tags=["tools"])
+_ADMIN_ONLY = "Only the owner can connect MCP services."
 
 RETURN_PATH = "/control-plane/tools"
 
@@ -121,14 +122,7 @@ class McpDisconnected(Shape):
     disconnected: bool
 
 
-def _owner(principal: Principal) -> None:
-    if principal.role != RoleEnum.ADMIN:
-        raise HTTPException(status_code=403, detail="Only the owner can connect MCP services.")
-
-
-# ==============================================================================
 # THE ALLOWLIST
-# ==============================================================================
 
 
 def _store_allowlist(value: str, principal_id: str, workspace_id: str) -> None:
@@ -201,9 +195,7 @@ async def _refresh() -> None:
         logger.warning("MCP servers not refreshed after a connection change: %s", exc)
 
 
-# ==============================================================================
 # STATES
-# ==============================================================================
 
 
 def _status(entry: Optional[Dict[str, Any]], url: str) -> ServiceStatus:
@@ -270,9 +262,7 @@ async def list_services(request: Request, principal: Principal = Depends(resolve
     return await asyncio.to_thread(services, redirect)
 
 
-# ==============================================================================
 # CONNECT, CANCEL, DISCONNECT
-# ==============================================================================
 
 
 def _target(body: McpConnectRequest) -> str:
@@ -311,7 +301,7 @@ async def connect_service(
 ) -> Dict[str, Any]:
     from app.skills.mcp_servers import token_for
 
-    _owner(principal)
+    require_admin(principal, _ADMIN_ONLY)
     url = _target(body)
     origin = return_origin(request, body.origin)
     redirect = callback_url(request, mcp_oauth.CALLBACK_PATH, "AEHUB_MCP_REDIRECT_URI", "MCP")
@@ -355,7 +345,7 @@ async def connect_service(
 
 @router.post("/cancel", response_model=McpCancelled)
 async def cancel_service(body: McpServiceRequest, principal: Principal = Depends(resolve_principal)) -> Dict[str, Any]:
-    _owner(principal)
+    require_admin(principal, _ADMIN_ONLY)
     cancelled = mcp_oauth.cancel(body.url.strip())
     # The clean-up of a server added by "Connect" runs now, not later.
     if _cleanups:
@@ -370,7 +360,7 @@ async def disconnect_service(
     from app.api.mcp_oauth import _audit
     from app.skills.mcp_bridge import configured_mcp_servers, is_mcp_server_allowed
 
-    _owner(principal)
+    require_admin(principal, _ADMIN_ONLY)
     server = url.strip()
     signed_in = mcp_oauth.signed_in(server)
     if not signed_in and not is_mcp_server_allowed(server):
@@ -393,7 +383,7 @@ async def set_google_client(
 ) -> Dict[str, Any]:
     from app.api.mcp_oauth import _audit
 
-    _owner(principal)
+    require_admin(principal, _ADMIN_ONLY)
     client_id, secret = body.client_id.strip(), body.client_secret.strip()
     if not client_id.endswith(".apps.googleusercontent.com") or any(ch.isspace() for ch in client_id + secret):
         raise HTTPException(
@@ -413,7 +403,7 @@ async def set_google_client(
 async def forget_google_client(principal: Principal = Depends(resolve_principal)) -> Dict[str, Any]:
     from app.api.mcp_oauth import _audit
 
-    _owner(principal)
+    require_admin(principal, _ADMIN_ONLY)
     await asyncio.to_thread(mcp_catalog.set_google_client, "", None)
     await asyncio.to_thread(_audit, principal.id, principal.workspace_id, "google_client_forgotten", "")
     return {"google_client": mcp_catalog.google_client_source()}

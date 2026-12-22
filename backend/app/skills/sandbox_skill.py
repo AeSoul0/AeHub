@@ -25,14 +25,12 @@ from app.workers import sandbox as sandbox_worker
 from app.workers import wasi_python
 from app.workers.sandbox import sandbox_manager
 
-from .base import BaseSkill, RiskLevel, SkillMetadata, ToolMetadata
+from .base import BaseSkill, BuiltinSkill, RiskLevel, SkillMetadata, ToolMetadata, object_schema, tool_map
 
 logger = logging.getLogger(__name__)
 
 
-# ==============================================================================
 # PYTHON SANDBOX TOOL
-# ==============================================================================
 
 
 async def execute_python_code(code: str) -> str:
@@ -47,9 +45,7 @@ async def execute_python_code(code: str) -> str:
     return f"Execution failed (exit code {result.exit_code}):\nStdout:\n{result.stdout}\nStderr:\n{result.stderr}"
 
 
-# ==============================================================================
 # SHELL SANDBOX TOOL
-# ==============================================================================
 
 
 async def execute_shell_script(command: str) -> str:
@@ -64,9 +60,7 @@ async def execute_shell_script(command: str) -> str:
     return f"Command failed (exit code {result.exit_code}):\nStdout:\n{result.stdout}\nStderr:\n{result.stderr}"
 
 
-# ==============================================================================
 # SANDBOX SKILL
-# ==============================================================================
 
 
 def _sandbox_tool(
@@ -92,33 +86,23 @@ def _sandbox_tool(
         max_output=10_000,
         max_cost=0.0,
         idempotent=False,
-        input_schema={
-            "type": "object",
-            "properties": {field: {"type": "string"}},
-            "required": [field],
-            "additionalProperties": False,
-        },
+        input_schema=object_schema({field: {"type": "string"}}, [field]),
         output_schema={"type": "string"},
         sandbox_profile=sandbox_profile,
         audit_policy="standard",
     )
 
 
-class SandboxSkill(BaseSkill):
+class SandboxSkill(BuiltinSkill):
     """
     Provides isolated code and shell execution capabilities.
     """
 
-    @property
-    def metadata(self) -> SkillMetadata:
-        """
-        Return the sandbox skill metadata.
-        """
-        return SkillMetadata(
-            name="sandbox",
-            description=("Provides isolated Python and shell execution through the A.U.R.O.R.A. sandbox manager."),
-            version="1.0.0",
-        )
+    _definition = SkillMetadata(
+        name="sandbox",
+        description="Provides isolated Python and shell execution through the A.U.R.O.R.A. sandbox manager.",
+        version="1.0.0",
+    )
 
     @property
     def tools(self) -> List[Callable[..., Any]]:
@@ -148,8 +132,8 @@ class SandboxSkill(BaseSkill):
                 " Files the code writes in /tmp/out become drafts of this conversation, which the owner"
                 " previews and saves (charts, tables, exports)."
             )
-        every = {
-            "execute_python_code": _sandbox_tool(
+        every = tool_map(
+            _sandbox_tool(
                 name="execute_python_code",
                 description=python_description,
                 examples=["calcola", "codice python", "script", "conto", "calculate", "compute", "python code", "math"],
@@ -158,7 +142,7 @@ class SandboxSkill(BaseSkill):
                 sandbox_profile="python",
                 field="code",
             ),
-            "execute_shell_script": _sandbox_tool(
+            _sandbox_tool(
                 name="execute_shell_script",
                 description="Execute a shell command in the isolated sandbox.",
                 examples=["comando", "terminale", "shell", "bash", "command", "terminal"],
@@ -167,7 +151,7 @@ class SandboxSkill(BaseSkill):
                 sandbox_profile="shell",
                 field="command",
             ),
-        }
+        )
         return {name: metadata for name, metadata in every.items() if name in offered}
 
 

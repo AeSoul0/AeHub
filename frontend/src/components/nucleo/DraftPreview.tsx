@@ -7,10 +7,11 @@
  */
 "use client";
 
-import React, { Suspense, lazy, useEffect, useState } from "react";
+import { Suspense, lazy, useEffect, useState } from "react";
 
 import { fetchApi } from "@/lib/api/client";
 import { useText } from "@/lib/i18n";
+import { errorMessage } from "@/lib/errors";
 
 import styles from "./drafts.module.css";
 import { DRAFTS_TEXT } from "./draftsText";
@@ -66,7 +67,7 @@ export default function DraftPreview({
             })
             .catch((failure) => {
                 if (!gone) {
-                    setError(failure instanceof Error ? failure.message : String(failure));
+                    setError(errorMessage(failure));
                 }
             });
         return () => {

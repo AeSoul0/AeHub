@@ -53,9 +53,7 @@ class Turn(CliTurn):
     usage: Dict[str, Any] = field(default_factory=lambda: {})
 
 
-# ==============================================================================
 # INPUT
-# ==============================================================================
 
 
 def prompt_of(messages: List[Any]) -> str:
@@ -77,9 +75,7 @@ def command(path: str, model: str) -> List[str]:
     return arguments
 
 
-# ==============================================================================
 # OUTPUT
-# ==============================================================================
 
 
 def _failure(stderr: str, envelope: Optional[Dict[str, Any]], exit_code: int) -> GeminiPlanError:
@@ -174,9 +170,7 @@ async def run_turn(
     raise failure
 
 
-# ==============================================================================
 # THE PYDANTIC AI MODEL
-# ==============================================================================
 
 
 def build_model(model: str, timeout: float) -> Any:

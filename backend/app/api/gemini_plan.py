@@ -9,19 +9,16 @@ GET  /api/models/gemini-plan         installed or not, its version, with a
                                      sign in (`refresh=true` asks the program
                                      again)
 POST /api/models/gemini-plan/login   start provider-owned sign-in (agy login)
-
-Only the owner can start a local login. Remote clients receive the command
-to run on the provider's host. Credentials stay with the official program.
 """
 
 from __future__ import annotations
 
 import logging
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, Optional
 
 from fastapi import APIRouter, Depends, Request
 
-from app.api.plan_login import PlanLimit, PlanLogin, plan_status, sign_in
+from app.api.plan_login import PlanLimit, PlanLogin, PlanStatus, plan_status, sign_in
 from app.api.shapes import Shape
 from app.core.security import Principal, resolve_principal
 from app.llm_config import gemini_plan
@@ -49,14 +46,8 @@ class GeminiPlanLimit(PlanLimit):
     pass
 
 
-class GeminiPlanStatus(Shape):
-    check: GeminiPlanCheck
-    windows: List[GeminiPlanWindow]
-    windows_at: Optional[float]
-    limit: Optional[GeminiPlanLimit]
-    usage_page: str
-    install_page: str
-    login_command: str
+class GeminiPlanStatus(PlanStatus[GeminiPlanCheck, GeminiPlanWindow, GeminiPlanLimit]):
+    pass
 
 
 class GeminiPlanLogin(PlanLogin):

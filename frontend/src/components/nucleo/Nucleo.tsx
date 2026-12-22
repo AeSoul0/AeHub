@@ -34,7 +34,7 @@
  */
 "use client";
 
-import React, { Suspense, lazy, useEffect, useReducer, useRef, useState } from "react";
+import { Suspense, lazy, useEffect, useReducer, useRef, useState } from "react";
 
 import {
     commandMoons,
@@ -49,6 +49,7 @@ import { liveCount } from "@/lib/nucleo/runs";
 import { chosenModel, saveChosenModel } from "@/lib/nucleo/modelChoice";
 import { readVoiceOn, saveVoiceOn } from "@/lib/nucleo/voiceSwitch";
 import { useInterface, useLanguage, useText } from "@/lib/i18n";
+import { useClock } from "@/lib/useClock";
 
 import ApprovalPrompt from "./ApprovalPrompt";
 import ChatStream from "./ChatStream";
@@ -93,7 +94,6 @@ export default function Nucleo() {
     // The voice switch (ADR-087), remembered in this browser.
     const [voiceOn, setVoiceOn] = useState(readVoiceOn);
     const agent = useAgentSwitch();
-    const [now, setNow] = useState(() => Date.now());
     const [rightTab, setRightTab] = useState<"events" | "runs">(
         () => recallNucleo()?.tab ?? "events"
     );
@@ -133,6 +133,7 @@ export default function Nucleo() {
     // The files Aurora made here (ADR-112), read again with each new line.
     const files = useDrafts(conversation, chat.length);
     const { sending, drafts, draftStates, announced } = commands;
+    const [now, setNow] = useClock(Object.keys(announced).length > 0);
     // Messages written while Aurora works: queued, steering, or at once (point 5).
     const queue = useMessageQueue({
         preferred: useInterface()?.busy_messages ?? "queue",
@@ -174,17 +175,7 @@ export default function Nucleo() {
         }
         const timer = setTimeout(() => setNow(Date.now()), state.toolUntil - now + 20);
         return () => clearTimeout(timer);
-    }, [state.toolUntil, now]);
-
-    // The "so far" of the commands being worked on moves every second.
-    const announcing = Object.keys(announced).length > 0;
-    useEffect(() => {
-        if (!announcing) {
-            return;
-        }
-        const timer = setInterval(() => setNow(Date.now()), 1000);
-        return () => clearInterval(timer);
-    }, [announcing]);
+    }, [state.toolUntil, now, setNow]);
 
     const { listening, byWordNow, toggleMic, wake, wakeStatus } = useMicrophone({
         say,

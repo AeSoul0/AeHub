@@ -5,7 +5,6 @@
  * the backend, it can be stopped, and the end says what changed.
  */
 import { fireEvent, render, screen } from "@testing-library/react";
-import React from "react";
 import { beforeEach, describe, expect, it } from "vitest";
 
 import IndexProgress from "@/components/control-plane/documents/IndexProgress";
@@ -47,10 +46,10 @@ describe("indexing in the background", () => {
     it("follows a running job and stops it", async () => {
         let current = job("running", 1);
         stubFetch({
-            "GET /api/documents/index": () => ({ status: 200, body: current }),
+            "GET /api/documents/index": () => ({ body: current }),
             "DELETE /api/documents/index": () => {
                 current = job("cancelled", 2, { report: REPORT });
-                return { status: 200, body: job("running", 2) };
+                return { body: job("running", 2) };
             },
         });
         const ended: Array<[unknown, string]> = [];
@@ -83,10 +82,10 @@ describe("indexing in the background", () => {
     it("starts a job and reports a failure", async () => {
         let current = job("idle", 0);
         stubFetch({
-            "GET /api/documents/index": () => ({ status: 200, body: current }),
+            "GET /api/documents/index": () => ({ body: current }),
             "POST /api/documents/index": () => {
                 current = job("failed", 0, { error: "OSError" });
-                return { status: 200, body: job("running", 0) };
+                return { body: job("running", 0) };
             },
         });
         const ended: string[] = [];

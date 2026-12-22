@@ -140,9 +140,7 @@ def refresh_home_tools() -> None:
         skill_registry.refresh_skill("home")
 
 
-# ==============================================================================
 # WHAT ÆHUB LAST DID
-# ==============================================================================
 
 _activity: Dict[str, Dict[str, Any]] = {}
 _lock = threading.Lock()

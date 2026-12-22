@@ -19,6 +19,7 @@ from typing import Any, List
 from unittest.mock import AsyncMock
 
 import pytest
+from db_test_data import run_row
 
 from app.agent_engine.application import AgentEngine
 from app.agent_engine.checker import AgentChecker
@@ -40,7 +41,6 @@ from app.agent_engine.runtime import AgentRuntime
 from app.agents import orchestrator
 from app.agents.command import respond, speech
 from app.core.security import Principal, RoleEnum
-from app.domain.models.runtime_state import AgentRun as DbAgentRun
 
 OWNER = Principal(id="owner", role=RoleEnum.ADMIN, workspace_id="workspace-z2b")
 SESSION_ID = "session-z2b"
@@ -54,9 +54,7 @@ CALCULATION = (
 )
 
 
-# ==============================================================================
 # THE RULES
-# ==============================================================================
 
 
 def test_the_block_is_split_from_the_full_answer():
@@ -139,14 +137,7 @@ def test_the_worker_and_the_critic_are_told():
     assert "<spoken>" in SPOKEN_INSTRUCTION
 
 
-# ==============================================================================
 # A RUN
-# ==============================================================================
-
-
-def run_row(db_session_factory, run_id: str) -> DbAgentRun:
-    with db_session_factory() as db:
-        return db.query(DbAgentRun).filter(DbAgentRun.id == run_id).one()
 
 
 async def test_a_run_keeps_the_full_answer_and_hands_over_the_spoken_one(
@@ -196,15 +187,11 @@ async def test_a_subagent_never_fills_the_command_spoken_answer(monkeypatch):
     assert current_slot() is None
 
 
-# ==============================================================================
 # THE REPLY OF A COMMAND
-# ==============================================================================
 
 
 @pytest.fixture
-def quiet(monkeypatch):
-    monkeypatch.setattr(respond, "_decision_reply", AsyncMock(return_value=None))
-    monkeypatch.setattr(respond, "_instant_reply", AsyncMock(return_value=None))
+def quiet(monkeypatch, no_shortcuts):
     monkeypatch.setattr(speech, "speak", AsyncMock(return_value=("", "")))
     monkeypatch.setattr("app.core.event_bus.event_bus.publish", AsyncMock())
 

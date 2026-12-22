@@ -19,30 +19,10 @@ wide one.
 
 from __future__ import annotations
 
-import json
-import os
-import sys
-from pathlib import Path
-from typing import Any, Dict, List
+from typing import Dict
 
-import pytest
-
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-from desktop_harness import (  # noqa: E402 - the folder is put on the path above
-    AGENT_ON,
-    AVAILABLE,
-    BROWSER_REASON,
-    EXPORT,
-    Engine,
-    FakeModelServer,
-    browser_ready,
-    pg_ctl_status,
-    require_or_skip_reason,
-    running_engine,
-    wait_for,
-)
-
-SHOTS = Path(os.environ.get("AEHUB_SCREENSHOTS", "")) if os.environ.get("AEHUB_SCREENSHOTS") else None
+import desktop_harness as harness
+from desktop_browser import browser_page, screenshot
 
 TEXT: Dict[str, Dict[str, str]] = {
     "it": {
@@ -80,54 +60,24 @@ TEXT: Dict[str, Dict[str, str]] = {
 }
 
 
-def _launch(playwright: Any) -> Any:
-    try:
-        return playwright.chromium.launch()
-    except Exception:
-        fixed = "/opt/pw-browsers/chromium"
-        if os.path.exists(fixed):
-            return playwright.chromium.launch(executable_path=fixed)
-        raise
-
-
-def _shot(page: Any, name: str) -> None:
-    if SHOTS is not None:
-        SHOTS.mkdir(parents=True, exist_ok=True)
-        page.screenshot(path=str(SHOTS / name), animations="disabled")
-
-
-@pytest.mark.skipif(not AVAILABLE, reason=require_or_skip_reason())
-@pytest.mark.skipif(not browser_ready(), reason=BROWSER_REASON)
-@pytest.mark.parametrize(("language", "size"), [("it", (360, 800)), ("en", (1280, 900))], ids=["italian-narrow", "english"])
+@harness.requires_engine()
+@harness.requires_browser()
+@harness.window_sizes(tall=True)
 def test_slash_commands_run_with_no_model(tmp_path, language, size):
-    from playwright.sync_api import expect, sync_playwright
+    from playwright.sync_api import expect
 
     say = TEXT[language]
     home = tmp_path / "home di Renée Æ"
     home.mkdir(parents=True)
 
-    with FakeModelServer() as model:
-        engine = Engine(tmp_path, model, EXPORT, env={"HOME": str(home), "USERPROFILE": str(home)})
-        with running_engine(engine), sync_playwright() as playwright:
-            browser = _launch(playwright)
-            context = browser.new_context(
-                locale="it-IT" if language == "it" else "en-US", viewport={"width": size[0], "height": size[1]}
-            )
-            context.add_init_script(f"try {{ localStorage.setItem('aehub.language', {json.dumps(language)}); }} catch (e) {{}}")
-            context.add_init_script(AGENT_ON)
-            page = context.new_page()
-            errors: List[str] = []
-            dialogs: List[str] = []
-            page.on("pageerror", lambda error: errors.append(str(error)))
-            page.on("dialog", lambda dialog: (dialogs.append(dialog.message), dialog.dismiss()))
-
-            try:
+    with harness.FakeModelServer() as model:
+        engine = harness.Engine(tmp_path, model, harness.EXPORT, env={"HOME": str(home), "USERPROFILE": str(home)})
+        with harness.running_engine(engine):
+            with browser_page(language, size, check_dialogs=True, init_script=harness.AGENT_ON) as (context, page):
                 page.goto(engine.launch_url)
                 page.wait_for_url(f"{engine.origin}/control-plane**")
                 # No model: no role, no key. Only the language is set.
-                assert context.request.put(
-                    f"{engine.origin}/api/settings", data={"values": {"AEHUB_UI_LANGUAGE": language}}
-                ).ok
+                harness.set_language(context, engine, language)
                 state = context.request.get(f"{engine.origin}/api/instant/commands").json()
                 assert state["model_problem"], "with no model configured the menu must say why"
 
@@ -144,7 +94,7 @@ def test_slash_commands_run_with_no_model(tmp_path, language, size):
                 expect(menu.get_by_role("note")).to_contain_text(say["model"])
                 overflow = page.evaluate("() => document.documentElement.scrollWidth - innerWidth")
                 assert overflow <= 0, f"{overflow} px wider than the window"
-                _shot(page, f"slash-{language}-{size[0]}.png")
+                screenshot(page, f"slash-{language}-{size[0]}.png", animations="disabled")
 
                 # The other language's name finds its command; Esc closes.
                 command.fill(say["other"])
@@ -182,10 +132,5 @@ def test_slash_commands_run_with_no_model(tmp_path, language, size):
                 expect(command).to_have_value("")
 
                 assert model.requests == [], "a slash command must not call a model"
-            finally:
-                context.close()
-                browser.close()
 
-            assert errors == [] and dialogs == []
-
-    wait_for(lambda: not pg_ctl_status(engine.data_dir) or None, 30, "Postgres to stop")
+    harness.wait_for(lambda: not harness.pg_ctl_status(engine.data_dir) or None, 30, "Postgres to stop")

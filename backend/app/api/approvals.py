@@ -18,7 +18,6 @@ request), so the ToolGateway re-checks the approval for the exact call.
 from __future__ import annotations
 
 import asyncio
-import json
 import logging
 from typing import Any, Dict, List, Literal, Set
 
@@ -30,6 +29,7 @@ from app.agent_engine.approval.manager import ApprovalClosedError, ApprovalManag
 from app.agent_engine.runtime import AgentRuntime
 from app.agent_engine.state.manager import AgentStateManager
 from app.api.run_shapes import ApprovalRequest, PendingApproval
+from app.api.run_views import saved_snapshots, worker_context
 from app.core.event_bus import event_bus
 from app.core.messages import translate
 from app.core.security import Principal, resolve_principal
@@ -52,9 +52,7 @@ class ApprovalDecision(BaseModel):
     decision: Literal["allow", "deny", "ALLOW", "DENY"]
 
 
-# ==============================================================================
 # BACKGROUND RESUME
-# ==============================================================================
 
 
 async def resume_after_decision(approval: Dict[str, Any]) -> None:
@@ -109,12 +107,10 @@ def _schedule_resume(approval: Dict[str, Any]) -> None:
     task.add_done_callback(_resume_tasks.discard)
 
 
-# ==============================================================================
 # ROUTES
-# ==============================================================================
 
 
-def _parked_call(approval: Dict[str, Any]) -> Dict[str, Any] | None:
+def _parked_call(approval: Dict[str, Any], snapshots: Dict[str, Dict[str, Any]] | None = None) -> Dict[str, Any] | None:
     """
     The call parked on this approval, read from the run's durable state:
     its arguments and, for a plan (Z4), the estimate of the task.
@@ -124,29 +120,19 @@ def _parked_call(approval: Dict[str, Any]) -> Dict[str, Any] | None:
     approval and the arguments still hash to what was approved: the user
     decides on what will actually run.
     """
-    from app.core.db import SessionLocal
-    from app.domain.models.runtime_state import AgentRun as DbAgentRun
-
-    if not approval.get("run_id"):
+    run_id = approval.get("run_id")
+    if not run_id:
         return None
 
-    with SessionLocal() as db:
-        row = db.query(DbAgentRun).filter(DbAgentRun.id == approval["run_id"]).first()
-
-    if row is None:
+    # Decisions must re-read durable state, never reuse the list view.
+    if snapshots is None:
+        snapshots = saved_snapshots([run_id])
+    snapshot = snapshots.get(run_id)
+    if snapshot is None or snapshot.get("workspace_id") != approval.get("workspace_id"):
         return None
 
-    try:
-        snapshot = json.loads(row.input_data)
-    except (TypeError, ValueError):
-        return None
-
-    if snapshot.get("workspace_id") != approval.get("workspace_id"):
-        return None
-
-    worker_context = (snapshot.get("current_state") or {}).get("worker_context") or {}
-    pending = worker_context.get("pending_tool_call") or {}
-
+    context = worker_context(snapshot)
+    pending = context.get("pending_tool_call") or {}
     arguments = pending.get("arguments")
 
     if (
@@ -156,7 +142,7 @@ def _parked_call(approval: Dict[str, Any]) -> Dict[str, Any] | None:
     ):
         return None
 
-    plan = worker_context.get("plan") or {}
+    plan = context.get("plan") or {}
     estimate = plan.get("estimate") if approval.get("tool") == "plan_steps" else None
 
     return {"arguments": arguments, "estimate": estimate if isinstance(estimate, dict) else None}
@@ -169,11 +155,17 @@ async def list_pending_approvals(principal: Principal = Depends(resolve_principa
     """
     pending = await ApprovalManager.list_pending(principal.workspace_id)
 
+    try:
+        snapshots = saved_snapshots([item["run_id"] for item in pending if item.get("run_id")])
+    except Exception as exc:  # noqa: BLE001 - fall back to reading each run independently
+        logger.debug("Could not load pending runs together: %s", exc)
+        snapshots = None
+
     for approval in pending:
         approval.setdefault("workspace_id", principal.workspace_id)
 
         try:
-            parked = _parked_call(approval) or {}
+            parked = _parked_call(approval, snapshots) or {}
         except Exception as exc:  # noqa: BLE001 - arguments are shown only when the parked call can be read
             logger.debug("Arguments of approval %s not shown: %s", approval.get("id"), exc)
             parked = {}

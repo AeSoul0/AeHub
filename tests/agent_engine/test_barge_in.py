@@ -3,6 +3,7 @@
 @description Z6 (ADR-066): the setting that lets the speaker interrupt a
 spoken answer, and its place in GET /api/interface (the Nucleo reads it).
 """
+
 from __future__ import annotations
 
 import pytest

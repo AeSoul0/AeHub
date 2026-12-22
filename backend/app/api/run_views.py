@@ -10,8 +10,8 @@ from __future__ import annotations
 
 import json
 import logging
-from datetime import timedelta
-from typing import Any, Dict, List, Optional
+from datetime import datetime, timedelta
+from typing import TYPE_CHECKING, Any, Dict, Iterator, List, Optional
 
 from fastapi import HTTPException
 
@@ -22,6 +22,9 @@ from app.core.clock import utc_now
 from app.core.messages import translate, translate_detail
 from app.core.security import Principal
 from app.skills.plan_skill import STATUSES as PLAN_STATUSES
+
+if TYPE_CHECKING:
+    from app.domain.models.runtime_state import AgentRun as DbAgentRun
 
 logger = logging.getLogger(__name__)
 
@@ -64,7 +67,7 @@ def _children(db: Any, row: Any, workspace_id: str) -> List[Dict[str, Any]]:
         db.query(DbAgentRun)
         .filter(DbAgentRun.session_id == row.session_id, DbAgentRun.id != row.id)
         .order_by(DbAgentRun.created_at.asc())
-        .all()
+        .yield_per(100)
     )
 
     for child in rows:
@@ -73,7 +76,7 @@ def _children(db: Any, row: Any, workspace_id: str) -> List[Dict[str, Any]]:
         if snapshot is None or snapshot.get("parent_run_id") != row.id or snapshot.get("workspace_id") != workspace_id:
             continue
 
-        task = ((snapshot.get("current_state") or {}).get("worker_context") or {}).get("task")
+        task = worker_context(snapshot).get("task")
         usage = snapshot.get("usage") or {}
 
         children.append(
@@ -81,7 +84,7 @@ def _children(db: Any, row: Any, workspace_id: str) -> List[Dict[str, Any]]:
                 "run_id": child.id,
                 "role": task.get("role") if isinstance(task, dict) else None,
                 "status": str(child.status).lower(),
-                "task": _task_of(snapshot),
+                "task": _task_preview(task),
                 "cost": round(float(usage.get("cost") or 0.0), 6),
                 "created_at": child.created_at.isoformat() if child.created_at else None,
             }
@@ -99,9 +102,20 @@ def _snapshot(row: Any) -> Optional[Dict[str, Any]]:
     return snapshot if isinstance(snapshot, dict) else None
 
 
-def _plan_of(snapshot: Dict[str, Any]) -> List[Dict[str, str]]:
+def run_result(row: Any) -> Any:
+    """Older runs can store the answer as plain text instead of JSON."""
+    try:
+        return json.loads(row.result) if row.result is not None else None
+    except (TypeError, ValueError):
+        return row.result
+
+
+def worker_context(snapshot: Dict[str, Any]) -> Dict[str, Any]:
+    return (snapshot.get("current_state") or {}).get("worker_context") or {}
+
+
+def _plan_of(plan: Dict[str, Any]) -> List[Dict[str, str]]:
     """The steps of the run's plan (N7), as saved with the run."""
-    plan = ((snapshot.get("current_state") or {}).get("worker_context") or {}).get("plan") or {}
     return [
         {
             "text": str(step.get("text", "")),
@@ -114,9 +128,8 @@ def _plan_of(snapshot: Dict[str, Any]) -> List[Dict[str, str]]:
     ]
 
 
-def _estimate_of(snapshot: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+def _estimate_of(plan: Dict[str, Any]) -> Optional[Dict[str, Any]]:
     """The estimate written with the run's first plan (Z4), when there is one."""
-    plan = ((snapshot.get("current_state") or {}).get("worker_context") or {}).get("plan") or {}
     estimate = plan.get("estimate")
     if not isinstance(estimate, dict):
         return None
@@ -130,60 +143,61 @@ def _estimate_of(snapshot: Dict[str, Any]) -> Optional[Dict[str, Any]]:
         return None
 
 
-def _task_of(snapshot: Dict[str, Any]) -> Optional[str]:
-    state = snapshot.get("current_state") or {}
-    task = (state.get("worker_context") or {}).get("task")
-
-    # The engine keeps the task as {"description": ...}.
+def _task_preview(task: Any) -> Optional[str]:
     if isinstance(task, dict):
         task = task.get("description")
-
-    if not isinstance(task, str):
-        return None
-
-    if len(task) <= TASK_PREVIEW_CHARS:
-        return task
-
-    return task[:TASK_PREVIEW_CHARS] + "…"
+    return _preview(task, TASK_PREVIEW_CHARS) if isinstance(task, str) else None
 
 
-def _live_snapshots(run_ids: List[str]) -> Dict[str, Dict[str, Any]]:
-    """
-    The saved state of the live runs, for their totals and task. Missing
-    when the database is unreachable: the live view still lists the runs.
-    """
+def saved_snapshots(run_ids: List[str]) -> Dict[str, Dict[str, Any]]:
+    """Read the persisted state in one query, without loading run results."""
     if not run_ids:
         return {}
 
-    from sqlalchemy.exc import SQLAlchemyError
+    from app.core.db import SessionLocal
+    from app.domain.models.runtime_state import AgentRun as Run
+
+    with SessionLocal() as db:
+        rows = db.query(Run.id, Run.input_data, Run.role, Run.status).filter(Run.id.in_(run_ids))
+        return {
+            row.id: {**snapshot, "role": row.role, "status": str(row.status).lower()}
+            for row in rows.yield_per(100)
+            if (snapshot := _snapshot(row)) is not None
+        }
+
+
+def workspace_runs_since(workspace_id: str, since: datetime) -> Iterator[tuple[DbAgentRun, Dict[str, Any]]]:
+    """Stream valid snapshots newest first for both history and usage."""
+    from sqlalchemy.orm import defer
 
     from app.core.db import SessionLocal
-    from app.domain.models.runtime_state import AgentRun as DbAgentRun
+    from app.domain.models.runtime_state import AgentRun as Run
 
-    try:
-        with SessionLocal() as db:
-            rows = db.query(DbAgentRun).filter(DbAgentRun.id.in_(run_ids)).all()
-            found = [(row, _snapshot(row)) for row in rows]
-    except SQLAlchemyError as exc:
-        logger.warning("Live runs shown without their saved state: %s", exc)
-        return {}
-
-    return {
-        row.id: {**snapshot, "role": row.role, "status": str(row.status).lower()}
-        for row, snapshot in found
-        if snapshot is not None
-    }
+    with SessionLocal() as db:
+        rows = db.query(Run).options(defer(Run.result)).filter(Run.created_at >= since).order_by(Run.created_at.desc())
+        for row in rows.yield_per(100):
+            snapshot = _snapshot(row)
+            if snapshot is not None and snapshot.get("workspace_id") == workspace_id:
+                yield row, snapshot
 
 
 def live_view(principal: Principal) -> Dict[str, Any]:
+    from sqlalchemy.exc import SQLAlchemyError
+
     from app.agent_engine.runtime_limits import live_usage
 
     active = run_registry.active(principal.workspace_id)
-    snapshots = _live_snapshots([live.run_id for live in active])
+    try:
+        snapshots = saved_snapshots([live.run_id for live in active])
+    except SQLAlchemyError as exc:
+        logger.warning("Live runs shown without their saved state: %s", exc)
+        snapshots = {}
     runs = []
 
     for live in active:
         snapshot = snapshots.get(live.run_id) or {}
+        context = worker_context(snapshot)
+        plan = context.get("plan") or {}
 
         runs.append(
             {
@@ -193,9 +207,9 @@ def live_view(principal: Principal) -> Dict[str, Any]:
                 "principal_id": live.principal_id,
                 "role": snapshot.get("role"),
                 "status": snapshot.get("status"),
-                "task": _task_of(snapshot),
-                "plan": _plan_of(snapshot),
-                "estimate": _estimate_of(snapshot),
+                "task": _task_preview(context.get("task")),
+                "plan": _plan_of(plan),
+                "estimate": _estimate_of(plan),
                 "started_at": live.started_at.isoformat(),
                 "cancelling": bool(getattr(live.token, "is_cancelled", False)),
                 "usage": live_usage(live.run_id, snapshot.get("usage") or {}),
@@ -224,9 +238,6 @@ def run_history(
     separated) and text in the task or the run id; without `subagents`,
     only the runs the user started.
     """
-    from app.core.db import SessionLocal
-    from app.domain.models.runtime_state import AgentRun as DbAgentRun
-
     statuses = {item.strip().lower() for item in (status or "").split(",") if item.strip()}
     unknown = statuses - RUN_STATUSES
 
@@ -237,49 +248,46 @@ def run_history(
     since = utc_now() - timedelta(days=days)
     matches: List[Dict[str, Any]] = []
 
-    with SessionLocal() as db:
-        rows = db.query(DbAgentRun).filter(DbAgentRun.created_at >= since).order_by(DbAgentRun.created_at.desc()).all()
+    total = 0
+    for row, snapshot in workspace_runs_since(principal.workspace_id, since):
+        row_status = str(row.status).lower()
 
-        for row in rows:
-            snapshot = _snapshot(row)
+        if statuses and row_status not in statuses:
+            continue
 
-            if snapshot is None or snapshot.get("workspace_id") != principal.workspace_id:
-                continue
+        if not subagents and snapshot.get("parent_run_id"):
+            continue
 
-            row_status = str(row.status).lower()
+        task_data = worker_context(snapshot).get("task")
+        task = _task_preview(task_data)
 
-            if statuses and row_status not in statuses:
-                continue
+        if needle and needle not in row.id.lower() and needle not in (task or "").lower():
+            continue
 
-            if not subagents and snapshot.get("parent_run_id"):
-                continue
+        total += 1
+        if total <= offset or len(matches) >= limit:
+            continue
 
-            task = _task_of(snapshot)
-            task_data = ((snapshot.get("current_state") or {}).get("worker_context") or {}).get("task")
+        usage = snapshot.get("usage") or {}
 
-            if needle and needle not in row.id.lower() and needle not in (task or "").lower():
-                continue
+        matches.append(
+            {
+                "run_id": row.id,
+                "parent_run_id": snapshot.get("parent_run_id"),
+                "session_id": row.session_id,
+                "role": row.role,
+                # The worker role chosen for the command or the subagent (F8).
+                "chosen_role": task_data.get("role") if isinstance(task_data, dict) else None,
+                "status": row_status,
+                "task": task,
+                "created_at": row.created_at.isoformat() if row.created_at else None,
+                "updated_at": row.updated_at.isoformat() if row.updated_at else None,
+                "error": translate(row.error),
+                "usage": usage_view(usage, float(usage.get("active_seconds") or 0.0)),
+            }
+        )
 
-            usage = snapshot.get("usage") or {}
-
-            matches.append(
-                {
-                    "run_id": row.id,
-                    "parent_run_id": snapshot.get("parent_run_id"),
-                    "session_id": row.session_id,
-                    "role": row.role,
-                    # The worker role chosen for the command or the subagent (F8).
-                    "chosen_role": task_data.get("role") if isinstance(task_data, dict) else None,
-                    "status": row_status,
-                    "task": task,
-                    "created_at": row.created_at.isoformat() if row.created_at else None,
-                    "updated_at": row.updated_at.isoformat() if row.updated_at else None,
-                    "error": translate(row.error),
-                    "usage": usage_view(usage, float(usage.get("active_seconds") or 0.0)),
-                }
-            )
-
-    return {"total": len(matches), "limit": limit, "offset": offset, "runs": matches[offset : offset + limit]}
+    return {"total": total, "limit": limit, "offset": offset, "runs": matches}
 
 
 # Observation contents can be whole web pages; the run view shows a preview.
@@ -310,14 +318,8 @@ def run_detail(run_id: str, workspace_id: str) -> Dict[str, Any] | None:
 
         if row is None:
             return None
-
-        try:
-            snapshot = json.loads(row.input_data)
-        except (TypeError, ValueError):
-            return None
-
-        # A run of another workspace does not exist for this caller.
-        if snapshot.get("workspace_id") != workspace_id:
+        snapshot = _snapshot(row)
+        if snapshot is None or snapshot.get("workspace_id") != workspace_id:
             return None
 
         audit_rows = (
@@ -328,13 +330,9 @@ def run_detail(run_id: str, workspace_id: str) -> Dict[str, Any] | None:
         )
         audit = [audit_entry(audit_row) for audit_row in audit_rows]
 
-        try:
-            result = json.loads(row.result) if row.result is not None else None
-        except (TypeError, ValueError):
-            result = row.result
-
         state = snapshot.get("current_state") or {}
         context = state.get("worker_context") or {}
+        plan = context.get("plan") or {}
         task = context.get("task")
         if isinstance(task, dict):
             task = {key: value for key, value in task.items() if key != "recovery"}
@@ -352,11 +350,11 @@ def run_detail(run_id: str, workspace_id: str) -> Dict[str, Any] | None:
             "created_at": row.created_at.isoformat() if row.created_at else None,
             "updated_at": row.updated_at.isoformat() if row.updated_at else None,
             "task": task,
-            "plan": _plan_of(snapshot),
-            "estimate": _estimate_of(snapshot),
+            "plan": _plan_of(plan),
+            "estimate": _estimate_of(plan),
             "attempts": snapshot.get("task_attempts", 0),
             "turn": state.get("turn"),
-            "result": result,
+            "result": run_result(row),
             "error": translate(row.error),
             "errors": translate_detail(snapshot.get("errors") or []),
             "usage": snapshot.get("usage") or {},

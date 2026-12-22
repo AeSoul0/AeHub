@@ -10,23 +10,13 @@
 
 from __future__ import annotations
 
-import importlib.util
 import json
 import re
-from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[2]
+from script_loader import ROOT, load_script
 
-
-def _script(name: str):
-    spec = importlib.util.spec_from_file_location(name, ROOT / "scripts" / f"{name}.py")
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
-
-
-api_docs = _script("api_docs")
-screenshots = _script("screenshots")
+api_docs = load_script(ROOT / "scripts" / "api_docs.py")
+screenshots = load_script(ROOT / "scripts" / "screenshots.py")
 
 
 def test_the_api_reference_matches_the_schema():
@@ -50,7 +40,9 @@ def test_the_reference_links_the_shapes():
                     "tags": ["things"],
                     "description": "One thing.",
                     "parameters": [{"name": "id", "in": "path", "required": True, "schema": {"type": "string"}}],
-                    "responses": {"200": {"content": {"application/json": {"schema": {"$ref": "#/components/schemas/Thing"}}}}},
+                    "responses": {
+                        "200": {"content": {"application/json": {"schema": {"$ref": "#/components/schemas/Thing"}}}}
+                    },
                 }
             }
         },
@@ -83,5 +75,9 @@ def test_every_picture_in_the_docs_is_a_screenshot_the_script_takes():
         for target in re.findall(r"!\[[^\]]*\]\(([^)\s]+\.(?:jpg|png))\)", text):
             picture = (document.parent / target).resolve()
             assert picture.exists(), f"{document.relative_to(ROOT)}: {target} does not exist"
-            assert picture.parent == ROOT / "docs" / "images", f"{document.relative_to(ROOT)}: {target} is outside docs/images"
-            assert picture.name in taken, f"{document.relative_to(ROOT)}: {target} is not taken by scripts/screenshots.py"
+            assert picture.parent == ROOT / "docs" / "images", (
+                f"{document.relative_to(ROOT)}: {target} is outside docs/images"
+            )
+            assert picture.name in taken, (
+                f"{document.relative_to(ROOT)}: {target} is not taken by scripts/screenshots.py"
+            )

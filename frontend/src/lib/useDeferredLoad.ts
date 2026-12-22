@@ -6,9 +6,9 @@
 
 import { useEffect } from "react";
 
-export function useDeferredLoad(load: () => unknown) {
+export function useDeferredLoad(load: () => unknown, refreshKey?: string | number) {
     useEffect(() => {
         const first = setTimeout(() => void load(), 0);
         return () => clearTimeout(first);
-    }, [load]);
+    }, [load, refreshKey]);
 }

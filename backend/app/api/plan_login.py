@@ -1,6 +1,9 @@
 """
 @file backend/app/api/plan_login.py
 @description Provider-owned browser sign-in, terminal fallback and status handling for owner-managed CLI plans.
+
+Only the owner can start a local login. Remote clients receive the command
+to run on the provider's host. Credentials stay with the official program.
 """
 
 from __future__ import annotations
@@ -16,10 +19,11 @@ from typing import Any, Dict, List, Optional, Protocol
 from fastapi import HTTPException, Request
 
 from app.api.callback_url import LOOPBACK_HOSTS as LOOPBACK_HOSTS
+from app.api.guards import require_admin
 from app.api.shapes import Shape
 from app.core.security import Principal
-from app.domain.models.identity import RoleEnum
 from app.llm_config import provider_limits, vibe, vibe_auth
+from app.llm_config.cli import stop_process
 
 # Linux terminals, in order, with the flag that runs a program in them.
 LINUX_TERMINALS = (
@@ -69,6 +73,16 @@ class PlanLimit(Shape):
     at: float
 
 
+class PlanStatus[Check: Shape, Window, Limit: PlanLimit](Shape):
+    check: Check
+    windows: List[Window]
+    windows_at: Optional[float]
+    limit: Optional[Limit]
+    usage_page: str
+    install_page: str
+    login_command: str
+
+
 class CliPlan(Protocol):
     def cli_path(self) -> Optional[str]: ...
     def login_command(self) -> str: ...
@@ -104,8 +118,7 @@ async def _browser(plan: CliPlan, path: str, args: list[str], logger: logging.Lo
             return await asyncio.wait_for(process.wait(), 300) == 0
         finally:
             if process.returncode is None:
-                process.kill()
-                await process.wait()
+                await stop_process(process)
     except (OSError, TimeoutError) as exc:
         logger.warning("Provider sign-in stopped (%s)", type(exc).__name__)
         return False
@@ -126,8 +139,7 @@ async def sign_in(
     missing: str,
     logger: logging.Logger,
 ) -> Dict[str, Any]:
-    if principal.role != RoleEnum.ADMIN:
-        raise HTTPException(status_code=403, detail=forbidden)
+    require_admin(principal, forbidden)
     path = plan.cli_path()
     if path is None:
         raise HTTPException(status_code=404, detail=missing)

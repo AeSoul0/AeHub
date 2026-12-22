@@ -24,7 +24,7 @@ from app.agent_engine.delegation import current_delegation_scope
 from app.agent_engine.planning.plan_view import FINISHED, STATUSES, next_step, render
 from app.core.clock import utc_now
 
-from .base import BaseSkill, RiskLevel, SkillMetadata, ToolFactory, ToolMetadata
+from .base import BaseSkill, BuiltinSkill, RiskLevel, SkillMetadata, ToolFactory, ToolMetadata, tool_map
 
 MAX_STEPS = 12
 MIN_STEPS = 2
@@ -97,18 +97,13 @@ async def plan_step(step: int, status: str, note: str = "") -> str:
 TOOLS: List[Callable[..., Any]] = [plan_steps, plan_step]
 
 
-class PlanSkill(BaseSkill):
-    @property
-    def metadata(self) -> SkillMetadata:
-        return SkillMetadata(
-            name="plan",
-            description="A plan in steps for the long tasks, saved with the run and shown in the Nucleo.",
-            version="1.0.0",
-        )
-
-    @property
-    def tools(self) -> List[Callable[..., Any]]:
-        return list(TOOLS)
+class PlanSkill(BuiltinSkill):
+    _definition = SkillMetadata(
+        name="plan",
+        description="A plan in steps for the long tasks, saved with the run and shown in the Nucleo.",
+        version="1.0.0",
+    )
+    _fixed_tools = TOOLS
 
     def get_tool_metadata(self) -> Dict[str, ToolMetadata]:
         # Both tools change the plan, so a cached answer would skip the change.
@@ -118,8 +113,8 @@ class PlanSkill(BaseSkill):
             max_runtime=5,
             max_output=3000,
         )
-        return {
-            "plan_steps": meta(
+        return tool_map(
+            meta(
                 "plan_steps",
                 (
                     "For a task that needs several steps (more than about three tool calls, or several "
@@ -137,7 +132,7 @@ class PlanSkill(BaseSkill):
                 },
                 ["steps"],
             ),
-            "plan_step": meta(
+            meta(
                 "plan_step",
                 "Mark step N of the plan: doing when you start it, done (or failed, skipped) when it ends, with a short note of the result.",
                 RiskLevel.LOW,
@@ -148,7 +143,7 @@ class PlanSkill(BaseSkill):
                 },
                 ["step", "status"],
             ),
-        }
+        )
 
 
 def get_skill() -> BaseSkill:

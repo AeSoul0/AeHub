@@ -9,21 +9,11 @@ backend-windows"), or the one before ("backend-windows").
 
 from __future__ import annotations
 
-import importlib.util
 import json
-from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[2]
+from script_loader import ROOT, load_script
 
-
-def _gate():
-    spec = importlib.util.spec_from_file_location("ci_tested", ROOT / "scripts" / "ci_tested.py")
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
-
-
-GATE = _gate()
+GATE = load_script(ROOT / "scripts" / "ci_tested.py")
 NOW = {
     "build-and-test": "linux / test",
     "docker-images": "docker / images",
@@ -98,7 +88,11 @@ def test_the_ids_are_compared_as_numbers():
 
 def test_a_skipped_attempt_does_not_hide_a_green_one():
     """The tag run skips the tests: its skipped checks come last and must not count."""
-    runs = _runs(NOW.values()) + _runs(list(SPLIT) + list(SPLIT.values()), "skipped", start=100) + _runs(["windows"], "skipped", start=200)
+    runs = (
+        _runs(NOW.values())
+        + _runs(list(SPLIT) + list(SPLIT.values()), "skipped", start=100)
+        + _runs(["windows"], "skipped", start=200)
+    )
     assert GATE.not_green(runs) == []
 
 
@@ -128,7 +122,9 @@ def test_names_from_different_eras_mix():
 
 
 def test_other_checks_are_ignored():
-    runs = _runs(NOW.values()) + _runs(["installer / windows", "installer / linux", "installer / fedora", "tested"], "failure", start=50)
+    runs = _runs(NOW.values()) + _runs(
+        ["installer / windows", "installer / linux", "installer / fedora", "tested"], "failure", start=50
+    )
     assert GATE.not_green(runs) == []
 
 

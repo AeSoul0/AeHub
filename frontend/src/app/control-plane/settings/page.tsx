@@ -13,7 +13,7 @@
 "use client";
 
 import Link from "next/link";
-import React, { useCallback, useState } from "react";
+import { useCallback, useState } from "react";
 
 import AppListEditor from "@/components/control-plane/AppListEditor";
 import AISubSection from "@/components/control-plane/AISubSection";

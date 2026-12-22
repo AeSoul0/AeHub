@@ -18,12 +18,11 @@ from typing import Any, AsyncIterator
 from unittest.mock import AsyncMock
 
 import pytest
+from agent_test_data import adapter_with
 from pydantic_ai.models.function import AgentInfo, FunctionModel
 
 from app.agent_engine import classes, timings
-from app.agent_engine.adapters.pydantic_ai_adapter import PydanticAIAdapter
 from app.agent_engine.command import EngineResult
-from app.agent_engine.reply import streaming
 from app.agent_engine.reply.streaming import DraftStream, streaming_answer
 from app.agent_engine.timings import CommandTiming, timing_command, timing_phase
 from app.agents import orchestrator
@@ -40,21 +39,7 @@ def fresh():
     timings.reset()
 
 
-@pytest.fixture
-def published(monkeypatch):
-    events = []
-
-    async def publish(session_id: str, event_type: str, data: Any, workspace_id: str = "") -> None:
-        events.append((event_type, data))
-
-    monkeypatch.setattr("app.core.event_bus.event_bus.publish", publish)
-    monkeypatch.setattr(streaming, "DRAFT_INTERVAL", 0.0)
-    return events
-
-
-# ==============================================================================
 # THE CLOCK OF ONE COMMAND
-# ==============================================================================
 
 
 def test_the_class_comes_from_what_the_command_did():
@@ -140,19 +125,10 @@ def test_the_medians_are_read_against_each_promise():
     assert view["classes"]["agentic"]["within"] is None
 
 
-# ==============================================================================
 # WHERE THE TIME IS ADDED
-# ==============================================================================
 
 
-def adapter_with(model: FunctionModel) -> PydanticAIAdapter:
-    adapter = PydanticAIAdapter(model_name="fake", provider="openai", api_key="test-only")
-    adapter._model = model
-    adapter._model_client = adapter._client
-    return adapter
-
-
-async def test_the_model_adapter_times_each_request_and_the_critic_apart(published):
+async def test_the_model_adapter_times_each_request_and_the_critic_apart(draft_events):
     async def slow_words(messages: Any, info: AgentInfo) -> AsyncIterator[str]:
         await asyncio.sleep(0.1)
         yield "Fatto."
@@ -178,24 +154,20 @@ async def test_the_model_adapter_times_each_request_and_the_critic_apart(publish
     assert timing.first_word is not None and timing.first_visible is not None
 
 
-def test_the_runtime_and_the_gateway_feed_the_clock():
-    """The Critic's call runs inside its phase; the gateway adds each tool's time."""
+def test_the_runtime_feeds_the_clock():
+    """The Critic runs inside its phase and timeline events advance the clock."""
     import inspect
 
     from app.agent_engine import events, runtime_critic
-    from app.runtime import tool_gateway
 
     # The Critic's verdict lives in its own part of the runtime (ADR-081).
     source = inspect.getsource(runtime_critic)
     assert 'with timing_phase("critic"):' in source
     assert source.index('with timing_phase("critic"):') < source.index("checker.evaluate(")
-    assert inspect.getsource(tool_gateway).count("tool_time(duration_ms / 1000)") == 3
     assert "note_event(event_type, event.tool)" in inspect.getsource(events)
 
 
-# ==============================================================================
 # THROUGH THE ORCHESTRATOR
-# ==============================================================================
 
 
 def _quiet(monkeypatch, decided=None, instant=None) -> None:
@@ -204,7 +176,7 @@ def _quiet(monkeypatch, decided=None, instant=None) -> None:
     monkeypatch.setattr(speech, "speak", AsyncMock(return_value=("", "")))
 
 
-async def test_every_command_is_timed_with_its_class(monkeypatch, published):
+async def test_every_command_is_timed_with_its_class(monkeypatch, draft_events):
     class Agentic:
         async def execute(self, state: Any) -> EngineResult:
             timings.note_event("tool.proposed", "plan_steps")
@@ -223,9 +195,18 @@ async def test_every_command_is_timed_with_its_class(monkeypatch, published):
     assert record["first_visible"] is not None and record["first_visible"] <= record["total"]
 
 
-async def test_an_instant_command_and_an_approval_in_a_word(monkeypatch, published):
-    instant = {"transcription": "Fatto.", "audio_base64": "", "audio_mime": "", "instant": {"tool": "x", "ms": 3, "success": True}}
+def _instant_reply(monkeypatch):
+    instant = {
+        "transcription": "Fatto.",
+        "audio_base64": "",
+        "audio_mime": "",
+        "instant": {"tool": "x", "ms": 3, "success": True},
+    }
     _quiet(monkeypatch, instant=instant)
+
+
+async def test_an_instant_command_and_an_approval_in_a_word(monkeypatch, draft_events):
+    _instant_reply(monkeypatch)
     await orchestrator.generate_ai_response("apri spotify", "", "", "s", principal=OWNER, delivery="live")
     assert [record["request_class"] for record in timings.recent()] == ["instant"]
 
@@ -235,7 +216,7 @@ async def test_an_instant_command_and_an_approval_in_a_word(monkeypatch, publish
     assert len(timings.recent()) == 1
 
 
-async def test_a_command_that_ends_after_its_request_is_timed_to_its_end(monkeypatch, published):
+async def test_a_command_that_ends_after_its_request_is_timed_to_its_end(monkeypatch, draft_events):
     monkeypatch.setenv("AEHUB_ANSWER_TIMEOUT_SECONDS", "0.05")
     release = asyncio.Event()
 
@@ -261,7 +242,7 @@ async def test_a_command_that_ends_after_its_request_is_timed_to_its_end(monkeyp
     assert record["request_class"] == "tools" and record["total"] >= 0.1
 
 
-async def test_a_failed_or_stopped_command_stays_out_of_the_medians(monkeypatch, published):
+async def test_a_failed_or_stopped_command_stays_out_of_the_medians(monkeypatch, draft_events):
     class Broken:
         async def execute(self, state: Any) -> EngineResult:
             raise RuntimeError("no provider")
@@ -282,9 +263,7 @@ async def test_a_failed_or_stopped_command_stays_out_of_the_medians(monkeypatch,
     }
 
 
-# ==============================================================================
 # WHAT THE NUCLEO SHOWS AT ONCE (Z1-B)
-# ==============================================================================
 
 
 def test_the_guess_comes_from_the_role_of_the_triage():
@@ -295,7 +274,7 @@ def test_the_guess_comes_from_the_role_of_the_triage():
     assert classes.command_guess("x", "no-such-role") == "long"
 
 
-async def test_a_live_command_announces_its_class_and_the_usual_time(monkeypatch, published):
+async def test_a_live_command_announces_its_class_and_the_usual_time(monkeypatch, draft_events):
     class Quick:
         async def execute(self, state: Any) -> EngineResult:
             return EngineResult("Sono le 10.")
@@ -306,25 +285,26 @@ async def test_a_live_command_announces_its_class_and_the_usual_time(monkeypatch
         "che ore sono?", "", "", "s", principal=OWNER, delivery="live", command_id="cmd-1"
     )
     # The first time there is no estimate yet.
-    assert ("answer.class", {"command_id": "cmd-1", "guess": "simple", "estimate": None}) in published
+    assert ("answer.class", {"command_id": "cmd-1", "guess": "simple", "estimate": None}) in draft_events
     [record] = timings.recent()
     assert record["guess"] == "simple"
 
-    published.clear()
+    draft_events.clear()
     await orchestrator.generate_ai_response(
         "che giorno è?", "", "", "s", principal=OWNER, delivery="live", command_id="cmd-2"
     )
-    [announced] = [data for kind, data in published if kind == "answer.class"]
+    [announced] = [data for kind, data in draft_events if kind == "answer.class"]
     assert announced["guess"] == "simple" and announced["estimate"] == record["total"]
 
     # Not live: nobody follows the events, nothing is announced.
-    published.clear()
+    draft_events.clear()
     await orchestrator.generate_ai_response("che ore sono?", "", "", "s", principal=OWNER)
-    assert [kind for kind, _ in published if kind == "answer.class"] == []
+    assert [kind for kind, _ in draft_events if kind == "answer.class"] == []
 
 
-async def test_an_instant_command_announces_nothing(monkeypatch, published):
-    instant = {"transcription": "Fatto.", "audio_base64": "", "audio_mime": "", "instant": {"tool": "x", "ms": 3, "success": True}}
-    _quiet(monkeypatch, instant=instant)
-    await orchestrator.generate_ai_response("apri spotify", "", "", "s", principal=OWNER, delivery="live", command_id="c")
-    assert [kind for kind, _ in published if kind == "answer.class"] == []
+async def test_an_instant_command_announces_nothing(monkeypatch, draft_events):
+    _instant_reply(monkeypatch)
+    await orchestrator.generate_ai_response(
+        "apri spotify", "", "", "s", principal=OWNER, delivery="live", command_id="c"
+    )
+    assert [kind for kind, _ in draft_events if kind == "answer.class"] == []

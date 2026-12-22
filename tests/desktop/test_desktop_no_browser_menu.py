@@ -139,9 +139,7 @@ def _clear(page, frame=None):
     (frame or page).evaluate("window.seen = []")
 
 
-# ==============================================================================
 # THE SHELL USES THE SCRIPT
-# ==============================================================================
 
 
 def test_the_window_runs_the_script_in_every_frame_and_turns_webview2_keys_off():
@@ -169,9 +167,7 @@ def test_the_script_is_plain_and_self_contained():
         assert forbidden not in script, forbidden
 
 
-# ==============================================================================
 # RIGHT-CLICK
-# ==============================================================================
 
 
 @pytest.mark.parametrize("target", TARGETS)
@@ -226,9 +222,7 @@ def test_a_double_right_click_and_a_held_right_button_open_nothing(page):
     assert menus and all(event["prevented"] for event in menus), menus
 
 
-# ==============================================================================
 # BROWSER KEYS
-# ==============================================================================
 
 
 @pytest.mark.parametrize("keys", BROWSER_KEYS)
@@ -288,9 +282,7 @@ def test_the_middle_and_left_buttons_are_left_alone(page):
     assert events and not any(event["prevented"] for event in events), events
 
 
-# ==============================================================================
 # EDITING STILL WORKS
-# ==============================================================================
 
 
 @pytest.mark.parametrize("keys", EDITING_KEYS)

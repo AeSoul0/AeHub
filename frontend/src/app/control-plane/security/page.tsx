@@ -14,9 +14,10 @@
 "use client";
 
 import Link from "next/link";
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 
 import styles from "@/components/control-plane/control.module.css";
+import DataTable from "@/components/control-plane/DataTable";
 import LiveBadge from "@/components/control-plane/LiveBadge";
 import Badge from "@/components/ui/Badge";
 import Card from "@/components/ui/Card";
@@ -28,7 +29,7 @@ import { catalog, localeOf, useLanguage, type Lang } from "@/lib/i18n";
 import { ACTION_TEXT, DECISION_TEXT, RISK_LABELS } from "@/lib/nucleo/tools";
 import { runHref } from "@/lib/routes";
 import type { Schemas } from "@/lib/api/types";
-import { timeOf } from "@/lib/time";
+import { formatTime } from "@/lib/time";
 import { errorMessage } from "@/lib/errors";
 import { useDeferredLoad } from "@/lib/useDeferredLoad";
 
@@ -111,22 +112,6 @@ const TEXT = catalog("control-plane.security.page.TEXT", {
         failed: "non riuscito",
     },
 });
-
-function time(value: string | null, lang: Lang): string {
-    if (!value) {
-        return "-";
-    }
-    const date = timeOf(value);
-    return Number.isNaN(date.getTime())
-        ? value
-        : date.toLocaleString(localeOf(lang), {
-              day: "2-digit",
-              month: "2-digit",
-              hour: "2-digit",
-              minute: "2-digit",
-              second: "2-digit",
-          });
-}
 
 export default function SecurityPage() {
     const lang = useLanguage();
@@ -277,91 +262,77 @@ export default function SecurityPage() {
                 {view && entries.length === 0 ? (
                     <p className={styles.muted}>{t.empty}</p>
                 ) : (
-                    <div className={styles.tableWrap}>
-                        <table className={styles.table}>
-                            <thead>
-                                <tr>
-                                    <th>{t.time}</th>
-                                    <th>{t.tool}</th>
-                                    <th>{t.risk}</th>
-                                    <th>{t.decision}</th>
-                                    <th>{t.outcome}</th>
-                                    <th>{t.run}</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                {entries.map((entry) => {
-                                    const level = entry.risk?.toLowerCase() ?? "";
-                                    const risk =
-                                        RISK_LABELS[lang][
-                                            level as keyof (typeof RISK_LABELS)[Lang]
-                                        ];
-                                    const verdict = entry.decision
-                                        ? DECISION_TEXT[lang][entry.decision]
-                                        : undefined;
-                                    return (
-                                        <tr key={entry.id}>
-                                            <td className={styles.num}>
-                                                {time(entry.timestamp, lang)}
-                                            </td>
-                                            <td>
-                                                <span className={styles.mono}>
-                                                    {ACTION_TEXT[lang][entry.tool_name] ??
-                                                        entry.tool_name}
+                    <DataTable headings={[t.time, t.tool, t.risk, t.decision, t.outcome, t.run]}>
+                        <tbody>
+                            {entries.map((entry) => {
+                                const level = entry.risk?.toLowerCase() ?? "";
+                                const risk =
+                                    RISK_LABELS[lang][level as keyof (typeof RISK_LABELS)[Lang]];
+                                const verdict = entry.decision
+                                    ? DECISION_TEXT[lang][entry.decision]
+                                    : undefined;
+                                return (
+                                    <tr key={entry.id}>
+                                        <td className={styles.num}>
+                                            {formatTime(entry.timestamp, localeOf(lang), {
+                                                second: "2-digit",
+                                            })}
+                                        </td>
+                                        <td>
+                                            <span className={styles.mono}>
+                                                {ACTION_TEXT[lang][entry.tool_name] ??
+                                                    entry.tool_name}
+                                            </span>
+                                            {entry.untrusted_output && (
+                                                <span className={styles.sub}>
+                                                    {t.returnsExternal}
                                                 </span>
-                                                {entry.untrusted_output && (
-                                                    <span className={styles.sub}>
-                                                        {t.returnsExternal}
-                                                    </span>
-                                                )}
-                                            </td>
-                                            <td>
-                                                {risk ? (
-                                                    <Badge tone={risk.tone}>
-                                                        {t.short[level] ?? level}
-                                                    </Badge>
-                                                ) : (
-                                                    entry.risk
-                                                )}
-                                            </td>
-                                            <td>
-                                                <Badge tone={verdict?.tone}>
-                                                    {verdict?.label ?? entry.decision ?? "-"}
+                                            )}
+                                        </td>
+                                        <td>
+                                            {risk ? (
+                                                <Badge tone={risk.tone}>
+                                                    {t.short[level] ?? level}
                                                 </Badge>
-                                            </td>
-                                            <td className={`${styles.task} ${styles.outcome}`}>
-                                                {entry.success ? (
-                                                    <span className={styles.muted}>ok</span>
-                                                ) : entry.decision === "EXECUTING" ? (
-                                                    <span className={styles.muted}>
-                                                        {t.writtenBefore}
-                                                    </span>
-                                                ) : (
-                                                    <span className={styles.error}>
-                                                        {entry.error ?? t.failed}
-                                                    </span>
-                                                )}
-                                            </td>
-                                            <td className={styles.mono}>
-                                                {entry.run_id ? (
-                                                    <Link
-                                                        href={runHref(entry.run_id)}
-                                                        className={styles.link}
-                                                    >
-                                                        {entry.run_id.slice(0, 16)}
-                                                    </Link>
-                                                ) : (
-                                                    <span className={styles.faint}>
-                                                        Control Plane
-                                                    </span>
-                                                )}
-                                            </td>
-                                        </tr>
-                                    );
-                                })}
-                            </tbody>
-                        </table>
-                    </div>
+                                            ) : (
+                                                entry.risk
+                                            )}
+                                        </td>
+                                        <td>
+                                            <Badge tone={verdict?.tone}>
+                                                {verdict?.label ?? entry.decision ?? "-"}
+                                            </Badge>
+                                        </td>
+                                        <td className={`${styles.task} ${styles.outcome}`}>
+                                            {entry.success ? (
+                                                <span className={styles.muted}>ok</span>
+                                            ) : entry.decision === "EXECUTING" ? (
+                                                <span className={styles.muted}>
+                                                    {t.writtenBefore}
+                                                </span>
+                                            ) : (
+                                                <span className={styles.error}>
+                                                    {entry.error ?? t.failed}
+                                                </span>
+                                            )}
+                                        </td>
+                                        <td className={styles.mono}>
+                                            {entry.run_id ? (
+                                                <Link
+                                                    href={runHref(entry.run_id)}
+                                                    className={styles.link}
+                                                >
+                                                    {entry.run_id.slice(0, 16)}
+                                                </Link>
+                                            ) : (
+                                                <span className={styles.faint}>Control Plane</span>
+                                            )}
+                                        </td>
+                                    </tr>
+                                );
+                            })}
+                        </tbody>
+                    </DataTable>
                 )}
             </section>
         </main>

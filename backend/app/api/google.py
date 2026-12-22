@@ -19,7 +19,6 @@ Gateway.
 from __future__ import annotations
 
 import asyncio
-import html
 import logging
 from typing import Any, Dict, List, Literal, Optional
 
@@ -27,23 +26,19 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 from pydantic import BaseModel
 
-from app.api.callback_url import callback_url, desktop_done, return_origin
+from app.api.callback_url import callback_url, desktop_done, return_origin, sign_in_error, sign_in_result
 from app.api.connection_audit import audit_connection
+from app.api.guards import require_admin
 from app.api.shapes import Shape
 from app.core.security import Principal, resolve_principal
-from app.domain.models.identity import RoleEnum
 from app.google import oauth
 
 logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api/google", tags=["google"])
+_ADMIN_ONLY = "Only the owner can manage the Google account."
 
 RETURN_PATH = "/control-plane/tools"
-
-
-def _owner(principal: Principal) -> None:
-    if principal.role != RoleEnum.ADMIN:
-        raise HTTPException(status_code=403, detail="Only the owner can manage the Google account.")
 
 
 def redirect_uri(request: Request) -> str:
@@ -80,7 +75,7 @@ class GoogleDisconnected(Shape):
 
 @router.get("", response_model=GoogleStatus)
 async def google_status(request: Request, principal: Principal = Depends(resolve_principal)) -> Dict[str, Any]:
-    _owner(principal)
+    require_admin(principal, _ADMIN_ONLY)
     connected = bool(oauth.client_configured() and oauth.refresh_token())
     account = oauth.account()
     problem = None
@@ -114,7 +109,7 @@ class ConnectRequest(BaseModel):
 async def google_connect(
     body: ConnectRequest, request: Request, principal: Principal = Depends(resolve_principal)
 ) -> Dict[str, str]:
-    _owner(principal)
+    require_admin(principal, _ADMIN_ONLY)
     # The page's own origin (checked by the origin guard for this POST).
     origin = return_origin(request, body.origin)
     try:
@@ -122,16 +117,6 @@ async def google_connect(
     except oauth.GoogleNotConnected as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
     return {"url": url}
-
-
-def _page(message: str) -> HTMLResponse:
-    text = html.escape(message)
-    return HTMLResponse(
-        "<!doctype html><meta charset='utf-8'><title>ÆHub · Google</title>"
-        "<body style='background:#030714;color:#dce6ff;font-family:system-ui;padding:40px'>"
-        f"<p>{text}</p><p>Go back to ÆHub → Tools → Google. · Torna su ÆHub → STRUMENTI → Google.</p></body>",
-        status_code=400,
-    )
 
 
 @router.get("/callback", response_model=None)
@@ -142,17 +127,14 @@ async def google_callback(
 ) -> HTMLResponse | RedirectResponse:
     flow = oauth.flow_of(state)
     if flow is None:
-        return _page("This Google link has expired or was already used.")
+        return sign_in_error("Google", "This Google link has expired or was already used.")
     if error or not code:
         # Refused at Google: the flow expires by itself; Connect starts another.
-        separator = "&" if "?" in flow.return_to else "?"
-        return desktop_done("Google", False) or RedirectResponse(
-            f"{flow.return_to}{separator}google=refused", status_code=303
-        )
+        return sign_in_result("Google", flow.return_to, "refused")
     try:
         target, used = await oauth.finish(state, code)
     except (oauth.GoogleNotConnected, oauth.GoogleError) as exc:
-        return _page(str(exc))
+        return sign_in_error("Google", str(exc))
     account = None
     try:
         from app.google import api
@@ -168,7 +150,7 @@ async def google_callback(
 
 @router.delete("", response_model=GoogleDisconnected)
 async def google_disconnect(principal: Principal = Depends(resolve_principal)) -> Dict[str, Any]:
-    _owner(principal)
+    require_admin(principal, _ADMIN_ONLY)
     account = oauth.account()
     from_environment = oauth.token_source() == "environment"
     await oauth.disconnect()

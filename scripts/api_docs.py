@@ -66,7 +66,7 @@ def _operation(method: str, path: str, operation: Dict[str, Any]) -> List[str]:
     for media, content in body.items():
         lines += [f"**Takes** ({media}): {_ref(content.get('schema', {}))}", ""]
     for status, response in sorted((operation.get("responses") or {}).items()):
-        content = (response.get("content") or {})
+        content = response.get("content") or {}
         shape = next((_ref(item.get("schema", {})) for item in content.values()), "")
         if status.startswith("2"):
             lines += [f"**Answers** {status}: {shape or _one_line(response.get('description', ''))}", ""]

@@ -37,9 +37,7 @@ from app.core.runtime_config import config_value
 from app.core.security import Permission, Principal
 from app.core.settings_service import on_engine_rebuild
 
-# ==============================================================================
 # NATIVE WORKER
-# ==============================================================================
 
 
 logger = logging.getLogger(__name__)
@@ -98,9 +96,7 @@ class NativeAgentWorker:
         return await self.model_provider.generate(worker_context)
 
 
-# ==============================================================================
 # AGENT ENGINE APPLICATION FACADE
-# ==============================================================================
 
 
 class AgentEngine:
@@ -444,9 +440,7 @@ class AgentEngine:
         )
 
 
-# ==============================================================================
 # SINGLETON ACCESSOR
-# ==============================================================================
 
 
 _agent_engine: Optional[AgentEngine] = None

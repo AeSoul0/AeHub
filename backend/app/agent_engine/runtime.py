@@ -13,8 +13,8 @@ own modules and the class inherits them:
 - runtime_resume.py: parking a run on an approval and resuming it;
 - runtime_state.py: live state events, long-term memory and saving the run;
 - runtime_subagents.py: starting a subagent (`spawn_agent`);
-- runtime_start.py: the checks of a run's arguments, `_start_run`,
-  `_resume_run` and `_retry_context`;
+- runtime_execution.py holds the validated inputs shared across turns.
+- runtime_start.py starts, restores and retries the worker context.
 - runtime_turns.py: `_run_attempt`, the worker's turns of one attempt;
 - runtime_proposals.py: `_run_proposals`, the tool calls of one turn;
 - runtime_critic.py: `_end_incomplete_attempt` and `_critic_verdict`.
@@ -44,13 +44,13 @@ from __future__ import annotations
 
 import logging
 import uuid
-from dataclasses import dataclass
 from typing import Any, Dict, Optional
 
 from app.agent_engine.context import ContextManager
 from app.agent_engine.control import run_registry
 from app.agent_engine.delegation import Delegator
 from app.agent_engine.resources import ResourceManager  # noqa: F401 - patched as runtime.ResourceManager by tests and evals
+from app.agent_engine.runtime_execution import _Execution, _RunLoop, require_principal
 from app.agent_engine.runtime_limits import (
     _ACTIVE_SEGMENTS,
     _LIVE_USAGE,
@@ -67,7 +67,6 @@ from app.agent_engine.runtime_tools import ToolsMixin
 from app.agent_engine.runtime_turns import TurnsMixin
 from app.agent_engine.state.manager import AgentStateManager
 from app.contracts.errors import MaxTurnsReachedError
-from app.contracts.models import AgentRunStatus
 from app.core.security import Principal, SubagentCapabilitySet
 from app.runtime.tool_gateway import ToolGateway
 
@@ -83,37 +82,11 @@ from app.agent_engine.runtime_loop import (  # noqa: E402 - mixin split: the mix
     _draft_state,  # noqa: F401 - re-exported (tests read runtime._draft_state)
     _Ended,  # noqa: F401 - re-exported, imported from here before the split
     _mark_draft,  # noqa: F401 - re-exported, imported from here before the split
-    _RunLoop,
     _turn_limit,  # noqa: F401 - re-exported, imported from here before the split
 )
 from app.agent_engine.runtime_start import StartMixin  # noqa: E402 - mixin split: the mixins compose after this module's setup
 
-# ==============================================================================
 # AGENT RUNTIME
-# ==============================================================================
-
-
-@dataclass(frozen=True, kw_only=True)
-class _Execution:
-    """Inputs fixed at registration, shared by new and resumed runs."""
-
-    task: Dict[str, Any]
-    worker: Any
-    checker: Any
-    max_attempts: int
-    max_turns: int
-    max_tool_calls: int
-    max_total_tool_calls: int
-    timeout: Optional[float]
-    cancellation_token: Any
-    run_id: str
-    session_id: str
-    workspace_id: str
-    principal: Optional[Principal]
-    capabilities: Optional[SubagentCapabilitySet]
-    max_cost: Optional[float]
-    inherit_untrusted: bool
-    parent_run_id: Optional[str]
 
 
 class AgentRuntime(
@@ -154,9 +127,7 @@ class AgentRuntime(
 
         return self._context_manager
 
-    # ==========================================================================
     # MAIN EXECUTION LOOP
-    # ==========================================================================
 
     async def execute_task(
         self,
@@ -231,7 +202,7 @@ class AgentRuntime(
                     run_id=run_id,
                     session_id=session_id,
                     workspace_id=workspace_id,
-                    principal=principal,
+                    principal=require_principal(principal),
                     capabilities=capabilities,
                     max_cost=max_cost,
                     inherit_untrusted=inherit_untrusted,
@@ -260,42 +231,17 @@ class AgentRuntime(
         """Validate ownership before starting or resuming a persisted run."""
         run_id, session_id, workspace_id = run.run_id, run.session_id, run.workspace_id
         timeout = run.timeout
-        principal = self._check_execution_arguments(
-            principal=run.principal,
-            session_id=session_id,
-            workspace_id=workspace_id,
-            max_attempts=run.max_attempts,
-            max_turns=run.max_turns,
-            max_tool_calls=run.max_tool_calls,
-            max_total_tool_calls=run.max_total_tool_calls,
-        )
+        principal = run.principal
 
         agent_run = AgentStateManager.load_agent_run(
             run_id, session_id=session_id, workspace_id=workspace_id, principal_id=principal.id
         )
 
         if agent_run is None:
-            started = await self._start_run(
-                task=run.task,
-                run_id=run_id,
-                parent_run_id=run.parent_run_id,
-                session_id=session_id,
-                workspace_id=workspace_id,
-                principal=principal,
-                capabilities=run.capabilities,
-                max_cost=run.max_cost,
-                inherit_untrusted=run.inherit_untrusted,
-                max_attempts=run.max_attempts,
-            )
-            loop = _RunLoop(*started)
-
+            loop = await self._start_run(run)
         else:
             loop = _RunLoop(agent_run=agent_run, task=run.task)
-
-            ended = await self._resume_run(
-                loop, principal=principal, run_id=run_id, session_id=session_id, workspace_id=workspace_id
-            )
-
+            ended = await self._resume_run(loop, run)
             if ended is not None:
                 return ended.value
 
@@ -312,22 +258,8 @@ class AgentRuntime(
 
         while loop.current_attempt <= run.max_attempts:
             ended = await self._run_attempt(
-                loop,
-                cancellation_token=run.cancellation_token,
-                capability_set=capability_set,
-                limits=limits,
-                max_tool_calls=run.max_tool_calls,
-                max_total_tool_calls=run.max_total_tool_calls,
-                max_turns=run.max_turns,
-                model_tools=model_tools,
-                principal=principal,
-                run_id=run_id,
-                session_id=session_id,
-                timeout=timeout,
-                worker=run.worker,
-                workspace_id=workspace_id,
+                loop, run, capability_set=capability_set, limits=limits, model_tools=model_tools, timeout=timeout
             )
-
             if ended is not None:
                 return ended.value
 
@@ -336,25 +268,11 @@ class AgentRuntime(
             if ended is not None:
                 return ended.value
 
-            ended = await self._critic_verdict(
-                loop,
-                cancellation_token=run.cancellation_token,
-                checker=run.checker,
-                limits=limits,
-                max_attempts=run.max_attempts,
-                principal=principal,
-                run_id=run_id,
-                session_id=session_id,
-                workspace_id=workspace_id,
-            )
-
+            ended = await self._critic_verdict(loop, run, limits)
             if ended is not None:
                 return ended.value
 
-        loop.agent_run.status = AgentRunStatus.FAILED
-
-        self._save(loop.agent_run, loop.current_attempt, loop.turn, loop.worker_context, loop.last_feedback)
-
+        self._fail(loop)
         raise MaxTurnsReachedError(f"Task {run_id} failed after {run.max_attempts} attempts.")
 
 

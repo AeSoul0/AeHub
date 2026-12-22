@@ -12,7 +12,7 @@
  */
 "use client";
 
-import React, { useCallback, useState } from "react";
+import { useCallback, useState } from "react";
 
 import CommandTimings from "@/components/control-plane/CommandTimings";
 import styles from "@/components/control-plane/control.module.css";
