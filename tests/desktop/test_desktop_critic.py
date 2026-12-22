@@ -202,6 +202,14 @@ def test_no_note_where_the_run_must_stay_closed(loop, decision):
     assert _unverified_note(loop, decision, 3) is None
 
 
+def test_retry_note_filters_the_reason_before_displaying_it():
+    retry = CheckerDecision(status=RETRY, retry_instruction="Please verify the reference.")
+    with patch("app.agent_engine.runtime_critic.OutputGuardrail.validate", return_value="Filtered.") as check:
+        note = _unverified_note(_loop(), retry, 3)
+    check.assert_called_once_with(retry.retry_instruction)
+    assert note and "Filtered." in note and retry.retry_instruction not in note
+
+
 def test_read_only_tools_still_get_the_note():
     assert _unverified_note(_loop(tools_used=["search_documents"]), UNAVAILABLE, 3)
 
@@ -284,6 +292,46 @@ def test_the_last_retry_on_a_safe_answer_arrives_with_the_critics_reason(engine)
     )
     assert "Alessandro Manzoni." in str(answer) and "Manca la fonte." in str(answer)
     assert engine.saved[-1][0] == AgentRunStatus.COMPLETED
+
+
+@pytest.mark.parametrize(
+    "output, rewrite, expected, more",
+    [
+        ("Manzoni.", None, "Manzoni.", False),
+        ("Alessandro Manzoni. <spoken>Manzoni.</spoken>", None, "Manzoni.", True),
+        ("Autore.\n- Alessandro Manzoni", "Manzoni.", "Manzoni.", True),
+        ("Autore.\n- Alessandro Manzoni", None, "Autore.", True),
+    ],
+)
+@pytest.mark.parametrize("retry", [False, True])
+def test_unverified_notice_survives_voice_delivery(engine, output, rewrite, expected, more, retry):
+    from app.agent_engine.reply.spoken import collecting_spoken, replying
+    from app.agents.command.respond import _finish
+
+    decision = CheckerDecision(status=RETRY, retry_instruction="Manca la fonte.") if retry else UNAVAILABLE
+    reason = "Manca la fonte." if retry else "non ha potuto verificare questa risposta."
+    with collecting_spoken() as slot:
+        answer = _run({"description": "Autore?"}, Worker(output), Checker(decision), attempts=1)
+
+    with (
+        patch("app.agent_engine.reply.voice_version.voice_version", return_value=rewrite) as shorten,
+        patch("app.agents.command.respond._voice", new=AsyncMock(return_value=("", ""))) as voice,
+    ):
+        with replying(False):
+            written = asyncio.run(_finish(answer, slot.run_id, None, slot))
+        assert written["transcription"] == answer and reason in answer
+        voice.assert_not_awaited()
+        with replying(True):
+            reply = asyncio.run(_finish(answer, slot.run_id, None, slot))
+        if "- Alessandro" in output:
+            shorten.assert_awaited_once_with(output, "it")
+        else:
+            shorten.assert_not_awaited()
+        line = reply["transcription"]
+        assert line.startswith(expected) and line.endswith(reason)
+        assert line.count("Nota: il Critic") == 1
+        assert reply["full_in_run"] is more
+        voice.assert_awaited_once_with(line)
 
 
 def test_an_accepted_answer_has_no_note_and_is_remembered(engine):

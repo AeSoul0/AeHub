@@ -11,7 +11,7 @@ import os
 import re
 from typing import Dict, Mapping, Optional
 
-from app.core.runtime_config import SPEC_BY_NAME, candidate_values
+from app.core.runtime_config import SPEC_BY_NAME, SettingSpec, candidate_values
 
 MAX_VALUE_LENGTH = 10_000
 
@@ -22,18 +22,30 @@ class SettingsValidationError(ValueError):
         self.errors = errors
 
 
-def _check_value(name: str, value: str) -> Optional[str]:
-    spec = SPEC_BY_NAME[name]
+def _check_number(spec: SettingSpec, value: str) -> Optional[str]:
+    """Apply the shared numeric rules before the narrower limits of each setting."""
+    try:
+        number = int(value) if spec.kind == "integer" else float(value)
+    except ValueError:
+        return "Enter a whole number." if spec.kind == "integer" else "Enter a number."
 
-    if len(value) > MAX_VALUE_LENGTH:
-        return "The value is too long."
+    # An integer is always finite, even if it is too large to convert to float.
+    if (isinstance(number, float) and not math.isfinite(number)) or number < 0:
+        return "Enter a number greater than or equal to 0."
 
-    if spec.kind == "choice" and value not in spec.options:
-        return f"Choose one of: {', '.join(spec.options)}."
+    if spec.kind == "ratio" and not 0 < number <= 1:
+        return "Enter a number between 0 and 1."
 
-    if spec.pattern and not re.fullmatch(spec.pattern, value):
-        return "The value does not have the expected form."
+    if spec.minimum is not None and number < spec.minimum:
+        return f"Enter at least {spec.minimum:g}."
 
+    if spec.maximum is not None and number > spec.maximum:
+        return f"Enter at most {spec.maximum:g}."
+    return None
+
+
+def _check_structured(spec: SettingSpec, value: str) -> Optional[str]:
+    """Reuse the runtime parsers so the settings form accepts the same formats."""
     try:
         if spec.kind == "roles":
             parsed = json.loads(value)
@@ -45,7 +57,7 @@ def _check_value(name: str, value: str) -> Optional[str]:
 
             parse_prices(value)
 
-        elif name == "AEHUB_MODEL_CONTEXT":
+        elif spec.name == "AEHUB_MODEL_CONTEXT":
             from app.llm_config.context_window import parse_windows
 
             parse_windows(value)
@@ -66,32 +78,27 @@ def _check_value(name: str, value: str) -> Optional[str]:
             from app.llm_config.pricing import parse_price_pair
 
             parse_price_pair(value)
-
-        elif spec.kind in {"number", "integer", "ratio"}:
-            number = int(value) if spec.kind == "integer" else float(value)
-
-            if not math.isfinite(number) or number < 0:
-                return "Enter a number greater than or equal to 0."
-
-            if spec.kind == "ratio" and not 0 < number <= 1:
-                return "Enter a number between 0 and 1."
-
-            if spec.minimum is not None and number < spec.minimum:
-                return f"Enter at least {spec.minimum:g}."
-
-            if spec.maximum is not None and number > spec.maximum:
-                return f"Enter at most {spec.maximum:g}."
-
     except ValueError as exc:
-        if spec.kind in {"number", "ratio"}:
-            return "Enter a number."
-        if spec.kind == "integer":
-            return "Enter a whole number."
-        if spec.kind == "roles":
-            return "Role routing is not valid JSON."
-        return str(exc)
+        return "Role routing is not valid JSON." if spec.kind == "roles" else str(exc)
 
     return None
+
+
+def _check_value(name: str, value: str) -> Optional[str]:
+    spec = SPEC_BY_NAME[name]
+
+    if len(value) > MAX_VALUE_LENGTH:
+        return "The value is too long."
+
+    if spec.kind == "choice" and value not in spec.options:
+        return f"Choose one of: {', '.join(spec.options)}."
+
+    if spec.pattern and not re.fullmatch(spec.pattern, value):
+        return "The value does not have the expected form."
+
+    if spec.kind in {"number", "integer", "ratio"}:
+        return _check_number(spec, value)
+    return _check_structured(spec, value)
 
 
 def normalize_changes(changes: Mapping[str, Optional[str]]) -> Dict[str, Optional[str]]:

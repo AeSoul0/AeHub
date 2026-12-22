@@ -10,18 +10,19 @@ The `v1.0.0` tag (2026-12-09) came when this table was at **100%** (end of F10) 
 | ◐ | Partial, counts as half: for example it is shown but cannot be changed, or changes only by writing JSON |
 | ⏸ | **Waiting**: it can only be checked on the real desktop app (Tauri). It counts neither as covered nor as missing |
 
-**Last update:** ADR-092 (2026-12-09): row 70, the owner's ChatGPT plan as a model provider. Before it, Phase 1.5 (ADR-089): the desktop app ships again, so S1 counts; other devices in row 47, the notification inbox and lasting reminders in row 59, the `/api/v1` client sign-in in row 41.
-**Coverage:** 73 rows of 73, that is **100%**, plus 1 waiting row (⏸). F10 compared the table with every route and every setting of the backend: the [index](#index-every-route-and-every-setting) at the end says which row covers each, and a CI test keeps it in step with the code.
+**Counting rule.** Count each feature ID once, including entries with a letter suffix such as `70a`. The chart excludes waiting rows. This measures the features listed here, separately from automated test coverage.
+**Coverage:** 83 rows of 83, that is **100%**, plus 1 waiting row (⏸). F10 compared the table with every route and every setting of the backend: the [index](#index-every-route-and-every-setting) at the end says which row covers each, and a CI test keeps it in step with the code.
 
 ```mermaid
 pie title Rows by area
-    "Conversation and voice" : 10
+    "Conversation and voice" : 13
     "Engine and runs" : 10
-    "Models, keys and limits" : 11
-    "Tools, skills and security" : 22
+    "Models, keys and limits" : 15
+    "Tools, skills and security" : 26
     "Memory and documents" : 4
     "Home" : 2
-    "System" : 11
+    "System" : 12
+    "Desktop app only (Tauri)" : 1
 ```
 
 ## Conversation and voice
@@ -53,7 +54,7 @@ pie title Rows by area
 | 14 | Run history with filters | Control Plane → RUNS | ✓ | F2 |
 | 15 | A run's view and timeline | Control Plane → RUNS → Details | ✓ | F2 |
 | 16 | Spend and statistics; what each model was asked (calls, tokens, cost, last use, `usage_by_model`); efficiency (prompt cache: reads, writes, net saving; context window fill and compacted conversations; the Critic's first answers on short and long tasks, ADR-087) | Nucleo (the Limits menu, whose last line opens USAGE); Control Plane → RUNS, EFFICIENCY; USAGE → Used through ÆHub | ✓ | F2, ADR-087, ADR-106 |
-| 17 | The subagent tree and the Critic's verdicts | Control Plane → RUNS (tree history; Details → SUBAGENTS and timeline); Nucleo → RUNS | ✓ | F8 |
+| 17 | The subagent tree and the Critic's verdicts, including unverified answers with a written and spoken notice | Control Plane → RUNS (tree history; Details → SUBAGENTS and timeline); Nucleo → RUNS | ✓ | F8 |
 | 18 | Forced role (`AEHUB_FORCE_ROLE`) and a command's role | SETTINGS → Advanced → Models and local server ("Always use one role"); Nucleo, the role choice beside the command | ✓ | F4, F8 |
 | 49 | Delegating to a subagent (`delegate_task`) and subagents per run (`AEHUB_RUN_MAX_SUBAGENTS`) | TOOLS (on or off); SETTINGS → Advanced → Safety limits of a run; the counter in the run | ✓ | F8 |
 

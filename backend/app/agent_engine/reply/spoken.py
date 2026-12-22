@@ -142,6 +142,8 @@ class SpokenSlot:
     # (no <spoken> block): the fast worker then writes one (ADR-079).
     full: Optional[str] = None
     by_rule: bool = False
+    # Keep the Critic's notice out of any later model rewrite.
+    notice: str = ""
 
 
 _current: ContextVar[Optional[SpokenSlot]] = ContextVar("aehub_spoken_slot", default=None)

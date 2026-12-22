@@ -40,7 +40,7 @@ import shutil
 import time
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Callable, Dict, List
+from typing import Any, Callable, Dict, Iterator, List
 
 from app.core.guardrails import GuardrailException, allowed_directories, validate_path
 from app.core.stopping import check_stop, run_stoppable
@@ -238,29 +238,34 @@ def _list(path: str) -> str:
     return f"{folder} ({len(visible)} items):\n" + ("\n".join(lines) or "(empty)") + more
 
 
+def _walk_visible(roots: List[Path]) -> Iterator[tuple[str, List[str]]]:
+    """Prune the same directories for name and content searches before descending."""
+    for root in roots:
+        for directory, folders, files in os.walk(root):
+            check_stop()
+            folders[:] = [folder for folder in folders if not folder.startswith(".") and folder.lower() != "appdata"]
+            yield directory, files
+
+
 def _find(name: str, path: str) -> str:
     roots = [_checked(path)] if path else allowed_directories()
     pattern = name if any(char in name for char in "*?[") else f"*{name}*"
     found: List[str] = []
     scanned = 0
-    for root in roots:
-        for directory, folders, files in os.walk(root):
-            check_stop()
-            # Hidden folders are out of bounds: do not descend.
-            folders[:] = [folder for folder in folders if not folder.startswith(".") and folder.lower() != "appdata"]
-            for file in files:
-                scanned += 1
-                if fnmatch.fnmatch(file.lower(), pattern.lower()) and not file.startswith("."):
-                    candidate = Path(directory) / file
-                    try:
-                        _checked(str(candidate))
-                    except GuardrailException:
-                        continue
-                    found.append(str(candidate))
-                    if len(found) >= MAX_FOUND:
-                        return "\n".join(found) + f"\n(first {MAX_FOUND} matches)"
-            if scanned >= MAX_SCANNED:
-                return "\n".join(found) + f"\n(stopped after {MAX_SCANNED} files; name a folder to search deeper)"
+    for directory, files in _walk_visible(roots):
+        for file in files:
+            scanned += 1
+            if fnmatch.fnmatch(file.lower(), pattern.lower()) and not file.startswith("."):
+                candidate = Path(directory) / file
+                try:
+                    _checked(str(candidate))
+                except GuardrailException:
+                    continue
+                found.append(str(candidate))
+                if len(found) >= MAX_FOUND:
+                    return "\n".join(found) + f"\n(first {MAX_FOUND} matches)"
+        if scanned >= MAX_SCANNED:
+            return "\n".join(found) + f"\n(stopped after {MAX_SCANNED} files; name a folder to search deeper)"
     return "\n".join(found) if found else f"No file matches '{name}'."
 
 
@@ -340,6 +345,38 @@ def _snippet(line: str, needle: str) -> str:
     return ("…" if at else "") + piece + ("…" if at + SNIPPET < len(line) else "")
 
 
+def _search_candidates(roots: List[Path]) -> Iterator[Path]:
+    for directory, names in _walk_visible(roots):
+        for name in sorted(names):
+            candidate = Path(directory) / name
+            if not name.startswith(".") and candidate.suffix.lower() in SEARCHABLE:
+                yield candidate
+
+
+def _search_parts(data: bytes, pdf: bool) -> Iterator[tuple[str, str]]:
+    """One result per PDF page or text line, with the original location."""
+    if pdf:
+        try:
+            pages = _pdf_pages(data)
+        except Exception:  # noqa: BLE001 - skip an unreadable PDF and keep searching
+            return
+        for number, page in enumerate(pages, 1):
+            yield f"p{number}", page
+    elif b"\x00" not in data[:8000]:
+        for number, line in enumerate(data.decode("utf-8", errors="replace").splitlines(), 1):
+            yield f"L{number}", line
+
+
+def _matching_lines(candidate: Path, data: bytes, needle: str, words: List[str]) -> Iterator[str]:
+    pdf = candidate.suffix.lower() == ".pdf"
+    for where, part in _search_parts(data, pdf):
+        for line in part.splitlines() if pdf else [part]:
+            if _matches(line, needle, words):
+                focus = needle if needle in line.lower() else words[0]
+                yield f"{candidate}:{where}: {_snippet(line, focus)}"
+                break
+
+
 def _search(text: str, path: str) -> str:
     """
     Lines of the allowed folders' text files (and PDF pages) that contain the
@@ -355,55 +392,27 @@ def _search(text: str, path: str) -> str:
     files = 0
     note = ""
 
-    for root in roots:
-        for directory, folders, names in os.walk(root):
-            folders[:] = [folder for folder in folders if not folder.startswith(".") and folder.lower() != "appdata"]
-            for name in sorted(names):
-                candidate = Path(directory) / name
-                suffix = candidate.suffix.lower()
-                if name.startswith(".") or suffix not in SEARCHABLE:
-                    continue
-                check_stop()
-                if files >= MAX_SEARCH_FILES or time.monotonic() > deadline:
-                    note = f"\n(stopped after {files} files; name a folder to search deeper)"
-                    break
-                try:
-                    resolved = _checked(str(candidate))
-                    if resolved.stat().st_size > MAX_SEARCH_FILE_BYTES:
-                        continue
-                    data = _read_bytes(resolved, MAX_SEARCH_FILE_BYTES + 1)
-                except (GuardrailException, OSError):
-                    continue
-                files += 1
-                if suffix == ".pdf":
-                    try:
-                        parts = [(f"p{number}", page) for number, page in enumerate(_pdf_pages(data), 1)]
-                    except Exception:  # noqa: BLE001 - an unreadable PDF is skipped
-                        continue
-                else:
-                    if b"\x00" in data[:8000]:
-                        continue
-                    parts = [
-                        (f"L{number}", line)
-                        for number, line in enumerate(data.decode("utf-8", errors="replace").splitlines(), 1)
-                    ]
-                found = 0
-                for where, part in parts:
-                    for line in part.splitlines() if suffix == ".pdf" else [part]:
-                        if _matches(line, needle, words):
-                            hits.append(
-                                f"{candidate}:{where}: {_snippet(line, words[0] if needle not in line.lower() else needle)}"
-                            )
-                            found += 1
-                            break
-                    if found >= MAX_HITS_PER_FILE or len(hits) >= MAX_SEARCH_HITS:
-                        break
-                if len(hits) >= MAX_SEARCH_HITS:
-                    return "\n".join(hits) + f"\n(first {MAX_SEARCH_HITS} matches)"
-            if note:
-                break
-        if note:
+    for candidate in _search_candidates(roots):
+        check_stop()
+        if files >= MAX_SEARCH_FILES or time.monotonic() > deadline:
+            note = f"\n(stopped after {files} files; name a folder to search deeper)"
             break
+        try:
+            resolved = _checked(str(candidate))
+            if resolved.stat().st_size > MAX_SEARCH_FILE_BYTES:
+                continue
+            data = _read_bytes(resolved, MAX_SEARCH_FILE_BYTES + 1)
+        except (GuardrailException, OSError):
+            continue
+
+        # The file budget counts reads, including binary files and broken PDFs.
+        files += 1
+        for found, hit in enumerate(_matching_lines(candidate, data, needle, words), 1):
+            hits.append(hit)
+            if len(hits) >= MAX_SEARCH_HITS:
+                return "\n".join(hits) + f"\n(first {MAX_SEARCH_HITS} matches)"
+            if found >= MAX_HITS_PER_FILE:
+                break
 
     if not hits:
         return f"No file contains '{text}' (searched {files} files).{note}"

@@ -92,10 +92,10 @@ task → triage picks the role
      → worker model: text and proposed tool calls
      → Tool Gateway: each call checked, approved if needed, run, audited
      → observations stored with the run → next turn
-     → final answer → Critic (different model) → accepted, or feedback and retry
+     → final answer → review when required → accept, retry, deliver with a warning or stop
 ```
 
-The input of every turn is rebuilt from the run's durable state, so a run can resume after an approval or a crash, or move to a fallback model, without repeating a tool call. Details in [`AEHUB_ENGINE_V1.md`](AEHUB_ENGINE_V1.md).
+The Critic uses a different model. Only trusted, read-only runs can deliver an unverified answer, and those answers stay out of long-term memory (ADR-118). The input of every turn is rebuilt from the run's durable state, so a run can resume after an approval or a crash, or move to a fallback model, without repeating a tool call. Details in [`AEHUB_ENGINE_V1.md`](AEHUB_ENGINE_V1.md).
 
 #### Models
 

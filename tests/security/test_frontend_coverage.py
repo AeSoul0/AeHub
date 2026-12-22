@@ -32,7 +32,7 @@ _READ_FROM_ENV = re.compile(
     r"""(?:getenv|environ\.get|environ\[|config_value|_env_set)\(?\s*["']([A-Z][A-Z0-9_]+)["']"""
 )
 _INDEXED = re.compile(r"^\| `([^`]+)` \|", re.MULTILINE)
-_TABLE_ROW = re.compile(r"^\| (\d+|S\d+) \|.*\| (✓|◐|✗|⏸) \|", re.MULTILINE)
+_TABLE_ROW = re.compile(r"^\| ([^|]+?) \|.*\| (✓|◐|✗|⏸) \|", re.MULTILINE)
 
 
 def _index() -> set[str]:
@@ -91,6 +91,11 @@ def test_every_variable_the_backend_reads_has_its_row():
     )
 
 
+def test_coverage_counts_suffixed_and_desktop_rows():
+    rows = "| 70a | plan | settings | ✓ | ADR |\n| S2 | window | desktop | ⏸ | F9 |"
+    assert _TABLE_ROW.findall(rows) == [("70a", "✓"), ("S2", "⏸")]
+
+
 def test_the_headline_count_matches_the_table():
     text = COVERAGE.read_text(encoding="utf-8")
     table, _, _ = text.partition("## History")
@@ -102,3 +107,18 @@ def test_the_headline_count_matches_the_table():
     assert headline, "the coverage headline is missing"
     assert float(headline.group(1)) == covered
     assert int(headline.group(2)) == len(counted)
+    assert f"plus {len(rows) - len(counted)} waiting" in table
+    assert len({key for key, _ in rows}) == len(rows), "Duplicate coverage row"
+
+
+def test_the_chart_counts_every_non_waiting_row_by_area():
+    table = COVERAGE.read_text(encoding="utf-8").partition("## History")[0]
+    areas = {}
+    for section in table.split("\n## ")[1:]:
+        title, _, body = section.partition("\n")
+        rows = _TABLE_ROW.findall(body)
+        # A new row format must not silently disappear from both totals.
+        assert len(rows) == sum(line.startswith("| ") and not line.startswith("| # ") for line in body.splitlines())
+        areas[title] = sum(status != "⏸" for _, status in rows)
+    chart = re.findall(r'^    "([^"]+)" : (\d+)$', table, re.MULTILINE)
+    assert {name: int(count) for name, count in chart} == areas

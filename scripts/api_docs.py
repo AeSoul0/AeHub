@@ -108,7 +108,7 @@ def render(schema: Dict[str, Any]) -> str:
         "## Areas",
         "",
     ]
-    lines += [f"- [{tag}](#{tag}) ({len(entries)})" for tag, entries in sorted(by_tag.items())]
+    lines += [f"- [{tag}](#{tag.lower().replace(' ', '-')}) ({len(entries)})" for tag, entries in sorted(by_tag.items())]
     lines.append("")
     for tag, entries in sorted(by_tag.items()):
         lines += [f"## {tag}", ""]

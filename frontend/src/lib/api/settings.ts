@@ -17,6 +17,18 @@ import type { Schemas } from "@/lib/api/types";
 import { errorMessage } from "@/lib/errors";
 import { useJsonView } from "@/lib/api/useJsonView";
 
+/** Start editing from each newly loaded settings snapshot, including after a save.
+ * Memoize the snapshot so typing in the form does not reset local edits. */
+export function useSettingsForm<T extends object>(saved: T | null) {
+    const [form, setForm] = useState<T | null>(null);
+    useEffect(() => {
+        if (!saved) return;
+        const reset = setTimeout(() => setForm(saved), 0);
+        return () => clearTimeout(reset);
+    }, [saved]);
+    return [form, setForm] as const;
+}
+
 export type SettingGroup = Schemas["SettingField"]["group"];
 export type SettingKind = Schemas["SettingField"]["kind"];
 export type SettingSource = Schemas["SettingField"]["source"];

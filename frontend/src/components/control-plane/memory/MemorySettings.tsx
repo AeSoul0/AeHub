@@ -7,7 +7,7 @@
  */
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 
 import styles from "@/components/control-plane/control.module.css";
 import { FieldError } from "@/components/control-plane/FieldError";
@@ -16,7 +16,7 @@ import Button from "@/components/ui/Button";
 import Card from "@/components/ui/Card";
 import { Check, Field, Toggle } from "@/components/ui/Field";
 import { memoryOn, type MemoryView } from "@/lib/api/memory";
-import { useSettings } from "@/lib/api/settings";
+import { useSettings, useSettingsForm } from "@/lib/api/settings";
 import { useLanguage } from "@/lib/i18n";
 import { EMBEDDERS } from "@/lib/nucleo/memory";
 import { settingValue } from "@/lib/settingFields";
@@ -43,7 +43,6 @@ export default function MemorySettings({ busy, onBusy, onNote, refresh, reembed,
     const lang = useLanguage();
     const t = TEXT[lang];
     const { view: settings, save } = useSettings();
-    const [form, setForm] = useState<MemoryForm | null>(null);
     const [errors, setErrors] = useState<Record<string, string>>({});
 
     const saved = useMemo<MemoryForm | null>(() => {
@@ -59,13 +58,7 @@ export default function MemorySettings({ busy, onBusy, onNote, refresh, reembed,
         };
     }, [settings]);
 
-    useEffect(() => {
-        if (saved) {
-            const reset = setTimeout(() => setForm(saved), 0);
-            return () => clearTimeout(reset);
-        }
-    }, [saved]);
-
+    const [form, setForm] = useSettingsForm(saved);
     const similarity = Number(form?.similarity);
     const similarityValid = Number.isFinite(similarity) && similarity > 0 && similarity <= 1;
     const modelValid =

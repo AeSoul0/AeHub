@@ -54,6 +54,16 @@ def test_the_reference_links_the_shapes():
     assert "| `name` | `string` | yes |" in text
 
 
+def test_local_links_in_the_manual_point_to_existing_headings():
+    from app.manual.library import headings_of
+
+    for page in (ROOT / "docs").rglob("*.md"):
+        text = page.read_text(encoding="utf-8")
+        anchors = {heading.slug for heading in headings_of(text)}
+        for target in re.findall(r"\]\(#([^)]+)\)", text):
+            assert target in anchors, f"{page.name} has no heading for #{target}"
+
+
 def test_the_guide_shows_every_screenshot_and_nothing_missing():
     guide = (ROOT / "docs" / "user" / "guide.md").read_text(encoding="utf-8")
     shown = set(re.findall(r"\]\(\.\./images/([^)]+)\)", guide))

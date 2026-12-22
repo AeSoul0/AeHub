@@ -16,7 +16,13 @@ flowchart LR
     R -- yes --> Y[Asks you: yes or no]
     R -- no --> T[Does it]
     Y --> T
-    T --> C[Critic checks the answer] --> N
+    T --> C{Needs a Critic check?}
+    C -- no --> N
+    C -- yes --> V{Review outcome}
+    V -- accepted --> N
+    V -- retry --> A
+    V -- "low risk, unverified" --> U[Answer with a warning] --> N
+    V -- "failed" --> X[Run stops]
 ```
 
 ---
@@ -92,7 +98,7 @@ In the Codespace the computer's commands (apps, volume, screen) are not there, b
 
 ### Things it reasons about
 
-Everything else goes to the engine: the model answers, and a second model, the Critic, checks the answer.
+The engine usually asks a second model, the Critic, to check the answer. By default, simple answers can skip this step if the context is trusted and the tools only read data. Set `AEHUB_CRITIC_SIMPLE=check` to request a review for those answers too. A read-only diagnosis of a failed run skips review so it can explain a problem with the Critic itself.
 
 - **Questions and searches:** "What's the weather in Lisbon this weekend?", "find the latest news about…".
 - **Your documents:** "What does the contract say about the rent?". It answers with its sources cited; click a citation to read the passage.
@@ -101,7 +107,11 @@ Everything else goes to the engine: the model answers, and a second model, the C
 - **Calendar and mail**, if you connected Google (section 7): "What do I have tomorrow?", "add dentist on Thursday at 3 pm", "is there an email from Anna?".
 - **Long tasks:** "Find the invoices, summarise them and write a report". Aurora first writes a **plan** in steps. In the RUNS pane you see each step: to do, in progress, done. If the plan's estimate is over the limits you chose, it asks before starting.
 
-While the model writes, the answer shows as a **draft**. It becomes final once the Critic has checked it.
+While the model writes, the answer appears as a **draft**. The Critic can accept it, ask for a revision or stop the run.
+
+**Unverified answers.** If the Critic cannot check the answer after a second try, or still requests changes on the last attempt, Aurora can deliver the answer with a warning. This requires trusted context and only read-only tools. With voice on, you hear the warning and see it in the conversation. The full answer in **RUNS** includes it too. Check the facts before relying on the answer. Aurora keeps it out of long-term memory.
+
+An explicit failure stops the run. Aurora also withholds an unverified answer if the run read untrusted content such as an attachment or used a tool that could make changes.
 
 **The full answer and the spoken answer.** With the voice on, for a calculation, code, a table or a long job, the conversation keeps (and the voice reads) only the outcome in a few sentences; the full answer, with every step, is in the run's history: the link "Full answer, step by step, in the run's history" opens it. For a simple question ("who are you?") the two are the same. For a long task Aurora says "Working on it." at once, then each step of the plan ("Step 2 of 4: …"), never stopping halfway through a sentence.
 

@@ -112,6 +112,8 @@ def _template(node: ast.AST) -> List[str]:
     if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Add):
         left, right = _template(node.left), _template(node.right)
         return [a + b for a in left for b in right] if left and right else []
+    if isinstance(node, ast.IfExp):
+        return _template(node.body) + _template(node.orelse)
     if isinstance(node, ast.BoolOp):
         return [text for value in node.values for text in _template(value)]
     if isinstance(node, ast.Call) and _name(node.func) == "translate" and node.args:
@@ -151,7 +153,12 @@ def user_messages() -> Iterator[Tuple[str, str]]:
             if isinstance(target, ast.Name) and target.id.isupper()
         }
         for node in ast.walk(tree):
-            if isinstance(node, ast.FunctionDef) and node.name == "_check_value":
+            # Settings validators return their error text directly to the form.
+            if (
+                relative == "core/settings_validation.py"
+                and isinstance(node, ast.FunctionDef)
+                and node.name.startswith("_check_")
+            ):
                 for inner in ast.walk(node):
                     if isinstance(inner, ast.Return) and inner.value is not None:
                         for text in _template(inner.value):
@@ -249,6 +256,8 @@ def test_the_scan_finds_the_messages():
     assert "Skill not found." in found
     assert "The voice failed: {…}" in found
     assert "Enter a number between 0 and 1." in found
+    assert "Enter a whole number." in found
+    assert "Role routing is not valid JSON." in found
     assert "Stopped by the global kill switch ({…})." in found
     assert len(found) > 150
 
