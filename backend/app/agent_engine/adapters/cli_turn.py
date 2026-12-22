@@ -11,6 +11,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, AsyncIterator, Awaitable, Callable, Dict, List, Optional, Protocol, TypeVar
 
+from app.llm_config.cli import stop_process
+
 if TYPE_CHECKING:
     from pydantic_ai.models.function import AgentInfo
     from pydantic_ai.usage import RequestUsage
@@ -116,6 +118,7 @@ async def run_process(
     read: Callable[[asyncio.StreamReader], Awaitable[Result]],
 ) -> tuple[Result, str, int]:
     """Write the transcript on stdin, drain stderr concurrently and reap cancelled turns."""
+    data = payload()
     process = await asyncio.create_subprocess_exec(
         *arguments,
         stdin=asyncio.subprocess.PIPE,
@@ -126,23 +129,33 @@ async def run_process(
         limit=16 * 1024 * 1024,
     )
     assert process.stdin and process.stdout and process.stderr
-    process.stdin.write(payload())
-    await process.stdin.drain()
-    process.stdin.close()
-    errors = asyncio.ensure_future(process.stderr.read())
-    try:
-        result = await asyncio.wait_for(read(process.stdout), timeout)
-        await asyncio.wait_for(process.wait(), 10)
-    except BaseException:
-        if process.returncode is None:
-            process.kill()
-            await process.wait()
-        errors.cancel()
-        raise
-    stderr = (await errors).decode("utf-8", "replace")
-    exit_code = process.returncode or 0
 
-    return result, stderr, exit_code
+    async def send(writer: asyncio.StreamWriter) -> None:
+        try:
+            writer.write(data)
+            await writer.drain()
+        finally:
+            writer.close()
+
+    async def receive(reader: asyncio.StreamReader) -> Result:
+        return await read(reader)
+
+    sending = asyncio.create_task(send(process.stdin))
+    receiving = asyncio.create_task(receive(process.stdout))
+    errors = asyncio.create_task(process.stderr.read())
+    try:
+        async with asyncio.timeout(timeout):
+            result, _ = await asyncio.gather(receiving, sending)
+        await asyncio.wait_for(process.wait(), 10)
+        stderr = (await errors).decode("utf-8", "replace")
+    except BaseException:
+        tasks = (sending, receiving, errors)
+        for task in tasks:
+            task.cancel()
+        await asyncio.gather(*tasks, return_exceptions=True)
+        await stop_process(process)
+        raise
+    return result, stderr, process.returncode or 0
 
 
 class TextRunner[R: CliTurn](Protocol):
@@ -210,6 +223,8 @@ def model_for(
         finally:
             if not task.done():
                 task.cancel()
+            # A consumer can close while the CLI is still sending output.
+            await asyncio.gather(task, return_exceptions=True)
         if text_only:
             if not turn.text:
                 yield ""

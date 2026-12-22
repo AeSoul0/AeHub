@@ -47,6 +47,7 @@ from dataclasses import asdict, dataclass, field
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Mapping, Optional
 
+from app.llm_config.cli import RefreshOrder
 from app.llm_config.providers import OPENROUTER_BASE_URL, PROVIDER_KEYS
 
 logger = logging.getLogger(__name__)
@@ -270,6 +271,7 @@ def invalidate() -> None:
     """Refresh after account changes without losing other providers' observations."""
     global _cache
     with _cache_lock:
+        _order.invalidate()
         _cache = None
 
 
@@ -473,6 +475,7 @@ async def _openrouter(client: Any) -> Optional[ProviderLimit]:
 
 _cache: Optional[tuple[float, List[Dict[str, Any]]]] = None
 _cache_lock = threading.Lock()
+_order = RefreshOrder()
 
 
 async def limits(refresh: bool = False, transport: Any = None) -> List[Dict[str, Any]]:
@@ -491,6 +494,7 @@ async def limits(refresh: bool = False, transport: Any = None) -> List[Dict[str,
     with _cache_lock:
         if not refresh and _cache and time.monotonic() - _cache[0] < CACHE_SECONDS:
             return _cache[1]
+        ticket = _order.begin()
 
     # These checks read CLI state and quotas without starting a model turn.
     await asyncio.gather(
@@ -524,7 +528,10 @@ async def limits(refresh: bool = False, transport: Any = None) -> List[Dict[str,
 
     found = [asdict(entry) for entry in entries if entry is not None]
     with _cache_lock:
-        _cache = (time.monotonic(), found)
+        if _order.accept(ticket):
+            _cache = (time.monotonic(), found)
+        elif _cache is not None:
+            return _cache[1]
     return found
 
 

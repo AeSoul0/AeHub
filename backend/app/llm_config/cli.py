@@ -34,6 +34,16 @@ def find_program(setting: str, program: str, install_dirs: Callable[[], List[str
     return None
 
 
+async def stop_process(process: asyncio.subprocess.Process) -> None:
+    """Stop a CLI and drain abandoned pipes so a full buffer cannot block wait()."""
+    if process.returncode is None:
+        try:
+            process.kill()
+        except ProcessLookupError:
+            pass
+    await process.communicate()
+
+
 async def probe(
     path: str, *args: str, env: Dict[str, str], timeout: float, capture_errors: bool = False
 ) -> tuple[int, str, str]:
@@ -47,9 +57,8 @@ async def probe(
     )
     try:
         out, err = await asyncio.wait_for(process.communicate(), timeout)
-    except asyncio.TimeoutError:
-        process.kill()
-        await process.wait()
+    except BaseException:
+        await stop_process(process)
         raise
     text = out.decode("utf-8", "replace")
     return process.returncode or 0, text, (err or b"").decode("utf-8", "replace")
@@ -60,6 +69,27 @@ async def check_version(
 ) -> tuple[bool, Optional[str]]:
     code, version, _ = await probe(path, "--version", env=env, timeout=timeout, capture_errors=capture_errors)
     return code == 0, version.strip().split(" ")[0][:40] or None
+
+
+@dataclass
+class RefreshOrder:
+    """Order concurrent reads under the cache's lock, without locking during I/O."""
+
+    issued: int = 0
+    published: int = 0
+
+    def begin(self) -> int:
+        self.issued += 1
+        return self.issued
+
+    def accept(self, ticket: int) -> bool:
+        if ticket <= self.published:
+            return False
+        self.published = ticket
+        return True
+
+    def invalidate(self) -> None:
+        self.published = self.issued
 
 
 @dataclass
@@ -75,6 +105,7 @@ class PlanState:
     usage: Dict[str, Any] = field(default_factory=dict)
     usage_at: Optional[float] = None
     lock: threading.Lock = field(default_factory=threading.Lock, repr=False)
+    _order: RefreshOrder = field(default_factory=RefreshOrder, init=False, repr=False)
 
     async def check(
         self,
@@ -87,10 +118,10 @@ class PlanState:
         **defaults: Any,
     ) -> Dict[str, Any]:
         """Run probes outside the lock, then publish the status and optional quota together."""
-        if not refresh:
-            cached = self.cached_status(STATUS_CACHE_SECONDS)
-            if cached is not None:
-                return cached
+        with self.lock:
+            if not refresh and self.status is not None and time.monotonic() - self.checked < STATUS_CACHE_SECONDS:
+                return dict(self.status)
+            ticket = self._order.begin()
 
         path = find_path()
         status: Dict[str, Any] = {"installed": False, "version": None, "signed_in": False, **defaults, "error": None}
@@ -106,6 +137,11 @@ class PlanState:
                 status["error"] = type(exc).__name__
 
         with self.lock:
+            if not self._order.accept(ticket):
+                if self.status is not None:
+                    return dict(self.status)
+                # Account invalidated during the check. Keep only the CLI details.
+                return {**status, "signed_in": False, **defaults}
             self.status, self.checked = status, time.monotonic()
             if not self.usage_from_events:
                 self.usage = usage or {}
@@ -122,12 +158,14 @@ class PlanState:
 
     def forget_status(self) -> None:
         with self.lock:
+            self._order.invalidate()
             self.status = None
 
     def note_failure(self, kind: str, code: str) -> None:
         with self.lock:
             self.limit = {"kind": kind, "code": code[:80], "at": time.time()}
             if kind == "signed_out" or (self.clear_missing and kind == "not_installed"):
+                self._order.invalidate()
                 self.status = None
 
     def note_success(self) -> None:
@@ -158,6 +196,7 @@ class PlanState:
 
     def reset_for_tests(self) -> None:
         with self.lock:
+            self._order.invalidate()
             self.status, self.checked, self.limit = None, 0.0, None
             self.usage, self.usage_at = {}, None
 

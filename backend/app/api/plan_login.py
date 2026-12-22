@@ -23,6 +23,7 @@ from app.api.guards import require_admin
 from app.api.shapes import Shape
 from app.core.security import Principal
 from app.llm_config import provider_limits, vibe, vibe_auth
+from app.llm_config.cli import stop_process
 
 # Linux terminals, in order, with the flag that runs a program in them.
 LINUX_TERMINALS = (
@@ -117,8 +118,7 @@ async def _browser(plan: CliPlan, path: str, args: list[str], logger: logging.Lo
             return await asyncio.wait_for(process.wait(), 300) == 0
         finally:
             if process.returncode is None:
-                process.kill()
-                await process.wait()
+                await stop_process(process)
     except (OSError, TimeoutError) as exc:
         logger.warning("Provider sign-in stopped (%s)", type(exc).__name__)
         return False
