@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import threading
 from typing import Any, Callable, Dict, Optional
 
 import httpx
@@ -243,6 +244,30 @@ def test_install_downloads_everything_first_then_keeps_it():
         assert partial.failed[0]["path"] == "plugins/toolbox/skills/broken/SKILL.md"
 
     asyncio.run(run())
+
+
+async def test_cancel_during_import_waits_for_the_actual_result():
+    store = Store()
+    saving = threading.Event()
+    release = threading.Event()
+
+    def save(ready):
+        saving.set()
+        assert release.wait(5)
+        return store(ready)
+
+    job = skill_hub.start("acme/market", "docs", save, transport=github())
+    try:
+        assert await asyncio.to_thread(saving.wait, 5)
+        assert skill_hub.cancel() is job
+        assert job.state == "running" and job.finished_at is None
+        with pytest.raises(skill_hub.HubError, match="Another install is running"):
+            skill_hub.start("acme/market", "docs", store, transport=github())
+    finally:
+        release.set()
+        await _until_done(job)
+    assert job.state == "done" and sorted(job.imported) == ["pdf", "xlsx"]
+    assert job.finished_at is not None
 
 
 def test_cancelled_or_all_failed_keeps_nothing():

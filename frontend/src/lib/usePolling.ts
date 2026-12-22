@@ -4,7 +4,7 @@
  */
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 /** Async work can finish after the parent has supplied a new callback. */
 export function useLatest<T>(value: T) {
@@ -25,12 +25,57 @@ export function usePolling<T>(
     const latest = useLatest({ read, update, onError });
     useEffect(() => {
         if (!running) return;
-        const timer = setInterval(() => {
-            latest.current
-                .read()
-                .then((next) => latest.current.update(next))
-                .catch((error) => latest.current.onError?.(error));
+        let active = true;
+        let pending = false;
+        const timer = setInterval(async () => {
+            if (pending) return;
+            pending = true;
+            try {
+                const next = await latest.current.read();
+                if (active) latest.current.update(next);
+            } catch (error) {
+                if (active) latest.current.onError?.(error);
+            } finally {
+                pending = false;
+            }
         }, delay);
-        return () => clearInterval(timer);
+        return () => {
+            active = false;
+            clearInterval(timer);
+        };
     }, [running, delay, latest]);
+}
+
+/** A start, poll or cancellation can deliver the final result. Notify the parent only once. */
+export function useJobProgress<T extends { state: string }>(onFinished: (job: T) => void) {
+    const [job, setJob] = useState<T | null>(null);
+    const finished = useLatest(onFinished);
+    const ended = useRef(false);
+
+    const follow = useCallback(
+        (next: T) => {
+            if (ended.current) return;
+            setJob(next);
+            if (next.state !== "running") {
+                ended.current = true;
+                finished.current(next);
+            }
+        },
+        [finished]
+    );
+
+    const begin = useCallback(
+        (next: T) => {
+            ended.current = false;
+            follow(next);
+        },
+        [follow]
+    );
+
+    // An initial GET may finish after the user has already started another job.
+    const restore = useCallback((initial: T) => {
+        if (initial.state === "running" && !ended.current) setJob((current) => current ?? initial);
+    }, []);
+
+    return { job, begin, follow, restore, dismiss: () => setJob(null) };
 }

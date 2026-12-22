@@ -9,6 +9,7 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import InstallDialog from "@/components/control-plane/skills/InstallDialog";
 import SkillBrowser from "@/components/control-plane/skills/SkillBrowser";
 import type { Schemas } from "@/lib/api/types";
 import { chooseLanguage } from "@/lib/i18n";
@@ -200,6 +201,23 @@ describe("Sfoglia skill e plugin", () => {
         fireEvent.click(within(dialog).getByRole("button", { name: "Chiudi" }));
         expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
         expect((await screen.findAllByText("2 installate")).length).toBeGreaterThan(0);
+    });
+
+    it("reports an install that finishes in the initial response", async () => {
+        const completed = job({ state: "done", done: 2, imported: ["pdf", "xlsx"] });
+        const finished = vi.fn();
+        stubFetch({ "POST /api/skill-hub/install": () => ({ body: completed }) });
+        render(
+            <InstallDialog
+                repo="anthropics/skills"
+                plugin="document-skills"
+                skills={2}
+                onFinished={finished}
+                onClose={vi.fn()}
+            />
+        );
+        await waitFor(() => expect(finished).toHaveBeenCalledWith(completed));
+        expect(finished).toHaveBeenCalledTimes(1);
     });
 
     it("cancels an install and retries one that failed", async () => {

@@ -20,7 +20,7 @@ import type { Schemas } from "@/lib/api/types";
 import { useText } from "@/lib/i18n";
 import { errorMessage } from "@/lib/errors";
 import { useDeferredLoad } from "@/lib/useDeferredLoad";
-import { useLatest, usePolling } from "@/lib/usePolling";
+import { useJobProgress, usePolling } from "@/lib/usePolling";
 
 export type InstallJob = Schemas["InstallJob"];
 
@@ -42,18 +42,17 @@ export default function InstallDialog({
 }) {
     const t = useText(HUB_TEXT);
     const id = useId();
-    const [job, setJob] = useState<InstallJob | null>(null);
+    const { job, begin, follow } = useJobProgress(onFinished);
     const [error, setError] = useState<string | null>(null);
-    const finished = useLatest(onFinished);
 
     const start = useCallback(async () => {
         setError(null);
         try {
-            setJob(await postJson<InstallJob>("/api/skill-hub/install", { repo, plugin }));
+            begin(await postJson<InstallJob>("/api/skill-hub/install", { repo, plugin }));
         } catch (err) {
             setError(errorMessage(err));
         }
-    }, [repo, plugin]);
+    }, [repo, plugin, begin]);
 
     useDeferredLoad(start);
 
@@ -63,8 +62,8 @@ export default function InstallDialog({
         POLL_MS,
         () => getJson<InstallJob>("/api/skill-hub/install"),
         (next) => {
-            setJob(next);
-            if (next.state !== "running") onFinished(next);
+            setError(null);
+            follow(next);
         },
         (err) => setError(errorMessage(err))
     );
@@ -72,8 +71,8 @@ export default function InstallDialog({
     const cancel = async () => {
         try {
             const next = await deleteJson<InstallJob>("/api/skill-hub/install");
-            setJob(next);
-            finished.current(next);
+            setError(null);
+            follow(next);
         } catch (err) {
             setError(errorMessage(err));
         }

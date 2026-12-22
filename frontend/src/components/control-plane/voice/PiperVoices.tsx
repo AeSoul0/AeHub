@@ -24,6 +24,7 @@ import { Check, Field } from "@/components/ui/Field";
 import { LoadError, Loading } from "@/components/ui/LoadState";
 import { deleteJson, getJson, postJson } from "@/lib/api/client";
 import type { Schemas } from "@/lib/api/types";
+import { useJobProgress } from "@/lib/usePolling";
 import { localeOf, useLanguage } from "@/lib/i18n";
 
 import piper from "./piper.module.css";
@@ -58,7 +59,6 @@ export default function PiperVoices({
     const [family, setFamily] = useState<string | null>(null);
     const [quality, setQuality] = useState("");
     const [onlyInstalled, setOnlyInstalled] = useState(false);
-    const [job, setJob] = useState<DownloadJob | null>(null);
     const [note, setNote] = useState<string | null>(null);
     const [removing, setRemoving] = useState<Voice | null>(null);
 
@@ -72,15 +72,22 @@ export default function PiperVoices({
         }
     }, []);
 
+    const { job, begin, follow, restore, dismiss } = useJobProgress<DownloadJob>((next) => {
+        if (next.state === "done") {
+            void load();
+            onChanged();
+        }
+    });
+
     useEffect(() => {
         const first = setTimeout(() => {
             void load();
             getJson<DownloadJob>("/api/voice/piper/install")
-                .then((current) => setJob(current.state === "running" ? current : null))
+                .then(restore)
                 .catch(() => undefined);
         }, 0);
         return () => clearTimeout(first);
-    }, [load]);
+    }, [load, restore]);
 
     // The language shown first is the chosen voice's, until another is picked.
     const language = family ?? chosen.split("_")[0];
@@ -100,18 +107,10 @@ export default function PiperVoices({
         );
     }, [found, shownFamily, quality, onlyInstalled, search, lang]);
 
-    const onJob = (next: DownloadJob) => {
-        setJob(next);
-        if (next.state === "done") {
-            void load();
-            onChanged();
-        }
-    };
-
     const download = async (voice: string) => {
         setNote(null);
         try {
-            onJob(await postJson<DownloadJob>("/api/voice/piper/install", { voice }));
+            begin(await postJson<DownloadJob>("/api/voice/piper/install", { voice }));
         } catch (err) {
             setNote(message(err));
         }
@@ -119,7 +118,7 @@ export default function PiperVoices({
 
     const cancel = async () => {
         try {
-            setJob(await deleteJson<DownloadJob>("/api/voice/piper/install"));
+            follow(await deleteJson<DownloadJob>("/api/voice/piper/install"));
         } catch (err) {
             setNote(message(err));
         }
@@ -148,10 +147,10 @@ export default function PiperVoices({
             {job && (
                 <PiperDownload
                     job={job}
-                    onJob={onJob}
+                    onJob={follow}
                     onCancel={() => void cancel()}
                     onRetry={(voice) => void download(voice)}
-                    onDismiss={() => setJob(null)}
+                    onDismiss={dismiss}
                 />
             )}
 

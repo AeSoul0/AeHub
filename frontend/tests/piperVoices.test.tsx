@@ -162,6 +162,18 @@ describe("Voci Piper", () => {
         expect(screen.queryByText("Scarico it_IT-riccardo-x_low")).not.toBeInTheDocument();
     });
 
+    it("refreshes the catalogue if saving finished before Cancel arrived", async () => {
+        const changed = vi.fn();
+        stubFetch({
+            "GET /api/voice/piper/voices": () => ({ body: catalogue() }),
+            "GET /api/voice/piper/install": () => ({ body: job({}) }),
+            "DELETE /api/voice/piper/install": () => ({ body: job({ state: "done" }) }),
+        });
+        render(<PiperVoices chosen="it_IT-paola-medium" onPick={vi.fn()} onChanged={changed} />);
+        fireEvent.click(await screen.findByRole("button", { name: "Annulla" }));
+        await waitFor(() => expect(changed).toHaveBeenCalledTimes(1));
+    });
+
     it("cancels, says nothing was kept, and retries", async () => {
         const posts = vi.fn();
         stubFetch({
