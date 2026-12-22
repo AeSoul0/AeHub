@@ -23,6 +23,7 @@ from typing import Any, Dict, List, Tuple
 from urllib.parse import urlsplit
 
 import pytest
+from db_test_data import tool_audit
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
@@ -30,10 +31,10 @@ from app.api import home as home_api
 from app.core.runtime_config import replace_stored
 from app.core.security import Principal, RoleEnum, resolve_principal
 from app.core.settings_service import SettingsValidationError, validate_changes
-from app.domain.models.audit import ApprovalRecord, AuditLog
+from app.domain.models.audit import ApprovalRecord
 from app.home import mqtt
 from app.home.devices import Device, DeviceConfigError, parse_state, state_request
-from app.home.store import forget, load_devices
+from app.home.store import load_devices
 from app.skills import home_skill
 from app.skills.home_skill import HomeSkill
 
@@ -45,14 +46,7 @@ LIGHT = {"id": "living_light", "name": "Luce del soggiorno", "type": "light", "t
 LAMP = {"id": "desk_lamp", "name": "Lampada", "type": "light", "topic": "cmnd/desk_lamp/POWER", "format": "tasmota"}
 DOOR = {"id": "front_door", "name": "Porta d'ingresso", "type": "lock", "topic": "z2m/front_door/set"}
 
-
-@pytest.fixture(autouse=True)
-def clean_settings():
-    replace_stored({})
-    forget()
-    yield
-    replace_stored({})
-    forget()
+pytestmark = pytest.mark.usefixtures("clean_home_settings")
 
 
 @pytest.fixture
@@ -97,11 +91,6 @@ def _device_file(tmp_path, monkeypatch, *devices: Dict[str, Any]) -> None:
     config.mkdir()
     (config / "home.json").write_text(json.dumps({"devices": list(devices)}), encoding="utf-8")
     monkeypatch.setenv("AEHUB_HOME_DEVICES", str(config / "home.json"))
-
-
-def _audit(db_session_factory, tool: str) -> List[Any]:
-    with db_session_factory() as db:
-        return db.query(AuditLog).filter(AuditLog.tool_name == tool).all()
 
 
 # BROKER SETTINGS
@@ -191,7 +180,7 @@ def test_devices_from_the_control_plane_reach_the_agent(home, db_session_factory
     assert [(d["id"], d["source"]) for d in view["devices"]] == [("front_door", "app"), ("living_light", "app")]
     assert view["tools"]["home_unlock"] == {"registered": True, "disabled": False}
 
-    entries = _audit(db_session_factory, "home.devices.update")
+    entries = tool_audit(db_session_factory, "home.devices.update")
     assert len(entries) == 1 and "z2m/living_light/set" in entries[0].execution_result
 
     _declare()
@@ -218,7 +207,7 @@ def test_every_problem_of_a_list_is_reported_and_nothing_changes(home, db_sessio
         assert word in response.json()["detail"]
 
     assert load_devices() == {}
-    assert _audit(db_session_factory, "home.devices.update") == []
+    assert tool_audit(db_session_factory, "home.devices.update") == []
 
 
 def test_an_id_lives_in_one_place_only(home, tmp_path, monkeypatch, db_session_factory):
@@ -272,7 +261,7 @@ def test_a_command_is_the_tool_through_the_gateway(home, db_session_factory):
     assert device["command"]["brightness"] == 50
     assert device["command"]["by"] == "control-plane"
 
-    decisions = [entry.decision for entry in _audit(db_session_factory, "home_set_light")]
+    decisions = [entry.decision for entry in tool_audit(db_session_factory, "home_set_light")]
     assert "EXECUTING" in decisions and "ALLOW" in decisions
 
     client.post("/api/home/devices/desk_lamp/command", json={"action": "off"})
@@ -288,7 +277,7 @@ def test_a_tool_turned_off_stays_off(home, db_session_factory):
     assert response.status_code == 403
     assert home.messages == []
     assert client.get("/api/home").json()["tools"]["home_set_light"]["disabled"] is True
-    assert [entry.decision for entry in _audit(db_session_factory, "home_set_light")] == ["DENY"]
+    assert [entry.decision for entry in tool_audit(db_session_factory, "home_set_light")] == ["DENY"]
 
 
 def test_unlocking_needs_the_confirmation(home, db_session_factory):
@@ -320,7 +309,7 @@ def test_the_confirmation_is_the_approval_of_that_call(home, db_session_factory)
     with db_session_factory() as db:
         assert db.query(ApprovalRecord).filter(ApprovalRecord.decision.is_(None)).count() == 0
 
-    assert "ALLOW" in [entry.decision for entry in _audit(db_session_factory, "home_unlock")]
+    assert "ALLOW" in [entry.decision for entry in tool_audit(db_session_factory, "home_unlock")]
 
 
 def test_locking_needs_no_confirmation(home):

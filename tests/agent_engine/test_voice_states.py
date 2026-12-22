@@ -275,13 +275,7 @@ def engine(answer: str, slot_fill: Dict[str, Any] | None = None, live_text: str 
     return Engine()
 
 
-@pytest.fixture
-def quiet(monkeypatch):
-    monkeypatch.setattr(respond, "_decision_reply", AsyncMock(return_value=None))
-    monkeypatch.setattr(respond, "_instant_reply", AsyncMock(return_value=None))
-
-
-async def test_a_reply_said_live_is_not_said_again(monkeypatch, draft_events, quiet):
+async def test_a_reply_said_live_is_not_said_again(monkeypatch, draft_events, no_shortcuts):
     monkeypatch.setattr(
         respond, "get_agent_engine", AsyncMock(return_value=engine("Sono ÆHub.", live_text="Sono ÆHub."))
     )
@@ -292,7 +286,7 @@ async def test_a_reply_said_live_is_not_said_again(monkeypatch, draft_events, qu
     assert said(draft_events) == ["Sono ÆHub."]
 
 
-async def test_a_report_without_a_spoken_version_is_rewritten(monkeypatch, draft_events, quiet, fast):
+async def test_a_report_without_a_spoken_version_is_rewritten(monkeypatch, draft_events, no_shortcuts, fast):
     report = "## Risultato\n\n- file A sistemato\n- file B sistemato\n- test verdi"
     fast(FastWorker("Ho sistemato due file e i test sono verdi."))
     slot = {"spoken": "Risultato. Il resto è nello storico della run.", "more": True, "full": report, "by_rule": True}

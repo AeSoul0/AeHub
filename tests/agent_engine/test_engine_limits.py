@@ -21,7 +21,7 @@ from typing import Any, Dict, List
 
 import pytest
 from agent_test_data import scripted_engine, tool_names
-from db_test_data import run_row
+from db_test_data import run_row, run_snapshot
 
 from app.agent_engine import events as events_module
 from app.agent_engine.application import AgentEngine
@@ -162,10 +162,6 @@ def admin() -> Principal:
     return Principal(id="admin-m9", role=RoleEnum.ADMIN, workspace_id=WORKSPACE_ID)
 
 
-def _snapshot(db_session_factory, run_id: str) -> Dict[str, Any]:
-    return json.loads(run_row(db_session_factory, run_id).input_data)
-
-
 async def _decide_and_resume(engine: AgentEngine, parked: Dict[str, Any], decision: str, principal: Principal) -> Any:
     await ApprovalManager.grant_approval(
         parked["approval_id"], decision, decided_by=principal.id, workspace_id=WORKSPACE_ID
@@ -201,7 +197,7 @@ async def test_calls_after_a_parked_one_run_after_approval(work, admin, fake_mod
     assert parked["status"] == "WAITING_APPROVAL"
     assert work.calls == ["note:a"]
 
-    context = _snapshot(db_session_factory, parked["run_id"])["current_state"]["worker_context"]
+    context = run_snapshot(db_session_factory, parked["run_id"])["current_state"]["worker_context"]
     assert context["pending_tool_call"]["tool_call_id"] == "call_del"
     assert [call["tool_call_id"] for call in context["queued_tool_calls"]] == ["call_b"]
 
@@ -213,7 +209,7 @@ async def test_calls_after_a_parked_one_run_after_approval(work, admin, fake_mod
     # The model sees every call of the turn answered, in order.
     assert _outputs(engine.model_requests[1]) == ["call_a", "call_del", "call_b"]
 
-    context = _snapshot(db_session_factory, parked["run_id"])["current_state"]["worker_context"]
+    context = run_snapshot(db_session_factory, parked["run_id"])["current_state"]["worker_context"]
     assert context["queued_tool_calls"] == []
 
 
@@ -230,7 +226,7 @@ async def test_a_denial_drops_the_queued_calls(work, admin, fake_model, db_sessi
     assert outcome["status"] == "DENIED"
     assert work.calls == []
 
-    context = _snapshot(db_session_factory, parked["run_id"])["current_state"]["worker_context"]
+    context = run_snapshot(db_session_factory, parked["run_id"])["current_state"]["worker_context"]
     assert context["queued_tool_calls"] == []
 
 
@@ -310,7 +306,7 @@ async def test_waiting_for_approval_does_not_count_toward_the_limit(
     outcome = await _decide_and_resume(engine, parked, "ALLOW", admin)
 
     assert outcome == "Deleted."
-    assert _snapshot(db_session_factory, parked["run_id"])["usage"]["active_seconds"] < 60
+    assert run_snapshot(db_session_factory, parked["run_id"])["usage"]["active_seconds"] < 60
 
 
 # FAILED TOOL CALLS AND MODIFIED FILES
@@ -336,7 +332,7 @@ async def test_repeated_tool_failures_stop_the_run(work, admin, fake_model, db_s
     assert outcome["reason"] == "Failed tool calls limit reached: 2 of 2."
     assert len(engine.model_requests) == 2
 
-    snapshot = _snapshot(db_session_factory, result.run_id)
+    snapshot = run_snapshot(db_session_factory, result.run_id)
     assert snapshot["usage"]["failed_tool_calls"] == 2
     assert run_row(db_session_factory, result.run_id).status.lower() == "failed"
 
@@ -365,7 +361,7 @@ async def test_modified_files_limit_refuses_a_new_file(work, admin, fake_model, 
     assert "'write_file' was not run" in outcome["reason"]
     assert work.calls == ["write:a.txt", "write:b.txt", "write:a.txt"]
 
-    usage = _snapshot(db_session_factory, result.run_id)["usage"]
+    usage = run_snapshot(db_session_factory, result.run_id)["usage"]
     assert usage["files_modified"] == ["a.txt", "b.txt"]
 
 
@@ -479,7 +475,7 @@ async def test_subagent_inherits_the_parent_taint_and_budget(work, admin, fake_m
 
     parent_result = await parent.run(session_id=SESSION_ID, task="Read the page.", principal=admin)
     parent_run_id = parent_result.run_id
-    parent_cost = _snapshot(db_session_factory, parent_run_id)["usage"]["cost"]
+    parent_cost = run_snapshot(db_session_factory, parent_run_id)["usage"]["cost"]
     assert parent_cost >= 40
 
     child = scripted_engine(fake_model, [fake_model.function_call("call_c", "run_cleanup", {"scope": "tmp"})], [])
@@ -497,7 +493,7 @@ async def test_subagent_inherits_the_parent_taint_and_budget(work, admin, fake_m
     assert outcome["result"]["status"] == "WAITING_APPROVAL"
     assert work.calls == ["fetch:https://example.com"]
 
-    child_context = _snapshot(db_session_factory, outcome["child_run_id"])["current_state"]["worker_context"]
+    child_context = run_snapshot(db_session_factory, outcome["child_run_id"])["current_state"]["worker_context"]
     assert child_context["untrusted_context"] is True
     assert child_context["max_cost"] == pytest.approx(100 - parent_cost)
 

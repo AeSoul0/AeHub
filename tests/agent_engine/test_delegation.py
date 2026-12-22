@@ -17,7 +17,7 @@ from typing import Any, Dict, List
 
 import pytest
 from agent_test_data import NoteSkill, scripted_engine, tool_names
-from db_test_data import run_row
+from db_test_data import run_snapshot
 
 from app.agent_engine import events as events_module
 from app.agent_engine.application import AgentEngine
@@ -63,10 +63,6 @@ def priced(monkeypatch):
 @pytest.fixture
 def admin() -> Principal:
     return Principal(id="admin-f8", role=RoleEnum.ADMIN, workspace_id=WORKSPACE_ID)
-
-
-def _snapshot(db_session_factory, run_id: str) -> Dict[str, Any]:
-    return json.loads(run_row(db_session_factory, run_id).input_data)
 
 
 def _children(db_session_factory, parent_run_id: str) -> List[Dict[str, Any]]:
@@ -158,7 +154,7 @@ async def test_the_subagent_cost_is_charged_to_the_parent(skills, admin, fake_mo
     child_cost = child["usage"]["cost"]
     assert child_cost == pytest.approx(5)
 
-    usage = _snapshot(db_session_factory, result.run_id)["usage"]
+    usage = run_snapshot(db_session_factory, result.run_id)["usage"]
     assert usage["subagents"] == 1
     assert usage["subagent_cost"] == pytest.approx(child_cost)
     # The parent's own calls (3 + 2) plus its subagent.
@@ -318,7 +314,7 @@ async def test_a_failed_subagent_is_reported_to_its_parent(skills, admin, fake_m
     assert outcome["answer"] is None
     # Even a failed subagent's spend counts for the parent.
     assert outcome["cost_usd"] == pytest.approx(2)
-    assert _snapshot(db_session_factory, result.run_id)["usage"]["subagent_cost"] == pytest.approx(2)
+    assert run_snapshot(db_session_factory, result.run_id)["usage"]["subagent_cost"] == pytest.approx(2)
 
 
 async def test_a_member_cannot_delegate(skills, fake_model, db_session_factory):
@@ -422,7 +418,7 @@ async def test_last_checker_rejection_keeps_the_tool_results(
     retries = [event.attempt for event in seen if event.event_type == "retry.requested"]
     failed = next(event for event in seen if event.event_type == "checker.failed")
     assert retries == [2, 3] and failed.attempt == 3
-    snapshot = _snapshot(db_session_factory, failed.run_id)
+    snapshot = run_snapshot(db_session_factory, failed.run_id)
     assert snapshot["status"] == "failed" and snapshot["task_attempts"] == 3
     assert snapshot["current_state"]["worker_context"]["observations"][0]["content"] == "noted partial"
     assert _tool_outputs(engine.model_requests[-1]) == ["noted partial"]
@@ -480,7 +476,7 @@ async def test_the_chosen_role_is_kept_with_the_task(skills, admin, fake_model, 
     )
 
     assert outcome.result == "Done."
-    task = _snapshot(db_session_factory, "run_role")["current_state"]["worker_context"]["task"]
+    task = run_snapshot(db_session_factory, "run_role")["current_state"]["worker_context"]["task"]
     assert task["role"] == "research"
 
     started = next(event for event in seen if event.event_type == "run.started")

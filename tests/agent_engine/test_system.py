@@ -44,12 +44,7 @@ WORKSPACE = "workspace-f9"
 ADMIN = Principal(id="owner", role=RoleEnum.ADMIN, workspace_id=WORKSPACE)
 MEMBER = Principal(id="member", role=RoleEnum.MEMBER, workspace_id=WORKSPACE)
 
-
-@pytest.fixture(autouse=True)
-def clean_settings():
-    replace_stored({})
-    yield
-    replace_stored({})
+pytestmark = pytest.mark.usefixtures("empty_settings")
 
 
 def _client(principal: Principal = ADMIN) -> TestClient:

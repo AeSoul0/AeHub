@@ -191,9 +191,7 @@ async def test_a_subagent_never_fills_the_command_spoken_answer(monkeypatch):
 
 
 @pytest.fixture
-def quiet(monkeypatch):
-    monkeypatch.setattr(respond, "_decision_reply", AsyncMock(return_value=None))
-    monkeypatch.setattr(respond, "_instant_reply", AsyncMock(return_value=None))
+def quiet(monkeypatch, no_shortcuts):
     monkeypatch.setattr(speech, "speak", AsyncMock(return_value=("", "")))
     monkeypatch.setattr("app.core.event_bus.event_bus.publish", AsyncMock())
 

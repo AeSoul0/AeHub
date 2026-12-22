@@ -88,14 +88,6 @@ def _pdf(*pages: str) -> bytes:
 
 
 @pytest.fixture
-def folder(tmp_path, monkeypatch) -> Path:
-    root = tmp_path / "workspace"
-    root.mkdir()
-    monkeypatch.setenv("AEHUB_ALLOWED_DIRS", str(root))
-    return root
-
-
-@pytest.fixture
 def index(folder, db_session_factory) -> DocumentIndex:
     return DocumentIndex(WORKSPACE_ID, root=folder, embedder=HashingEmbedder(), session_factory=db_session_factory)
 

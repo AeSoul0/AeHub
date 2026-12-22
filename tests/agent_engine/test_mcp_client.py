@@ -36,7 +36,6 @@ from app.core.runtime_config import replace_stored
 from app.core.security import Principal, RoleEnum
 from app.skills import mcp_bridge, mcp_connection
 from app.skills.base import RiskLevel
-from app.skills.registry import SkillRegistry
 
 # A REAL MCP SERVER
 
@@ -99,16 +98,6 @@ def mcp_server():
         app.url = f"http://127.0.0.1:{port}/mcp"
         app.port = port
         yield app
-
-
-@pytest.fixture
-def registry():
-    """A fresh registry with the `mcp` skill, and a clean skill after."""
-    registry = SkillRegistry()
-    registry.register_skill(mcp_bridge.get_skill())
-    yield registry
-    mcp_bridge.get_skill().load([], {})
-    replace_stored({})
 
 
 def _allow(*urls: str, **settings: str) -> None:

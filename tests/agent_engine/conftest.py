@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import json
 from contextlib import ExitStack
+from pathlib import Path
 from types import SimpleNamespace
 from typing import Any, Dict, List, Optional, Tuple
 from unittest.mock import AsyncMock, patch
@@ -233,6 +234,53 @@ def clean_registry():
 def memory_on(monkeypatch):
     monkeypatch.setenv("AEHUB_MEMORY_ENABLED", "1")
     monkeypatch.setenv("AEHUB_EMBEDDER", "hash")
+
+
+@pytest.fixture
+def empty_settings():
+    from app.core.runtime_config import replace_stored
+
+    replace_stored({})
+    yield
+    replace_stored({})
+
+
+@pytest.fixture
+def clean_home_settings(empty_settings):
+    from app.home.store import forget
+
+    forget()
+    yield
+    forget()
+
+
+@pytest.fixture
+def folder(tmp_path, monkeypatch) -> Path:
+    root = tmp_path / "workspace"
+    root.mkdir()
+    monkeypatch.setenv("AEHUB_ALLOWED_DIRS", str(root))
+    return root
+
+
+@pytest.fixture
+def no_shortcuts(monkeypatch):
+    from app.agents.command import respond
+
+    monkeypatch.setattr(respond, "_decision_reply", AsyncMock(return_value=None))
+    monkeypatch.setattr(respond, "_instant_reply", AsyncMock(return_value=None))
+
+
+@pytest.fixture
+def registry():
+    """A fresh registry with the `mcp` skill, and a clean skill after."""
+    from app.core.runtime_config import replace_stored
+    from app.skills import mcp_bridge
+
+    registry = SkillRegistry()
+    registry.register_skill(mcp_bridge.get_skill())
+    yield registry
+    mcp_bridge.get_skill().load([], {})
+    replace_stored({})
 
 
 # INFRASTRUCTURE

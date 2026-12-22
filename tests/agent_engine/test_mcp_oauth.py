@@ -33,7 +33,6 @@ from app.api import mcp_oauth as routes
 from app.core.runtime_config import replace_stored
 from app.core.security import Principal, RoleEnum
 from app.skills import mcp_bridge, mcp_oauth
-from app.skills.registry import SkillRegistry
 
 OWNER = Principal(id="owner", role=RoleEnum.ADMIN, workspace_id="workspace-m")
 GUEST: Optional[Principal] = Principal(id="guest", role=RoleEnum.USER, workspace_id="workspace-m")
@@ -70,15 +69,6 @@ def secure_server(monkeypatch):
         mcp_oauth._memory.clear()
         mcp_oauth._flows.clear()
         mcp_oauth._providers.clear()
-
-
-@pytest.fixture
-def registry():
-    registry = SkillRegistry()
-    registry.register_skill(mcp_bridge.get_skill())
-    yield registry
-    mcp_bridge.get_skill().load([], {})
-    replace_stored({})
 
 
 def _allow(*urls: str) -> None:

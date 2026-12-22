@@ -14,8 +14,6 @@
 
 from __future__ import annotations
 
-from pathlib import Path
-
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
@@ -36,20 +34,7 @@ ADMIN = Principal(id="owner", role=RoleEnum.ADMIN, workspace_id=WORKSPACE)
 STRANGER = Principal(id="someone-else", role=RoleEnum.ADMIN, workspace_id=WORKSPACE)
 MEMBER = Principal(id="member", role=RoleEnum.MEMBER, workspace_id=WORKSPACE)
 
-
-@pytest.fixture(autouse=True)
-def clean_settings():
-    replace_stored({})
-    yield
-    replace_stored({})
-
-
-@pytest.fixture
-def folder(tmp_path, monkeypatch) -> Path:
-    root = tmp_path / "workspace"
-    root.mkdir()
-    monkeypatch.setenv("AEHUB_ALLOWED_DIRS", str(root))
-    return root
+pytestmark = pytest.mark.usefixtures("empty_settings")
 
 
 def _client(principal: Principal = ADMIN) -> TestClient:

@@ -13,8 +13,7 @@ from __future__ import annotations
 
 import asyncio
 import socket
-import threading
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from http.server import BaseHTTPRequestHandler
 from types import SimpleNamespace
 from typing import Any, List
 
@@ -40,23 +39,14 @@ class _Recorder(BaseHTTPRequestHandler):
         pass
 
 
-def _serve(host: str, handler: type) -> ThreadingHTTPServer:
-    server = ThreadingHTTPServer((host, 0), handler)
-    threading.Thread(target=server.serve_forever, daemon=True).start()
-    return server
-
-
 @pytest.fixture
-def sites():
+def sites(serve_http):
     public = type("Public", (_Recorder,), {"hits": []})
     private = type("Private", (_Recorder,), {"hits": [], "body": b"private secret"})
-    servers = [_serve("127.0.0.1", public), _serve("127.0.0.2", private)]
-    yield SimpleNamespace(
+    servers = [serve_http("127.0.0.1", public), serve_http("127.0.0.2", private)]
+    return SimpleNamespace(
         public=public, private=private, port=servers[0].server_address[1], private_port=servers[1].server_address[1]
     )
-    for server in servers:
-        server.shutdown()
-        server.server_close()
 
 
 def _resolver(monkeypatch, answers: List[str]) -> List[str]:
@@ -142,9 +132,9 @@ def test_a_request_on_this_computer_goes_straight(monkeypatch):
 # THE DISCOVERY BUDGET
 
 
-def test_many_small_answers_stop_at_the_whole_budget(monkeypatch):
+def test_many_small_answers_stop_at_the_whole_budget(serve_http):
     big = type("Big", (_Recorder,), {"hits": [], "body": b"x" * 600})
-    server = _serve("127.0.0.1", big)
+    server = serve_http("127.0.0.1", big)
     port = server.server_address[1]
 
     async def run() -> None:
@@ -160,11 +150,7 @@ def test_many_small_answers_stop_at_the_whole_budget(monkeypatch):
             with pytest.raises(mcp_bridge.DiscoveryTooLarge):
                 await client.get(f"http://127.0.0.1:{port}/page2")
 
-    try:
-        asyncio.run(run())
-    finally:
-        server.shutdown()
-        server.server_close()
+    asyncio.run(run())
 
 
 def _pages(pages: List[List[str]], last_cursor: bool = False) -> Any:

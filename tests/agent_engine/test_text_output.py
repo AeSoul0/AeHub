@@ -30,12 +30,6 @@ OWNER = Principal(id="owner", role=RoleEnum.ADMIN, workspace_id="workspace-text"
 REPORT = "## Risultato\n\n| file | stato |\n|---|---|\n| A | sistemato |\n\n```python\nprint(42)\n```"
 
 
-@pytest.fixture
-def quiet(monkeypatch):
-    monkeypatch.setattr(respond, "_decision_reply", AsyncMock(return_value=None))
-    monkeypatch.setattr(respond, "_instant_reply", AsyncMock(return_value=None))
-
-
 def engine(answer: str, live_text: str = "", slot_fill: Dict[str, Any] | None = None) -> Any:
     class Engine:
         prompt = ""
@@ -83,7 +77,7 @@ async def test_a_written_draft_is_never_said(draft_events):
     assert "answer.speak" not in kinds and "answer.hush" not in kinds
 
 
-async def test_the_reply_is_the_whole_answer_written(monkeypatch, draft_events, quiet):
+async def test_the_reply_is_the_whole_answer_written(monkeypatch, draft_events, no_shortcuts):
     app = engine(REPORT + "\n<spoken>Un file sistemato.</spoken>", live_text="Sistemo il file.")
     monkeypatch.setattr(respond, "get_agent_engine", AsyncMock(return_value=app))
     voice_version = AsyncMock(return_value="mai usata")
@@ -109,7 +103,7 @@ async def test_the_reply_is_the_whole_answer_written(monkeypatch, draft_events, 
     assert final["reply"]["written"] is True and "speak" not in final["reply"]
 
 
-async def test_the_full_answer_of_the_slot_wins(monkeypatch, draft_events, quiet):
+async def test_the_full_answer_of_the_slot_wins(monkeypatch, draft_events, no_shortcuts):
     app = engine("Risultato.", slot_fill={"full": REPORT, "by_rule": True, "run_id": "run-9"})
     monkeypatch.setattr(respond, "get_agent_engine", AsyncMock(return_value=app))
     reply = await orchestrator.generate_ai_response("sistema", "", "", "s", principal=OWNER, output="text")
