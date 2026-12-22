@@ -20,12 +20,13 @@ from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel
 
+from app.api.guards import require_admin
 from app.api.shapes import Shape
 from app.core.security import SESSION_COOKIE, Principal, resolve_principal
-from app.domain.models.identity import RoleEnum
 from app.system import backup
 
 router = APIRouter(prefix="/api/system/backup", tags=["system"])
+_ADMIN_ONLY = "Only the owner can back up or restore ÆHub."
 
 
 class BackupRequest(BaseModel):
@@ -36,11 +37,6 @@ class BackupRestored(Shape):
     # Rows brought back per table.
     tables: Dict[str, int]
     rows: int
-
-
-def _require_owner(principal: Principal) -> None:
-    if principal.role != RoleEnum.ADMIN:
-        raise HTTPException(status_code=403, detail="Only the owner can back up or restore ÆHub.")
 
 
 def _audit(principal: Principal, tool_name: str, result: Dict[str, Any]) -> None:
@@ -89,7 +85,7 @@ def _restore(data: bytes, passphrase: str) -> Dict[str, int]:
     responses={200: {"content": {"application/octet-stream": {}}, "description": "The encrypted backup."}},
 )
 async def make_backup(payload: BackupRequest, principal: Principal = Depends(resolve_principal)) -> Response:
-    _require_owner(principal)
+    require_admin(principal, _ADMIN_ONLY)
     if principal.device_id is not None:
         raise HTTPException(status_code=403, detail="Sign in with the owner's access key to manage backups.")
     try:
@@ -118,7 +114,7 @@ async def restore(
     confirm: bool = Form(default=False),
     principal: Principal = Depends(resolve_principal),
 ) -> Any:
-    _require_owner(principal)
+    require_admin(principal, _ADMIN_ONLY)
     if principal.device_id is not None:
         raise HTTPException(status_code=403, detail="Sign in with the owner's access key to manage backups.")
     if not confirm:

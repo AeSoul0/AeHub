@@ -18,15 +18,16 @@ import io
 import subprocess
 import sys
 import wave
-from types import SimpleNamespace
-from typing import Any, Dict, List, Self, Tuple
+from typing import Any, Dict, List, Self
 from unittest.mock import patch
 
 import pytest
+from agent_test_data import single_tool_engine, tool_schema
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
+from gateway_test_data import policy_tool
+from voice_test_data import FakeTTS
 
-from app.agent_engine.application import AgentEngine
 from app.agent_engine.runtime import AgentRuntime
 from app.api import approvals as approvals_api
 from app.core.security import (
@@ -57,32 +58,11 @@ class FakeSTT:
         return self.text
 
 
-class FakeTTS:
-    def __init__(self, fail: bool = False) -> None:
-        self.fail = fail
-        self.spoken: List[str] = []
-
-    def synthesize(self, text: str) -> Tuple[bytes, str]:
-        if self.fail:
-            raise RuntimeError("model file is corrupt")
-        self.spoken.append(text)
-        return b"RIFF-fake-wav", "audio/wav"
-
-
 @pytest.fixture
 def voice_on(monkeypatch):
     monkeypatch.setenv("AEHUB_VOICE", "local")
     yield
     engines.set_engines()
-
-
-def _schema(**properties: Dict[str, Any]) -> Dict[str, Any]:
-    return {
-        "type": "object",
-        "properties": properties,
-        "required": list(properties),
-        "additionalProperties": False,
-    }
 
 
 class HouseSkill(BaseSkill):
@@ -116,14 +96,14 @@ class HouseSkill(BaseSkill):
                 name="turn_on_light",
                 description="Turn on a light.",
                 risk_level=RiskLevel.LOW,
-                input_schema=_schema(room={"type": "string"}),
+                input_schema=tool_schema(room={"type": "string"}),
             ),
             "open_garage": ToolMetadata(
                 name="open_garage",
                 description="Open the garage door.",
                 risk_level=RiskLevel.HIGH,
                 requires_approval=False,
-                input_schema=_schema(confirm={"type": "boolean"}),
+                input_schema=tool_schema(confirm={"type": "boolean"}),
             ),
         }
 
@@ -140,17 +120,7 @@ def admin() -> Principal:
     return Principal(id="owner", role=RoleEnum.ADMIN, workspace_id=WORKSPACE_ID)
 
 
-def _engine(fake_model, script: List[Any]) -> AgentEngine:
-    return AgentEngine(
-        model_provider=fake_model.adapter(script),
-        checker_provider=fake_model.checker([fake_model.accept(), fake_model.accept()]),
-        runtime=AgentRuntime(),
-    )
-
-
-# ==============================================================================
 # ENGINES AND PIPELINE
-# ==============================================================================
 
 
 def test_voice_off_means_no_engine(monkeypatch):
@@ -170,7 +140,7 @@ def test_missing_packages_are_named(voice_on, monkeypatch):
 
 async def test_transcript_and_size_limit(voice_on):
     stt = FakeSTT("accendi la luce")
-    engines.set_engines(stt=stt, tts=FakeTTS())
+    engines.set_engines(stt=stt, tts=FakeTTS(audio=b"RIFF-fake-wav"))
 
     assert await transcribe_audio(b"webm-bytes") == "accendi la luce"
     assert stt.heard == [b"webm-bytes"]
@@ -201,7 +171,7 @@ assert samples.max() > 0
 
 
 async def test_speech_is_best_effort(voice_on, monkeypatch):
-    tts = FakeTTS()
+    tts = FakeTTS(audio=b"RIFF-fake-wav")
     engines.set_engines(stt=FakeSTT(""), tts=tts)
 
     audio, mime = await speak("Luce accesa.")
@@ -215,24 +185,13 @@ async def test_speech_is_best_effort(voice_on, monkeypatch):
     assert await speak("Luce accesa.") == ("", "")
 
 
-# ==============================================================================
 # POLICY
-# ==============================================================================
 
 
 def _decide(admin: Principal, risk: str, channel: str, untrusted: bool = False) -> str:
-    spec = SimpleNamespace(
-        name="tool",
-        risk_level=risk,
-        max_cost=0.0,
-        permissions=[],
-        network_access=False,
-        filesystem_access=False,
-        requires_approval=False,
-    )
     decision = PolicyEngine.authorize_tool(
         principal=admin,
-        tool_spec=spec,
+        tool_spec=policy_tool("tool", risk),
         tool_proposal=ToolProposal(tool_call_id="c1", tool_name="tool", arguments={}, run_id="r1"),
         workspace_policy=WorkspacePolicy(),
         budget_state=BudgetState(),
@@ -254,28 +213,15 @@ def test_voice_rule(admin, risk, channel, expected):
     assert _decide(admin, risk, channel) == expected
 
 
-# ==============================================================================
 # END TO END
-# ==============================================================================
 
 
 async def test_high_action_asked_by_voice_waits_for_approval(
     house, admin, fake_model, db_session_factory, agent_infrastructure
 ):
-    engine = _engine(
-        fake_model,
-        [
-            fake_model.function_call("call_1", "open_garage", {"confirm": True}),
-            fake_model.text("Fatto."),
-        ],
-    )
+    engine = single_tool_engine(fake_model, "open_garage", {"confirm": True}, "Fatto.")
 
-    await engine.run(
-        session_id=SESSION_ID,
-        task="Apri il garage.",
-        principal=admin,
-        input_channel="voice",
-    )
+    await engine.run(session_id=SESSION_ID, task="Apri il garage.", principal=admin, input_channel="voice")
 
     assert house.executed == []
 
@@ -288,9 +234,7 @@ async def test_high_action_asked_by_voice_waits_for_approval(
     # Nucleo speaks its answer.
     with patch.object(approvals_api, "_schedule_resume"):
         decided = await approvals_api.decide_approval(
-            approval_id,
-            approvals_api.ApprovalDecision(decision="allow"),
-            principal=admin,
+            approval_id, approvals_api.ApprovalDecision(decision="allow"), principal=admin
         )
 
     with patch.object(approvals_api, "get_agent_engine", return_value=engine):
@@ -302,13 +246,7 @@ async def test_high_action_asked_by_voice_waits_for_approval(
 
 
 async def test_same_high_action_typed_goes_through(house, admin, fake_model):
-    engine = _engine(
-        fake_model,
-        [
-            fake_model.function_call("call_1", "open_garage", {"confirm": True}),
-            fake_model.text("Fatto."),
-        ],
-    )
+    engine = single_tool_engine(fake_model, "open_garage", {"confirm": True}, "Fatto.")
 
     await engine.run(session_id=SESSION_ID, task="Apri il garage.", principal=admin)
 
@@ -316,19 +254,10 @@ async def test_same_high_action_typed_goes_through(house, admin, fake_model):
 
 
 async def test_low_action_asked_by_voice_runs(house, admin, fake_model):
-    engine = _engine(
-        fake_model,
-        [
-            fake_model.function_call("call_1", "turn_on_light", {"room": "soggiorno"}),
-            fake_model.text("Luce accesa."),
-        ],
-    )
+    engine = single_tool_engine(fake_model, "turn_on_light", {"room": "soggiorno"}, "Luce accesa.")
 
     result = await engine.run(
-        session_id=SESSION_ID,
-        task="Accendi la luce del soggiorno.",
-        principal=admin,
-        input_channel="voice",
+        session_id=SESSION_ID, task="Accendi la luce del soggiorno.", principal=admin, input_channel="voice"
     )
 
     assert house.executed == ["turn_on_light"]
@@ -344,9 +273,7 @@ def test_voice_run_marks_its_subagents():
     assert AgentRuntime._input_channel({"task": {"input_channel": "VOICE!"}}) == "text"
 
 
-# ==============================================================================
 # HTTP
-# ==============================================================================
 
 
 def _listen_client(captured: List[Dict[str, Any]], admin: Principal) -> TestClient:
@@ -362,14 +289,7 @@ def _listen_client(captured: List[Dict[str, Any]], admin: Principal) -> TestClie
         delivery="full",
         command_id="",  # noqa: ARG001 - the page's command id, not checked here
     ):
-        captured.append(
-            {
-                "intent": intent,
-                "channel": input_channel,
-                "principal": principal,
-                "delivery": delivery,
-            }
-        )
+        captured.append({"intent": intent, "channel": input_channel, "principal": principal, "delivery": delivery})
         return {"transcription": "Luce accesa.", "audio_base64": "", "audio_mime": ""}
 
     app = FastAPI()
@@ -401,7 +321,7 @@ def _close(client: TestClient) -> None:
 
 
 def test_listen_runs_the_transcript_as_voice(voice_on, admin):
-    engines.set_engines(stt=FakeSTT("accendi la luce del soggiorno"), tts=FakeTTS())
+    engines.set_engines(stt=FakeSTT("accendi la luce del soggiorno"), tts=FakeTTS(audio=b"RIFF-fake-wav"))
     captured: List[Dict[str, Any]] = []
     client = _listen_client(captured, admin)
 
@@ -419,13 +339,17 @@ def test_listen_runs_the_transcript_as_voice(voice_on, admin):
 
 def test_listen_passes_the_live_delivery(voice_on, admin):
     # N1: the Nucleo asks for the draft and speaks the answer itself.
-    engines.set_engines(stt=FakeSTT("accendi la luce"), tts=FakeTTS())
+    engines.set_engines(stt=FakeSTT("accendi la luce"), tts=FakeTTS(audio=b"RIFF-fake-wav"))
     captured: List[Dict[str, Any]] = []
     client = _listen_client(captured, admin)
 
     try:
-        client.post("/api/orchestrator/listen", files={"file": ("a.webm", b"audio", "audio/webm")}, data={"delivery": "live"})
-        client.post("/api/orchestrator/listen", files={"file": ("a.webm", b"audio", "audio/webm")}, data={"delivery": "odd"})
+        client.post(
+            "/api/orchestrator/listen", files={"file": ("a.webm", b"audio", "audio/webm")}, data={"delivery": "live"}
+        )
+        client.post(
+            "/api/orchestrator/listen", files={"file": ("a.webm", b"audio", "audio/webm")}, data={"delivery": "odd"}
+        )
     finally:
         _close(client)
 
@@ -447,7 +371,7 @@ def test_listen_says_when_voice_is_off(monkeypatch, admin):
 
 
 def test_silence_starts_no_run(voice_on, admin):
-    engines.set_engines(stt=FakeSTT(""), tts=FakeTTS())
+    engines.set_engines(stt=FakeSTT(""), tts=FakeTTS(audio=b"RIFF-fake-wav"))
     captured: List[Dict[str, Any]] = []
     client = _listen_client(captured, admin)
 

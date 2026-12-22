@@ -12,7 +12,7 @@
 "use client";
 
 import Link from "next/link";
-import React, { useState } from "react";
+import { useState } from "react";
 
 import styles from "@/components/control-plane/control.module.css";
 import forms from "@/components/control-plane/forms.module.css";
@@ -27,39 +27,36 @@ import Button from "@/components/ui/Button";
 import button from "@/components/ui/button.module.css";
 import Card from "@/components/ui/Card";
 import { Check } from "@/components/ui/Field";
-import { LoadError, Loading } from "@/components/ui/LoadState";
 import { useSettings, type SettingChanges, type SettingField } from "@/lib/api/settings";
 import { absolutePath, foldersValue } from "@/lib/api/tools";
 import { LANGS, chooseLanguage, useLanguage, type Lang } from "@/lib/i18n";
+import SettingsLoadState from "@/components/control-plane/SettingsLoadState";
+import { settingFields, settingValue } from "@/lib/settingFields";
 
 const STEP_COUNT = 3;
 
 const MODEL_FIELDS = ["OPENAI_MODEL", "AEHUB_CHECKER_MODEL"];
 
-/** AEHUB_AGENT_FOLDERS with this folder first and the others already there after it. */
-function withFirstFolder(settings: SettingField[], folder: string): string | null {
-    const raw = settings.find((field) => field.name === "AEHUB_AGENT_FOLDERS")?.value ?? "";
-    let rest: string[] = [];
+function agentFolders(settings: SettingField[]): unknown[] {
     try {
-        const folders: unknown = JSON.parse(raw || "[]");
-        rest = Array.isArray(folders)
-            ? folders.filter((item): item is string => typeof item === "string").slice(1)
-            : [];
+        const folders: unknown = JSON.parse(settingValue(settings, "AEHUB_AGENT_FOLDERS") || "[]");
+        return Array.isArray(folders) ? folders : [];
     } catch {
-        rest = [];
+        return [];
     }
+}
+
+/** Replace the first folder and keep the remaining valid paths. */
+function withFirstFolder(settings: SettingField[], folder: string): string | null {
+    const rest = agentFolders(settings)
+        .filter((item): item is string => typeof item === "string")
+        .slice(1);
     return foldersValue([folder, ...rest]);
 }
 
-/** The first folder the owner already gave the agents, if any. */
 function firstAgentFolder(settings: SettingField[]): string {
-    const raw = settings.find((field) => field.name === "AEHUB_AGENT_FOLDERS")?.value ?? "";
-    try {
-        const folders: unknown = JSON.parse(raw || "[]");
-        return Array.isArray(folders) && typeof folders[0] === "string" ? folders[0] : "";
-    } catch {
-        return "";
-    }
+    const [first] = agentFolders(settings);
+    return typeof first === "string" ? first : "";
 }
 
 export default function SetupPage() {
@@ -75,25 +72,13 @@ export default function SetupPage() {
     const desktop = useKeyStore();
 
     if (!view) {
-        return (
-            <main className={styles.page}>
-                {error ? (
-                    <LoadError error={error} onRetry={() => void refresh()} />
-                ) : (
-                    <Loading>{t.loading}</Loading>
-                )}
-            </main>
-        );
+        return <SettingsLoadState error={error} refresh={refresh} loading={t.loading} />;
     }
-
-    const version = view.settings
-        .map((field) => `${field.name}=${field.value}:${field.source}`)
-        .join("|");
+    const { version, pick } = settingFields(view.settings);
     const savedFolder = firstAgentFolder(view.settings);
     const folderText = folder ?? savedFolder;
     const folderValid = !folderText.trim() || absolutePath(folderText);
-    const voiceOn =
-        (view.settings.find((field) => field.name === "AEHUB_VOICE")?.value ?? "local") !== "off";
+    const voiceOn = (settingValue(view.settings, "AEHUB_VOICE") ?? "local") !== "off";
     const hasModelKey = view.secrets.some(
         (secret) =>
             ["OPENAI_API_KEY", "OPENROUTER_API_KEY"].includes(secret.name) && secret.configured
@@ -145,11 +130,6 @@ export default function SetupPage() {
         chooseLanguage(next);
         void saveOnly({ AEHUB_UI_LANGUAGE: next });
     };
-
-    const pick = (names: string[]) =>
-        names
-            .map((name) => view.settings.find((field) => field.name === name))
-            .filter((field): field is SettingField => Boolean(field));
 
     if (view.onboarding.completed) {
         return (

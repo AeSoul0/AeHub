@@ -51,10 +51,11 @@ import logging
 import re
 import unicodedata
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
 from typing import Any, Callable, Dict, List, Optional, Set, Tuple
 
-from .base import BaseSkill, RiskLevel, SkillMetadata, ToolMetadata
+from app.core.clock import utc_timestamp
+
+from .base import BaseSkill, BuiltinSkill, RiskLevel, SkillMetadata, ToolMetadata
 from .mcp_connection import (  # noqa: F401 - re-exported: the bridge's names
     CALL_TIMEOUT_SECONDS,
     LIST_TIMEOUT_SECONDS,
@@ -110,9 +111,7 @@ MAX_OUTPUT_CHARS = 8000
 MAX_DESCRIPTION_CHARS = 1000
 
 
-# ==============================================================================
 # ONE SERVER, AS A SKILL
-# ==============================================================================
 
 
 class MCPSkillWrapper(BaseSkill):
@@ -257,9 +256,7 @@ class MCPSkillWrapper(BaseSkill):
         return self._tool_metadata
 
 
-# ==============================================================================
 # THE `mcp` SKILL
-# ==============================================================================
 
 
 @dataclass
@@ -296,24 +293,22 @@ def _signed_in(url: str) -> bool:
     return signed_in(url)
 
 
-class MCPSkill(BaseSkill):
+class MCPSkill(BuiltinSkill):
     """
     The tools of every allowlisted MCP server that answered.
     """
+
+    _definition = SkillMetadata(
+        name=SKILL_NAME,
+        description="Tools of the allowed MCP servers. Every call asks for approval unless you lower its risk.",
+        version="1.0.0",
+        author="ÆHub",
+    )
 
     def __init__(self) -> None:
         # Replaced, never mutated: a reader never sees half a refresh.
         self._servers: Tuple[MCPSkillWrapper, ...] = ()
         self._status: Dict[str, ServerStatus] = {}
-
-    @property
-    def metadata(self) -> SkillMetadata:
-        return SkillMetadata(
-            name=SKILL_NAME,
-            description="Tools of the allowed MCP servers. Every call asks for approval unless you lower its risk.",
-            version="1.0.0",
-            author="ÆHub",
-        )
 
     def load(self, servers: List[MCPSkillWrapper], status: Dict[str, ServerStatus]) -> None:
         self._servers = tuple(servers)
@@ -376,10 +371,6 @@ _refresh_lock = asyncio.Lock()
 
 def get_skill() -> MCPSkill:
     return _skill
-
-
-def _now() -> str:
-    return datetime.now(timezone.utc).isoformat(timespec="seconds")
 
 
 def _unique_names(listed: List[Any], server: str, taken: Set[str]) -> List[RemoteTool]:
@@ -445,7 +436,7 @@ async def refresh_mcp_servers(registry: Any = None) -> List[Dict[str, Any]]:
                 name, suffix = f"{base}{suffix}", suffix + 1
             names.add(name)
 
-            entry = ServerStatus(url=url, name=name, checked_at=_now())
+            entry = ServerStatus(url=url, name=name, checked_at=utc_timestamp())
             status[key] = entry
 
             problem = transport_problem(url)

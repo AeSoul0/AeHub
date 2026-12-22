@@ -11,6 +11,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
+import { rgb, sceneContext } from "./canvas";
 
 interface Star {
     x: number;
@@ -29,25 +30,13 @@ const FRAME_MS = 1000 / 30;
 // Below this radius a star is a square: the eye cannot tell at that size.
 const ROUND_FROM = 0.9;
 
-function rgb(hex: string): [number, number, number] {
-    const n = parseInt(hex.replace("#", ""), 16);
-    return [n >> 16, (n >> 8) & 255, n & 255];
-}
-
 export default function StarField() {
     const canvasRef = useRef<HTMLCanvasElement>(null);
 
     useEffect(() => {
-        const canvas = canvasRef.current;
-        const ctx = canvas?.getContext("2d", { alpha: false });
-        if (!canvas || !ctx) {
-            return;
-        }
-
-        const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-        const css = getComputedStyle(document.documentElement);
-        const token = (name: string, fallback: string) =>
-            css.getPropertyValue(name).trim() || fallback;
+        const scene = sceneContext(canvasRef.current, { alpha: false });
+        if (!scene) return;
+        const { ctx, reduce, token, resize: resizeCanvas } = scene;
         const sky = token("--void", "#030714");
 
         let width = 0;
@@ -56,12 +45,9 @@ export default function StarField() {
         let nebula: HTMLCanvasElement | null = null;
 
         const build = () => {
-            const dpr = Math.min(2, window.devicePixelRatio || 1);
             width = window.innerWidth;
             height = window.innerHeight;
-            canvas.width = Math.round(width * dpr);
-            canvas.height = Math.round(height * dpr);
-            ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+            resizeCanvas(width, height, 0);
 
             const count = Math.min(460, Math.round((width * height) / 4200));
             stars = Array.from({ length: count }, () => {

@@ -7,13 +7,14 @@
  */
 "use client";
 
-import React, { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 
 import styles from "@/components/control-plane/control.module.css";
 import Button from "@/components/ui/Button";
 import { getJson, postJson } from "@/lib/api/client";
 import type { Schemas } from "@/lib/api/types";
 import { catalog, useLanguage, useText } from "@/lib/i18n";
+import { errorMessage } from "@/lib/errors";
 
 type PriceCatalog = Schemas["PriceCatalog"];
 
@@ -85,7 +86,7 @@ export default function PriceUpdates({ onUpdated }: { onUpdated: () => void }) {
             setError("");
             onUpdated();
         } catch (err) {
-            setError(`${t.failed} ${err instanceof Error ? err.message : String(err)}`);
+            setError(`${t.failed} ${errorMessage(err)}`);
         } finally {
             setBusy(false);
         }

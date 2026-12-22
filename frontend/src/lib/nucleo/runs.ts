@@ -15,6 +15,7 @@ import { catalog, type Lang } from "@/lib/i18n";
 import {
     EMPTY_USAGE,
     ENDED,
+    TICKING,
     type LiveRunView,
     type LiveView,
     type RunsState,
@@ -161,6 +162,100 @@ export type RunsAction =
     | { type: "cancelling"; runId: string }
     | { type: "halt"; halted: boolean; reason?: string | null };
 
+function updateStatus(run: TrackedRun, state: string, now: number): TrackedRun {
+    if (isEnded(run)) return run;
+    if (state === "awaiting_approval") return { ...run, status: "waiting" };
+    if (state === "done" || state === "failed") {
+        const status = state === "failed" ? "failed" : "finished";
+        return { ...run, status: run.status === "cancelling" ? "cancelled" : status, endedAt: now };
+    }
+    return run.status === "waiting" ? { ...run, status: "running", usageAt: now } : run;
+}
+
+function refreshRun(run: TrackedRun, seen: LiveRunView | undefined, now: number): TrackedRun {
+    // A parked approval can disappear from the live list without ending.
+    if (!seen) {
+        return TICKING.has(run.status) ? updateStatus(run, "done", now) : run;
+    }
+    if (isEnded(run) && run.status !== "finished") return run;
+    return {
+        ...run,
+        parentId: seen.parent_run_id ?? run.parentId,
+        task: seen.task ?? run.task,
+        plan: seen.plan?.length ? seen.plan : (run.plan ?? []),
+        estimate: seen.estimate ?? run.estimate ?? null,
+        usage: seen.usage,
+        usageAt: now,
+        status: seen.cancelling ? "cancelling" : "running",
+    };
+}
+
+function mergeLive(runs: TrackedRun[], view: LiveView, now: number) {
+    const live = new Map(view.runs.map((run) => [run.run_id, run]));
+    const known = new Set(runs.map((run) => run.id));
+    const next = runs.map((run) => refreshRun(run, live.get(run.id), now));
+    for (const seen of view.runs) {
+        if (known.has(seen.run_id)) continue;
+        known.add(seen.run_id);
+        next.push({
+            ...trackedFromLive(seen, now),
+            plan: seen.plan ?? [],
+            estimate: seen.estimate ?? null,
+        });
+    }
+    return trim(next);
+}
+
+function recordEvent(state: RunsState, event: EngineEvent, now: number, lang?: Lang): RunsState {
+    const at = timeOf(event.timestamp, now);
+    const line = describe(event, lang);
+    const usage = usageOf(event);
+    const cost = event.event_type === "run.completed" ? event.cost : undefined;
+    const plan = event.event_type === "plan.updated" ? event.details : undefined;
+    let nextId = state.nextId;
+    const step = (): Step => ({
+        id: nextId++,
+        at,
+        name: line.name,
+        detail: line.detail,
+        kind: line.kind,
+        total: usage?.cost ?? cost ?? undefined,
+    });
+
+    const parentId = event.parent_run_id;
+    let runs = upsert(
+        state.runs,
+        event.run_id,
+        (run) => {
+            const status = statusAfter(event, run.status);
+            return withStep(
+                {
+                    ...run,
+                    parentId: parentId ?? run.parentId,
+                    status,
+                    usage: usage ?? (cost != null ? { ...run.usage, cost } : run.usage),
+                    usageAt: usage ? now : run.usageAt,
+                    endedAt: ENDED.has(status) && !isEnded(run) ? at : run.endedAt,
+                    plan: toPlan(plan?.steps) ?? run.plan ?? [],
+                    estimate: toEstimate(plan?.estimate) ?? run.estimate ?? null,
+                },
+                step()
+            );
+        },
+        () => newRun(event.run_id, at, parentId ?? null)
+    );
+
+    // A subagent's start and end also mark its parent's timeline.
+    if (
+        parentId &&
+        event.event_type.startsWith("subagent.") &&
+        runs.some((run) => run.id === parentId)
+    ) {
+        runs = runs.map((run) => (run.id === parentId ? withStep(run, step()) : run));
+    }
+    return { ...state, runs, nextId };
+}
+
 export function runsReducer(state: RunsState, action: RunsAction): RunsState {
     switch (action.type) {
         case "halt":
@@ -180,169 +275,39 @@ export function runsReducer(state: RunsState, action: RunsAction): RunsState {
 
         case "runState": {
             const { runId, now } = action;
-            if (!state.runs.some((run) => run.id === runId)) {
-                return state;
-            }
-            return {
-                ...state,
-                runs: state.runs.map((run) => {
-                    if (run.id !== runId || isEnded(run)) {
-                        return run;
-                    }
-                    if (action.state === "awaiting_approval") {
-                        return { ...run, status: "waiting" };
-                    }
-                    if (action.state === "done" || action.state === "failed") {
-                        return {
-                            ...run,
-                            status:
-                                run.status === "cancelling"
-                                    ? "cancelled"
-                                    : action.state === "failed"
-                                      ? "failed"
-                                      : "finished",
-                            endedAt: now,
-                        };
-                    }
-                    return run.status === "waiting"
-                        ? { ...run, status: "running", usageAt: now }
-                        : run;
-                }),
-            };
+            if (!state.runs.some((run) => run.id === runId)) return state;
+            const runs = state.runs.map((run) =>
+                run.id === runId ? updateStatus(run, action.state, now) : run
+            );
+            return { ...state, runs };
         }
-
         case "live": {
             const { view, now } = action;
-            const live = new Map(view.runs.map((run) => [run.run_id, run]));
-            let runs = state.runs.map((run) => {
-                const seen = live.get(run.id);
-                if (seen) {
-                    if (isEnded(run) && run.status !== "finished") return run;
-                    return {
-                        ...run,
-                        parentId: seen.parent_run_id ?? run.parentId,
-                        task: seen.task ?? run.task,
-                        plan: seen.plan?.length ? seen.plan : (run.plan ?? []),
-                        estimate: seen.estimate ?? run.estimate ?? null,
-                        usage: seen.usage,
-                        usageAt: now,
-                        status: seen.cancelling ? "cancelling" : "running",
-                    } satisfies TrackedRun;
-                }
-                // A run parked on an approval is not live, and an ended one stays ended.
-                if (run.status === "running" || run.status === "cancelling") {
-                    return {
-                        ...run,
-                        status: run.status === "cancelling" ? "cancelled" : "finished",
-                        endedAt: now,
-                    } satisfies TrackedRun;
-                }
-                return run;
-            });
-            for (const seen of view.runs) {
-                if (!runs.some((run) => run.id === seen.run_id)) {
-                    const startedAt = timeOf(seen.started_at, now);
-                    runs.push({
-                        ...newRun(seen.run_id, startedAt, seen.parent_run_id ?? null),
-                        task: seen.task ?? null,
-                        plan: seen.plan ?? [],
-                        estimate: seen.estimate ?? null,
-                        usage: seen.usage,
-                        usageAt: now,
-                        status: seen.cancelling ? "cancelling" : "running",
-                    });
-                }
-            }
-            runs = trim(runs);
             return {
                 ...state,
-                runs,
+                runs: mergeLive(state.runs, view, now),
                 limits: view.limits,
                 halted: view.halted,
                 haltReason: view.halt_reason,
             };
         }
-
-        case "event": {
-            const { event, now } = action;
-            const at = timeOf(event.timestamp, now);
-            const line = describe(event, action.lang);
-            const usage = usageOf(event);
-            let nextId = state.nextId;
-            const step = (): Step => ({
-                id: nextId++,
-                at,
-                name: line.name,
-                detail: line.detail,
-                kind: line.kind,
-                total:
-                    usage?.cost ??
-                    (event.event_type === "run.completed" && event.cost != null
-                        ? event.cost
-                        : undefined),
-            });
-
-            let runs = upsert(
-                state.runs,
-                event.run_id,
-                (run) => {
-                    const status = statusAfter(event, run.status);
-                    const ended = ENDED.has(status) && !ENDED.has(run.status);
-                    const plan =
-                        event.event_type === "plan.updated" ? toPlan(event.details?.steps) : null;
-                    const estimate =
-                        event.event_type === "plan.updated"
-                            ? toEstimate(event.details?.estimate)
-                            : null;
-                    return withStep(
-                        {
-                            ...run,
-                            parentId: event.parent_run_id ?? run.parentId,
-                            status,
-                            usage:
-                                usage ??
-                                (event.event_type === "run.completed" && event.cost != null
-                                    ? { ...run.usage, cost: event.cost }
-                                    : run.usage),
-                            usageAt: usage ? now : run.usageAt,
-                            endedAt: ended ? at : run.endedAt,
-                            plan: plan ?? run.plan ?? [],
-                            estimate: estimate ?? run.estimate ?? null,
-                        },
-                        step()
-                    );
-                },
-                () => newRun(event.run_id, at, event.parent_run_id ?? null)
-            );
-
-            // A subagent's start and end also mark its parent's timeline.
-            const parentId = event.parent_run_id;
-            if (
-                parentId &&
-                event.event_type.startsWith("subagent.") &&
-                runs.some((run) => run.id === parentId)
-            ) {
-                runs = runs.map((run) => (run.id === parentId ? withStep(run, step()) : run));
-            }
-
-            return { ...state, runs, nextId };
-        }
+        case "event":
+            return recordEvent(state, action.event, action.now, action.lang);
     }
 }
 
 /** The runs to show, live ones first, each group newest first; subagents follow their parent. */
 export function ordered(runs: TrackedRun[]): TrackedRun[] {
-    const ids = new Set(runs.map((run) => run.id));
-    const roots = runs.filter((run) => !run.parentId || !ids.has(run.parentId));
+    const children = new Map<string, TrackedRun[]>();
+    for (const run of runs) children.set(run.id, []);
+    const roots = runs.filter((run) => !run.parentId || !children.has(run.parentId));
+    for (const run of runs) {
+        if (run.parentId != null) children.get(run.parentId)?.push(run);
+    }
+
     const byStart = (a: TrackedRun, b: TrackedRun) => b.startedAt - a.startedAt;
-    const sorted = [
-        ...roots.filter((run) => !isEnded(run)).sort(byStart),
-        ...roots.filter(isEnded).sort(byStart),
-    ];
-    return sorted.flatMap((root) => [
-        root,
-        ...runs.filter((run) => run.parentId === root.id).sort(byStart),
-    ]);
+    roots.sort((a, b) => Number(isEnded(a)) - Number(isEnded(b)) || byStart(a, b));
+    return roots.flatMap((root) => [root, ...(children.get(root.id) ?? []).sort(byStart)]);
 }
 
 export const liveCount = (state: RunsState) => state.runs.filter((run) => !isEnded(run)).length;

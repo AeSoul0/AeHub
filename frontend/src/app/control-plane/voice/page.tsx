@@ -26,7 +26,7 @@ import { StatusBadge } from "@/components/control-plane/voice/VoiceParts";
 import VoiceSettings from "@/components/control-plane/voice/VoiceSettings";
 import { message, TEXT } from "@/components/control-plane/voice/voiceText";
 import Button from "@/components/ui/Button";
-import { LoadError, Loading } from "@/components/ui/LoadState";
+import { LoadError } from "@/components/ui/LoadState";
 import { getJson } from "@/lib/api/client";
 import { useSettings } from "@/lib/api/settings";
 import { useLanguage } from "@/lib/i18n";
@@ -39,6 +39,8 @@ import {
     type VoiceForm,
     type VoiceStatus,
 } from "@/lib/nucleo/voice";
+import SettingsLoadState from "@/components/control-plane/SettingsLoadState";
+import { useDeferredLoad } from "@/lib/useDeferredLoad";
 
 export default function VoicePage() {
     const lang = useLanguage();
@@ -67,10 +69,7 @@ export default function VoicePage() {
         }
     }, []);
 
-    useEffect(() => {
-        const first = setTimeout(refreshStatus, 0);
-        return () => clearTimeout(first);
-    }, [refreshStatus]);
+    useDeferredLoad(refreshStatus);
 
     // The form starts from the saved values, and again after each save.
     useEffect(() => {
@@ -111,21 +110,14 @@ export default function VoicePage() {
         lang
     );
 
-    if (error) {
+    if (error || !view || !form) {
         return (
-            <main className={styles.page}>
-                <LoadError error={error} onRetry={() => void refresh()}>
-                    {t.unavailable}
-                </LoadError>
-            </main>
-        );
-    }
-
-    if (!view || !form) {
-        return (
-            <main className={styles.page}>
-                <Loading>{t.loading}</Loading>
-            </main>
+            <SettingsLoadState
+                error={error}
+                refresh={refresh}
+                loading={t.loading}
+                unavailable={t.unavailable}
+            />
         );
     }
 

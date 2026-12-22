@@ -6,7 +6,7 @@
  */
 "use client";
 
-import React, { useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 
 import { formatSize } from "@/lib/api/memory";
 import { useText } from "@/lib/i18n";

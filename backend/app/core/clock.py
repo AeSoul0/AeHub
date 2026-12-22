@@ -27,6 +27,11 @@ def utc_now() -> datetime:
     return datetime.now(timezone.utc)
 
 
+def utc_timestamp() -> str:
+    """UTC event timestamp at whole-second precision."""
+    return utc_now().isoformat(timespec="seconds")
+
+
 def as_utc(value: datetime) -> datetime:
     if value.tzinfo is None:
         return value.replace(tzinfo=timezone.utc)
@@ -50,4 +55,4 @@ class UTCDateTime(TypeDecorator[datetime]):
         return as_utc(value)
 
 
-__all__ = ["UTCDateTime", "as_utc", "utc_now"]
+__all__ = ["utc_timestamp", "UTCDateTime", "as_utc", "utc_now"]

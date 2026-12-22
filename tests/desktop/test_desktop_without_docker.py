@@ -71,9 +71,7 @@ def nothing_starts(monkeypatch):
     monkeypatch.setattr(asyncio, "create_subprocess_shell", refuse)
 
 
-# ==============================================================================
 # NO DOCKER PROGRAM
-# ==============================================================================
 
 
 def test_without_docker_the_model_is_not_offered_the_sandbox(monkeypatch):
@@ -113,9 +111,7 @@ async def test_the_tool_answer_reaches_the_model_as_a_failure(monkeypatch, nothi
     assert "Install Docker Desktop" in answer
 
 
-# ==============================================================================
 # DOCKER INSTALLED, ENGINE STOPPED
-# ==============================================================================
 
 
 async def test_docker_stopped_keeps_the_tools_and_answers_at_once(monkeypatch, nothing_starts):
@@ -188,9 +184,7 @@ def test_the_sandbox_service_never_asks_this_computers_docker(monkeypatch):
     assert len(sandbox_skill.SandboxSkill().tools) == 2
 
 
-# ==============================================================================
 # THE REAL PROBE, AGAINST A FAKE DOCKER ON THIS SYSTEM'S PATH
-# ==============================================================================
 
 
 def _fake_docker(folder: Path, behaviour: str) -> None:
@@ -265,9 +259,7 @@ def test_an_empty_path_has_no_docker(monkeypatch, tmp_path):
     assert sandbox.sandbox_state() == sandbox.NOT_INSTALLED
 
 
-# ==============================================================================
 # THE TOOLS PAGE
-# ==============================================================================
 
 
 def _view(registry: SkillRegistry) -> dict:

@@ -55,9 +55,7 @@ def _recognized(text: str) -> Optional[InstantCommand]:
     return runner.recognize(text)
 
 
-# ==============================================================================
 # TERMINAL LINES
-# ==============================================================================
 
 
 @pytest.mark.parametrize(
@@ -134,9 +132,7 @@ def test_a_slash_line_and_a_bare_line_are_the_same_command():
         assert (slashed.command, slashed.args, slashed.language) == (bare.command, bare.args, bare.language)
 
 
-# ==============================================================================
 # NATURAL VARIATIONS, BY THEIR WORDS
-# ==============================================================================
 
 
 @pytest.mark.parametrize(
@@ -189,9 +185,7 @@ def test_the_lexicon_never_contradicts_a_fixed_sentence():
                 assert found is None or found[0] == ident, phrase
 
 
-# ==============================================================================
 # THE REGISTRY
-# ==============================================================================
 
 
 def test_one_sentence_means_one_control():

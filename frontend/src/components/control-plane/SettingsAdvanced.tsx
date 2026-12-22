@@ -4,7 +4,6 @@
  * technical settings, closed by default, each group with a line on what it
  * is for and its own Save. Their automatic values work for most people.
  */
-import React from "react";
 
 import styles from "@/components/control-plane/control.module.css";
 import SettingsForm from "@/components/control-plane/SettingsForm";

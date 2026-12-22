@@ -54,8 +54,7 @@ def signed_installer(tag: str, bundle: Path, pattern: str, public_key: str | Non
             key_file.write_bytes(base64.b64decode(public_key, validate=True))
             sig_file.write_bytes(base64.b64decode(value, validate=True))
             subprocess.run(  # nosec B603, B607 - minisign from the CI runner
-                ["minisign", "-Vm", str(installer), "-p", str(key_file), "-x", str(sig_file)],
-                check=True,
+                ["minisign", "-Vm", str(installer), "-p", str(key_file), "-x", str(sig_file)], check=True
             )
 
     return {
@@ -104,11 +103,7 @@ def plain_notes(markdown: str, lines: int = NOTES_LINES, chars: int = NOTES_CHAR
 
 
 def manifest(
-    tag: str,
-    bundle: Path,
-    linux_bundle: Path | None = None,
-    public_key: str | None = None,
-    notes: Path | None = None,
+    tag: str, bundle: Path, linux_bundle: Path | None = None, public_key: str | None = None, notes: Path | None = None
 ) -> dict:
     if not re.fullmatch(r"v[0-9]+\.[0-9]+\.[0-9]+", tag):
         raise SystemExit(f"Expected a release tag like v1.0.0, got {tag!r}")
@@ -139,7 +134,9 @@ def main() -> int:
     args = parser.parse_args()
 
     config = json.loads(args.tauri_config.read_text(encoding="utf-8"))
-    update = manifest(args.tag, Path(args.bundle), args.linux_bundle, config["plugins"]["updater"]["pubkey"], args.notes)
+    update = manifest(
+        args.tag, Path(args.bundle), args.linux_bundle, config["plugins"]["updater"]["pubkey"], args.notes
+    )
     Path(args.out).write_text(json.dumps(update, indent=2) + "\n", encoding="utf-8")
     print(f"wrote {args.out}")
     return 0

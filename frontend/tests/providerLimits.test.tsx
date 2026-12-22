@@ -6,13 +6,13 @@
  * Check again.
  */
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import ProviderLimitsCard, {
     type ProviderLimits,
 } from "@/components/control-plane/ProviderLimitsCard";
 import { chooseLanguage } from "@/lib/i18n";
+import LimitsChip from "@/components/nucleo/LimitsChip";
 
 import { stubFetch } from "./helpers";
 
@@ -103,7 +103,6 @@ describe("Limits per provider", () => {
     it("shows each provider's limits, and says plainly what is not available", async () => {
         stubFetch({
             "GET /api/settings/provider-limits": () => ({
-                status: 200,
                 body: { providers: PROVIDERS },
             }),
         });
@@ -138,7 +137,6 @@ describe("Limits per provider", () => {
     it("the ChatGPT plan with no reported windows is not available, with the usage page", async () => {
         stubFetch({
             "GET /api/settings/provider-limits": () => ({
-                status: 200,
                 body: {
                     providers: [
                         limit({
@@ -163,7 +161,6 @@ describe("Limits per provider", () => {
     it("tells a refused key, offline and an unexpected answer apart", async () => {
         stubFetch({
             "GET /api/settings/provider-limits": () => ({
-                status: 200,
                 body: {
                     providers: [
                         limit({ provider: "openrouter", state: "unauthorized", reason: "401" }),
@@ -198,7 +195,7 @@ describe("Limits per provider", () => {
 
     it("says when no provider is in use, and Check again asks the providers again", async () => {
         const fetchMock = stubFetch({
-            "GET /api/settings/provider-limits": () => ({ status: 200, body: { providers: [] } }),
+            "GET /api/settings/provider-limits": () => ({ body: { providers: [] } }),
         });
 
         render(<ProviderLimitsCard />);
@@ -229,7 +226,6 @@ describe("Limits per provider", () => {
         chooseLanguage("it");
         stubFetch({
             "GET /api/settings/provider-limits": () => ({
-                status: 200,
                 body: { providers: [limit({ provider: "groq" })] },
             }),
         });
@@ -240,5 +236,28 @@ describe("Limits per provider", () => {
             "non disponibile"
         );
         expect(screen.getByRole("heading", { name: "Limiti per provider" })).toBeInTheDocument();
+    });
+});
+
+describe("Limits next to the engine status", () => {
+    it("keeps plan quotas visible when the settings request fails and closes with Escape", async () => {
+        stubFetch({
+            "GET /api/settings": () => ({ status: 500, body: {} }),
+            "GET /api/settings/provider-limits": () => ({
+                body: { providers: [PROVIDERS[0], limit({ provider: "vibe", kind: "plan" })] },
+            }),
+        });
+        render(<LimitsChip />);
+        const toggle = screen.getByText("Limits");
+        fireEvent.click(toggle);
+        const plan = await screen.findByRole("group", { name: "ChatGPT plan" });
+        expect(within(plan).getByRole("progressbar", { name: "5 hours: 60% left" })).toHaveValue(
+            60
+        );
+        expect(screen.getByRole("group", { name: "Mistral plan (Vibe)" })).toHaveTextContent(
+            "not available"
+        );
+        fireEvent.keyDown(toggle, { key: "Escape" });
+        expect(toggle.closest("details")).not.toHaveAttribute("open");
     });
 });

@@ -82,29 +82,14 @@ def _pdf(*pages: str) -> bytes:
     for offset in offsets:
         out += f"{offset:010d} 00000 n \n".encode()
 
-    out += (
-        f"trailer\n<< /Size {len(objects) + 1} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n"
-    ).encode()
+    out += (f"trailer\n<< /Size {len(objects) + 1} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n").encode()
 
     return bytes(out)
 
 
 @pytest.fixture
-def folder(tmp_path, monkeypatch) -> Path:
-    root = tmp_path / "workspace"
-    root.mkdir()
-    monkeypatch.setenv("AEHUB_ALLOWED_DIRS", str(root))
-    return root
-
-
-@pytest.fixture
 def index(folder, db_session_factory) -> DocumentIndex:
-    return DocumentIndex(
-        WORKSPACE_ID,
-        root=folder,
-        embedder=HashingEmbedder(),
-        session_factory=db_session_factory,
-    )
+    return DocumentIndex(WORKSPACE_ID, root=folder, embedder=HashingEmbedder(), session_factory=db_session_factory)
 
 
 def write(root: Path, relative: str, content: str, mtime: float = 1_700_000_000) -> Path:
@@ -115,9 +100,7 @@ def write(root: Path, relative: str, content: str, mtime: float = 1_700_000_000)
     return path
 
 
-# ==============================================================================
 # CHUNKING AND EXTRACTION
-# ==============================================================================
 
 
 def test_chunks_keep_their_line_numbers():
@@ -132,7 +115,7 @@ def test_long_text_is_cut_between_lines_with_overlap():
     assert chunks[0][0] == 1 and chunks[-1][1] == 100
 
     for first, last, text in chunks:
-        assert text == "\n".join(lines[first - 1:last])
+        assert text == "\n".join(lines[first - 1 : last])
         assert len(text) <= 1200
 
     for previous, following in zip(chunks, chunks[1:], strict=False):
@@ -149,15 +132,10 @@ def test_a_line_longer_than_a_chunk_is_split_on_its_own():
 
 
 def test_pdf_chunks_are_located_by_page():
-    assert extract_chunks("report.pdf", _pdf("Alpha page", "Beta page")) == [
-        ("p1", "Alpha page"),
-        ("p2", "Beta page"),
-    ]
+    assert extract_chunks("report.pdf", _pdf("Alpha page", "Beta page")) == [("p1", "Alpha page"), ("p2", "Beta page")]
 
 
-# ==============================================================================
 # INCREMENTAL INDEX
-# ==============================================================================
 
 
 def test_sync_indexes_supported_files_and_skips_the_rest(folder, index):
@@ -280,18 +258,11 @@ def test_document_chunks_are_untrusted_and_outside_user_memory(folder, index, db
 
     assert rows and all(row.trusted is False and row.principal_id == DOCUMENTS_PRINCIPAL for row in rows)
 
-    user_memory = MemoryStore(
-        WORKSPACE_ID,
-        "owner",
-        embedder=HashingEmbedder(),
-        session_factory=db_session_factory,
-    )
+    user_memory = MemoryStore(WORKSPACE_ID, "owner", embedder=HashingEmbedder(), session_factory=db_session_factory)
     assert user_memory.search("tomatoes water morning") == []
 
 
-# ==============================================================================
 # CITATIONS
-# ==============================================================================
 
 
 def test_only_citations_of_indexed_locations_are_valid(folder, index):
@@ -312,9 +283,7 @@ def test_only_citations_of_indexed_locations_are_valid(folder, index):
     assert missing_citations("No citations here.", WORKSPACE_ID, index._session_factory) == []
 
 
-# ==============================================================================
 # TOOL
-# ==============================================================================
 
 
 def test_search_tool_returns_tagged_untrusted_excerpts(folder, db_session_factory, monkeypatch):
@@ -359,9 +328,7 @@ def test_search_tool_metadata():
     assert metadata.idempotent is False
 
 
-# ==============================================================================
 # API
-# ==============================================================================
 
 
 def client(principal: Principal) -> TestClient:
@@ -422,9 +389,7 @@ def test_indexed_attachment_uses_only_the_selected_workspace_file(folder, index,
         answer.assert_not_awaited()
 
 
-# ==============================================================================
 # EVAL GATE
-# ==============================================================================
 
 
 async def test_the_eval_gate_fails_an_invented_citation():

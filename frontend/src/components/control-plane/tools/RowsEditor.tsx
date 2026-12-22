@@ -7,8 +7,6 @@
  */
 "use client";
 
-import React from "react";
-
 import common from "@/components/control-plane/control.module.css";
 import styles from "@/components/control-plane/forms.module.css";
 import Button from "@/components/ui/Button";

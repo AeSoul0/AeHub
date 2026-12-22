@@ -120,9 +120,7 @@ export function filesOf(data: DataTransfer | null): File[] {
         .filter((file): file is File => file !== null);
 }
 
-// ============================================================================
 // PASTED TEXT (adapted from T3 Code, MIT: see the header)
-// ============================================================================
 
 /**
  * From this size a pasted text becomes a file: the command box is one line,

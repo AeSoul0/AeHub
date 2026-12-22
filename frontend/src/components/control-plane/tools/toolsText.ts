@@ -7,9 +7,7 @@
 import type { McpServerStatus, Risk, SandboxState } from "@/lib/api/tools";
 import { catalog } from "@/lib/i18n";
 
-export function message(err: unknown): string {
-    return err instanceof Error ? err.message : String(err);
-}
+export { errorMessage as message } from "@/lib/errors";
 
 export type Tone = "ok" | "warn" | "bad";
 

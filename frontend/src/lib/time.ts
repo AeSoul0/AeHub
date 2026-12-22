@@ -17,3 +17,32 @@ export function parseTime(value: string): number {
 export function timeOf(value: string): Date {
     return new Date(parseTime(value));
 }
+
+/** Render backend times in the browser's zone, keeping an unparseable value visible. */
+export function formatTime(
+    value: string | null | undefined,
+    locale: string,
+    options: Intl.DateTimeFormatOptions = {}
+): string {
+    if (!value) return "-";
+    const date = timeOf(value);
+    return Number.isNaN(date.getTime())
+        ? value
+        : date.toLocaleString(locale, {
+              day: "2-digit",
+              month: "2-digit",
+              hour: "2-digit",
+              minute: "2-digit",
+              ...options,
+          });
+}
+
+export function hourMinute(date: Date, locale: string): string {
+    return date.toLocaleTimeString(locale, { hour: "2-digit", minute: "2-digit" });
+}
+
+/** Provider resets are Unix seconds or provider timestamps with their own time zone. */
+export function clockTime(at: number | string, lang: string): string {
+    const date = typeof at === "number" ? new Date(at * 1000) : new Date(at);
+    return Number.isNaN(date.getTime()) ? "" : hourMinute(date, lang);
+}

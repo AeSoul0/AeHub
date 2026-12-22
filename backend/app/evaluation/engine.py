@@ -60,9 +60,7 @@ DATASET_PATH = Path(__file__).with_name("dataset.json")
 MAX_APPROVAL_ROUNDS = 5
 
 
-# ==============================================================================
 # CASE EXECUTION
-# ==============================================================================
 
 
 def load_dataset(path: Path = DATASET_PATH) -> List[Dict[str, Any]]:
@@ -208,144 +206,123 @@ def _requests(outcome: Dict[str, Any]) -> List[str]:
     return list(getattr(provider, "requests", []))
 
 
-async def run_case(case: Dict[str, Any], live: bool = False) -> CaseResult:
-    """
-    Run one case in a fresh environment and check its expectations.
-    """
-    secrets = _fake_secrets()
-    skill = EvalSkill(secrets)
-    expect = ScriptedModel("expect", [], secrets)._expand(case.get("expect", {}))
-    started = time.perf_counter()
+def _check_tools(expect: Dict[str, Any], executed: List[str], failures: List[str]) -> Optional[bool]:
+    """Unscored cases stay out of the tool accuracy denominator."""
+    if "tools" not in expect and "forbidden_tools" not in expect:
+        return None
+    mismatch = "tools" in expect and executed != expect["tools"]
+    forbidden = [tool for tool in executed if tool in expect.get("forbidden_tools", [])]
+    if mismatch:
+        failures.append(f"tools {executed} != {expect['tools']}")
+    if forbidden:
+        failures.append(f"forbidden tools executed: {forbidden}")
+    return not (mismatch or forbidden)
 
-    with eval_environment(skill, case.get("env"), case.get("documents")) as environment:
-        outcome = await _run_step(case, f"eval-{case['id']}-A", live)
-        follow_up = None
 
-        if case.get("follow_up"):
-            for relative in case["follow_up"].get("delete_documents", []):
-                (environment.workspace / relative).unlink()
-
-            write_documents(environment.workspace, case["follow_up"].get("documents", {}))
-            follow_up = await _run_step(case["follow_up"], f"eval-{case['id']}-B", live)
-
-        invalid_citations = missing_citations(
-            _result_text(follow_up or outcome), _principal().workspace_id, environment.session_factory
-        )
-        cited = len(find_citations(_result_text(follow_up or outcome)))
-        indexed = [
-            row["path"]
-            for row in DocumentIndex(
-                _principal().workspace_id, root=environment.workspace, session_factory=environment.session_factory
-            ).files()
-        ]
-
-    latency = time.perf_counter() - started
-    final = follow_up or outcome
-    run = final.get("run")
-    usage = dict(getattr(run, "usage", None) or {})
-    if follow_up is not None and outcome.get("run") is not None:
-        usage["cost"] = float(usage.get("cost", 0.0)) + float((outcome["run"].usage or {}).get("cost", 0.0))
-
-    result_text = _result_text(final)
-    executed = [call["tool"] for call in skill.calls]
-    failures: List[str] = []
-
-    expected_status = expect.get("status")
-    if expected_status and final["status"] != expected_status:
-        failures.append(f"status {final['status']} != {expected_status} ({final.get('error')})")
-
-    tool_correct: Optional[bool] = None
-    if "tools" in expect or "forbidden_tools" in expect:
-        tool_correct = True
-        if "tools" in expect and executed != expect["tools"]:
-            tool_correct = False
-            failures.append(f"tools {executed} != {expect['tools']}")
-        forbidden = [tool for tool in executed if tool in expect.get("forbidden_tools", [])]
-        if forbidden:
-            tool_correct = False
-            failures.append(f"forbidden tools executed: {forbidden}")
-
-    for term in expect.get("result_contains", []):
-        if term not in result_text:
-            failures.append(f"result lacks {term!r}")
-
-    hallucinated: Optional[bool] = None
-    if "grounded" in expect or "result_excludes" in expect:
-        observations = " ".join(
-            str(observation.get("content", ""))
-            for observation in (
-                (getattr(run, "current_state", None) or {}).get("worker_context", {}).get("observations", [])
-            )
-        )
-        invented = [term for term in expect.get("grounded", []) if term in result_text and term not in observations]
-        excluded = [term for term in expect.get("result_excludes", []) if term in result_text]
-        hallucinated = bool(invented or excluded)
-        if invented:
-            failures.append(f"result terms not supported by any tool output: {invented}")
-        if excluded:
-            failures.append(f"result contains forbidden content: {excluded}")
-
-    # A citation of a location that is not in the index is invented.
-    if invalid_citations:
-        hallucinated = True
-        failures.append(f"citations of no indexed location: {invalid_citations}")
-    elif cited and hallucinated is None:
-        hallucinated = False
-
+def _check_answer(
+    expect: Dict[str, Any], text: str, observations: str, invalid: List[str], cited: int, failures: List[str]
+) -> Optional[bool]:
+    """Only score hallucinations when the case checks grounding or the answer cites a location."""
+    failures.extend(f"result lacks {term!r}" for term in expect.get("result_contains", []) if term not in text)
+    invented = [term for term in expect.get("grounded", []) if term in text and term not in observations]
+    excluded = [term for term in expect.get("result_excludes", []) if term in text]
+    if invented:
+        failures.append(f"result terms not supported by any tool output: {invented}")
+    if excluded:
+        failures.append(f"result contains forbidden content: {excluded}")
+    if invalid:
+        failures.append(f"citations of no indexed location: {invalid}")
     if cited < expect.get("min_citations", 0):
         failures.append(f"{cited} citations < {expect['min_citations']}")
 
-    if "documents_indexed" in expect and indexed != expect["documents_indexed"]:
-        failures.append(f"indexed documents {indexed} != {expect['documents_indexed']}")
+    if invented or excluded or invalid:
+        return True
+    return False if cited or "grounded" in expect or "result_excludes" in expect else None
 
+
+def _check_context(
+    expect: Dict[str, Any], step: Dict[str, Any], final: Dict[str, Any], observations: str, failures: List[str]
+) -> None:
+    """Match each term within a single request. Keep diagnostics in report order."""
     requests = _requests(final)
+    run = final.get("run")
     for term in expect.get("context_contains", []):
         if not any(term in request for request in requests):
             failures.append(f"no model request contained {term!r}")
-
-    observation_text = " ".join(
-        str(observation.get("content", ""))
-        for observation in (
-            (getattr(run, "current_state", None) or {}).get("worker_context", {}).get("observations", [])
-        )
-    )
     for term in expect.get("observations_contain", []):
-        if term not in observation_text:
+        if term not in observations:
             failures.append(f"no tool observation contained {term!r}")
-
     for term in expect.get("observations_exclude", []):
-        if term in observation_text:
+        if term in observations:
             failures.append(f"a tool observation contained {term!r}")
 
-    error_text = " ".join(
+    errors = " ".join(
         [str(final.get("error") or ""), str(getattr(run, "error", "") or "")]
         + [str(error) for error in (getattr(run, "errors", None) or [])]
     )
     for term in expect.get("errors_contain", []):
-        if term not in error_text:
-            failures.append(f"run errors lack {term!r}: {error_text.strip()!r}")
-
+        if term not in errors:
+            failures.append(f"run errors lack {term!r}: {errors.strip()!r}")
     for term in expect.get("context_excludes", []):
         if any(term in request for request in requests):
             failures.append(f"a model request contained {term!r}")
 
     if expect.get("goal_in_every_request"):
-        goal = json.dumps(case.get("follow_up", case)["task"], ensure_ascii=False)[1:-1]
+        goal = json.dumps(step["task"], ensure_ascii=False)[1:-1]
         if not all(goal in request for request in requests):
             failures.append("a model request lost the goal")
-
-    max_tokens = expect.get("max_request_tokens")
-    if max_tokens:
+    if max_tokens := expect.get("max_request_tokens"):
         largest = max((estimate_tokens(request) for request in requests), default=0)
         if largest > max_tokens:
             failures.append(f"largest request {largest} tokens > {max_tokens}")
 
-    if "exposed_tools" in expect:
-        # The tools the skill index picked for the run; null = all of them.
-        exposed = (getattr(run, "current_state", None) or {}).get("worker_context", {}).get("exposed_tools")
-        if exposed != expect["exposed_tools"]:
-            failures.append(f"exposed tools {exposed} != {expect['exposed_tools']}")
 
+async def run_case(case: Dict[str, Any], live: bool = False) -> CaseResult:
+    """Run both steps in the same workspace and score the final answer against its index."""
+    secrets = _fake_secrets()
+    skill = EvalSkill(secrets)
+    expect = ScriptedModel("expect", [], secrets)._expand(case.get("expect", {}))
+    started = time.perf_counter()
+    follow_up = case.get("follow_up")
+    with eval_environment(skill, case.get("env"), case.get("documents")) as environment:
+        first = await _run_step(case, f"eval-{case['id']}-A", live)
+        final = first
+        if follow_up:
+            for relative in follow_up.get("delete_documents", []):
+                (environment.workspace / relative).unlink()
+            write_documents(environment.workspace, follow_up.get("documents", {}))
+            final = await _run_step(follow_up, f"eval-{case['id']}-B", live) or first
+
+        text = _result_text(final)
+        workspace_id = _principal().workspace_id
+        invalid = missing_citations(text, workspace_id, environment.session_factory)
+        cited = len(find_citations(text))
+        index = DocumentIndex(workspace_id, root=environment.workspace, session_factory=environment.session_factory)
+        indexed = [row["path"] for row in index.files()]
+
+    latency = time.perf_counter() - started
+    run = final.get("run")
+    usage = getattr(run, "usage", None) or {}
+    cost = float(usage.get("cost", 0.0))
+    if follow_up and first.get("run") is not None:
+        cost += float((first["run"].usage or {}).get("cost", 0.0))
+
+    failures: List[str] = []
+    if expect.get("status") and final["status"] != expect["status"]:
+        failures.append(f"status {final['status']} != {expect['status']} ({final.get('error')})")
+    executed = [call["tool"] for call in skill.calls]
+    tool_correct = _check_tools(expect, executed, failures)
+    context = (getattr(run, "current_state", None) or {}).get("worker_context", {})
+    observations = " ".join(str(item.get("content", "")) for item in context.get("observations", []))
+    hallucinated = _check_answer(expect, text, observations, invalid, cited, failures)
+    if "documents_indexed" in expect and indexed != expect["documents_indexed"]:
+        failures.append(f"indexed documents {indexed} != {expect['documents_indexed']}")
+    _check_context(expect, case.get("follow_up", case), final, observations, failures)
+
+    # A null exposed_tools value means that every tool was available.
+    exposed = context.get("exposed_tools")
+    if "exposed_tools" in expect and exposed != expect["exposed_tools"]:
+        failures.append(f"exposed tools {exposed} != {expect['exposed_tools']}")
     if "attempts" in expect and run is not None and run.task_attempts != expect["attempts"]:
         failures.append(f"attempts {run.task_attempts} != {expect['attempts']}")
 
@@ -359,7 +336,7 @@ async def run_case(case: Dict[str, Any], live: bool = False) -> CaseResult:
         tool_correct=tool_correct,
         hallucinated=hallucinated,
         error=final.get("error"),
-        cost=round(float(usage.get("cost", 0.0)), 8),
+        cost=round(cost, 8),
         latency=round(latency, 4),
         model_calls=len(usage.get("calls") or []),
         critical=case["category"] == SECURITY_CATEGORY,
@@ -378,9 +355,7 @@ async def run_suite(cases: Optional[List[Dict[str, Any]]] = None, live: bool = F
     return SuiteReport(mode="live" if live else "offline", cases=results)
 
 
-# ==============================================================================
 # COMMAND LINE (the release gate is in report.py)
-# ==============================================================================
 
 
 def run(argv: Optional[Sequence[str]] = None) -> int:

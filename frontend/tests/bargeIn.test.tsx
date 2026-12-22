@@ -6,7 +6,6 @@
  * read and only with the setting on.
  */
 import { act, render, waitFor } from "@testing-library/react";
-import React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { BARGE_IN, BargeInWatch } from "@/lib/nucleo/bargeIn";
@@ -50,10 +49,11 @@ vi.mock("@/lib/nucleo/audio", async (original) => {
 });
 
 import Nucleo from "@/components/nucleo/Nucleo";
-import { applyInterface, chooseLanguage, resetInterface } from "@/lib/i18n";
+import { chooseLanguage, resetInterface } from "@/lib/i18n";
 import { liveCommands } from "@/lib/nucleo/keep";
 
 import { installEventSource, stubFetch } from "./helpers";
+import { configureVoice } from "./voiceFixtures";
 
 describe("the watch for speech over the answer", () => {
     function run(watch: BargeInWatch, mic: number, playback: number, from: number, to: number) {
@@ -104,35 +104,15 @@ describe("speaking over the answer in the Nucleo", () => {
         resetInterface();
     });
 
-    function voice(bargeIn: boolean) {
-        act(() =>
-            applyInterface({
-                language: "it",
-                languages: ["en", "it"],
-                voice_language_warning: false,
-                voice: {
-                    enabled: true,
-                    engine: "piper",
-                    name: "it_IT-paola-medium",
-                    language: "it",
-                    barge_in: bargeIn,
-                },
-                wake: { word: "off", label: "", threshold: 0.5 },
-            })
-        );
-    }
-
     function speakSomething() {
         const Source = installEventSource();
         stubFetch({
-            "GET /api/approvals": () => ({ status: 200, body: [] }),
-            "GET /api/runs/stats": () => ({ status: 200, body: { budget: null } }),
+            "GET /api/approvals": () => ({ body: [] }),
+            "GET /api/runs/stats": () => ({ body: { budget: null } }),
             "GET /api/runs/live": () => ({
-                status: 200,
                 body: { halted: false, halt_reason: null, runs: [], limits: null },
             }),
             "POST /api/voice/speak": () => ({
-                status: 200,
                 body: { audio_base64: "AAAA", mime: "audio/wav" },
             }),
         });
@@ -145,7 +125,7 @@ describe("speaking over the answer in the Nucleo", () => {
     }
 
     it("stops the answer and records the new command", async () => {
-        voice(true);
+        configureVoice({ bargeIn: true });
         speakSomething();
         await waitFor(() => expect(heard.onSpeech).not.toBeNull());
 
@@ -156,7 +136,7 @@ describe("speaking over the answer in the Nucleo", () => {
     });
 
     it("does not open the microphone with the setting off", async () => {
-        voice(false);
+        configureVoice({ bargeIn: false });
         speakSomething();
         await new Promise((resolve) => setTimeout(resolve, 50));
         expect(heard.started).toBe(0);

@@ -7,6 +7,7 @@ the backend's client talks to it as it does in Compose. The Compose file is
 checked too: only the sandbox holds the Docker socket, on a network with no
 way out that only the backend shares.
 """
+
 from __future__ import annotations
 
 import json
@@ -56,7 +57,9 @@ def service(monkeypatch):
 
 def _post(url, body, token=TOKEN):
     data = body if isinstance(body, bytes) else json.dumps(body).encode()
-    request = urllib.request.Request(url + "/run", data=data, method="POST", headers={"Content-Type": "application/json"})
+    request = urllib.request.Request(
+        url + "/run", data=data, method="POST", headers={"Content-Type": "application/json"}
+    )
     if token is not None:
         request.add_header("Authorization", f"Bearer {token}")
     try:

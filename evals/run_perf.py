@@ -11,22 +11,16 @@ model that answers at once, no database, network or API key.
 
 from __future__ import annotations
 
-import os
-import secrets
 import sys
-from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[1]
-BACKEND = ROOT / "backend"
+if __package__:
+    from .cli_setup import configure
+else:
+    from cli_setup import configure
 
 
 def main() -> int:
-    os.environ.setdefault("AEHUB_SECRET_KEY", secrets.token_urlsafe(32))
-    os.environ.setdefault("POSTGRES_URL", "postgresql://offline-eval@localhost:5432/offline-eval")
-    os.environ.setdefault("AEHUB_CHECKER_MODEL", "eval-critic")
-    os.environ.setdefault("AEHUB_TELEMETRY_CONSOLE", "0")
-
-    sys.path.insert(0, str(BACKEND))
+    configure(checker=True)
 
     from app.evaluation.perf import run
 

@@ -21,6 +21,7 @@ from typing import Any, Dict, Optional
 
 from app.core.attachment_limits import attachment_limits
 from app.core.runtime_config import INTERFACE_LANGUAGES, config_value
+from app.core.runtime_config import voice_enabled as voice_enabled
 from app.voice.languages import elevenlabs_language
 
 LANGUAGE_SETTING = "AEHUB_UI_LANGUAGE"
@@ -59,10 +60,6 @@ def voice_language() -> Optional[str]:
     voice = config_value("AEHUB_TTS_VOICE", "it_IT-paola-medium") or ""
     code = voice.split("_", 1)[0].lower()
     return code if len(code) in (2, 3) and code.isalpha() else None
-
-
-def voice_enabled() -> bool:
-    return (config_value("AEHUB_VOICE", "local") or "local").strip().lower() != "off"
 
 
 def barge_in_enabled() -> bool:

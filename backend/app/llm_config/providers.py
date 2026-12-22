@@ -53,10 +53,12 @@ PROVIDERS = (
 )
 # The providers that run on a plan, not on tokens: their usage costs 0 and is
 # recorded as "<provider>:<model>".
-PLAN_PROVIDERS = ("chatgpt", "claude_code", "vibe", "gemini_plan")
+CLI_PLAN_PROVIDERS = ("claude_code", "vibe", "gemini_plan")
+PLAN_PROVIDERS = ("chatgpt", *CLI_PLAN_PROVIDERS)
 
 
 __all__ = [
+    "CLI_PLAN_PROVIDERS",
     "LOCAL_BASE_URL",
     "LOCAL_KEY_VARIABLE",
     "MISTRAL_BASE_URL",

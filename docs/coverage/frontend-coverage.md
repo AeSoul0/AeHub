@@ -181,7 +181,7 @@ pie title Rows by area
 
 ## Index: every route and every setting
 
-F10 (2026-11-24, updated in P1): the list comes from the code (`tests/security/test_api_surface.py`, `app/core/runtime_config.py`, `app/system/status.py`), and `tests/security/test_frontend_coverage.py` checks in CI that nothing is missing. A new route or setting is added here with its row.
+F10 (2026-11-24, updated in P1): the list comes from the code (`tests/security/test_api_surface.py`, `app/core/setting_specs.py`, `app/system/status.py`), and `tests/security/test_frontend_coverage.py` checks in CI that nothing is missing. A new route or setting is added here with its row.
 
 ### Route
 

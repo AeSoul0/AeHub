@@ -41,7 +41,7 @@ export default function DocumentSearch() {
             setHits(result.hits);
         } catch (err) {
             setHits(null);
-            setSearchError(errorText(err instanceof Error ? err.message : String(err), lang));
+            setSearchError(errorText(err, lang));
         }
     };
 

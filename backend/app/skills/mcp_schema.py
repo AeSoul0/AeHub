@@ -32,9 +32,7 @@ MAX_SCHEMA_DEPTH = 24
 MAX_PATTERN_CHARS = 256
 
 
-# ==============================================================================
 # THE SERVER'S TEXT (ADR-094)
-# ==============================================================================
 
 # Line breaks and tabs are kept; ZWJ too, or emoji sequences would break.
 _KEPT_CONTROLS = {"\n", "\t", "\r", "\u200d"}

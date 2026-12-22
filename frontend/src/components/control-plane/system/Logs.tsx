@@ -5,7 +5,7 @@
  */
 "use client";
 
-import React, { useCallback, useEffect, useState } from "react";
+import { useCallback, useState } from "react";
 
 import styles from "@/components/control-plane/control.module.css";
 import Button from "@/components/ui/Button";
@@ -17,6 +17,7 @@ import { useLanguage } from "@/lib/i18n";
 import { localTime } from "@/lib/nucleo/runMeters";
 
 import { TEXT, message } from "./systemText";
+import { useDeferredLoad } from "@/lib/useDeferredLoad";
 
 export function Logs() {
     const lang = useLanguage();
@@ -33,10 +34,7 @@ export function Logs() {
         }
     }, []);
 
-    useEffect(() => {
-        const first = setTimeout(() => void load(), 0);
-        return () => clearTimeout(first);
-    }, [load]);
+    useDeferredLoad(load);
 
     return (
         <Card>

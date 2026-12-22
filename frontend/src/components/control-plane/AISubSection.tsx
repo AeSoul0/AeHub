@@ -9,8 +9,6 @@
  */
 "use client";
 
-import React from "react";
-
 import ChatGPTPlanCard from "@/components/control-plane/ChatGPTPlanCard";
 import ClaudeCodeCard from "@/components/control-plane/ClaudeCodeCard";
 import GeminiPlanCard from "@/components/control-plane/GeminiPlanCard";

@@ -50,9 +50,11 @@ from app.agent_engine.image_input import model_reads_images
 from app.agent_engine.model_input import DEFAULT_SYSTEM_PROMPT, build_input, tool_proposals
 from app.agent_engine.reply.streaming import DraftStream, current_draft
 from app.agent_engine.timings import model_time
+from app.core.environment import positive_seconds
 from app.core.runtime_config import config_value
 from app.llm_config.pricing import usage_from_response
 from app.llm_config.providers import (
+    CLI_PLAN_PROVIDERS,
     LOCAL_BASE_URL,
     LOCAL_KEY_VARIABLE,
     MISTRAL_BASE_URL,
@@ -148,15 +150,6 @@ def model_settings(timeout: float, requested_effort: Optional[str] = None, cache
     return settings
 
 
-def _seconds(variable: str, default: float) -> float:
-    """A positive number of seconds from the environment, else the default."""
-    try:
-        value = float(os.getenv(variable, ""))
-    except ValueError:
-        return default
-    return value if value > 0 else default
-
-
 def _prepared_model(adapter: "PydanticAIAdapter") -> Any:
     """The adapter's model, with the modules a request needs already imported (in a worker thread)."""
     import pydantic_ai.direct  # noqa: F401 - imported here, off the event loop
@@ -221,7 +214,7 @@ class PydanticAIAdapter(ModelProvider):
             kwargs.setdefault("base_url", config_value("AEHUB_LOCAL_BASE_URL") or LOCAL_BASE_URL)
             kwargs.setdefault("api_key", os.getenv(LOCAL_KEY_VARIABLE, "local"))
             # A model on a CPU can take minutes for one answer.
-            kwargs.setdefault("timeout", _seconds("AEHUB_LOCAL_TIMEOUT_SECONDS", DEFAULT_TIMEOUT_SECONDS))
+            kwargs.setdefault("timeout", positive_seconds("AEHUB_LOCAL_TIMEOUT_SECONDS", DEFAULT_TIMEOUT_SECONDS))
 
         if provider in PROVIDER_KEYS:
             kwargs.setdefault("api_key", os.getenv(PROVIDER_KEYS[provider]))
@@ -256,6 +249,18 @@ class PydanticAIAdapter(ModelProvider):
 
         return AsyncOpenAI(**options)
 
+    def _cli_model(self) -> Any:
+        """Load only the selected subscription adapter."""
+        if self.provider == "claude_code":
+            from app.agent_engine.adapters.claude_code import build_model
+        elif self.provider == "vibe":
+            from app.agent_engine.adapters.vibe import build_model
+        elif self.provider == "gemini_plan":
+            from app.agent_engine.adapters.gemini_plan import build_model
+        else:
+            raise ValueError(f"No CLI adapter for {self.provider}")
+        return build_model(self.model_name, self._timeout)
+
     def _build_model(self) -> Any:
         provider = self.provider
 
@@ -275,20 +280,8 @@ class PydanticAIAdapter(ModelProvider):
                 return OpenAIResponsesModel(self.model_name, provider=OpenAIChatGPTProvider(openai_client=self._client))
             return OpenAIResponsesModel(self.model_name, provider=chatgpt_plan.provider())
 
-        if provider == "claude_code":
-            from app.agent_engine.adapters.claude_code import build_model
-
-            return build_model(self.model_name, self._timeout)
-
-        if provider == "vibe":
-            from app.agent_engine.adapters.vibe import build_model
-
-            return build_model(self.model_name, self._timeout)
-
-        if provider == "gemini_plan":
-            from app.agent_engine.adapters.gemini_plan import build_model
-
-            return build_model(self.model_name, self._timeout)
+        if provider in CLI_PLAN_PROVIDERS:
+            return self._cli_model()
 
         if provider == "mistral":
             from pydantic_ai.models.mistral import MistralModel
@@ -538,7 +531,7 @@ class PydanticAIAdapter(ModelProvider):
                 try:
                     response = await self._streamed(draft, arguments)
                 except Exception as exc:  # noqa: BLE001 - the draft is optional: the answer comes unstreamed
-                    if self.provider in ("claude_code", "vibe", "gemini_plan"):
+                    if self.provider in CLI_PLAN_PROVIDERS:
                         # The program refused the turn itself: asking again would only repeat it.
                         raise
                     logger.info("Streaming from %s failed, asking without it: %s", self.model_name, exc)

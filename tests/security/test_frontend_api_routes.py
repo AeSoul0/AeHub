@@ -13,7 +13,7 @@ written in them (string or template literal). An interpolated path segment,
 such as `${encodeURIComponent(runId)}`, matches any route parameter; an
 interpolation glued to the end, such as a query string, is dropped. The
 address must match a route of the backend, and when the call is a direct
-`getJson`, `postJson`, `postForm`, `putJson`, `deleteJson` or `fetchApi`
+`useJsonView`, `getJson`, `postJson`, `postForm`, `putJson`, `deleteJson` or `fetchApi`
 with the address written inline, the method must match too.
 
 So a route renamed or removed on one side fails here, not in the browser,
@@ -49,6 +49,7 @@ NOT_FROM_THE_FRONTEND = {
 }
 
 HELPER_METHODS = {
+    "useJsonView": "GET",
     "getJson": "GET",
     "postJson": "POST",
     "postForm": "POST",
@@ -62,9 +63,7 @@ _START = r"(?:/api/|\$\{\w+\}/)"
 # one of its ${...} ("_") does not end it.
 _TEXT = r"""(?:"(?P<string>""" + _START + r"""[^"]*)"|`(?P<template>""" + _START + r"""[^`]*)`)"""
 _LITERAL = re.compile(_TEXT)
-_CALL = re.compile(
-    r"""\b(?P<helper>getJson|postJson|postForm|putJson|deleteJson|fetchApi)\s*(?:<[^()]*?>)?\(\s*""" + _TEXT
-)
+_CALL = re.compile(r"\b(?P<helper>" + "|".join([*HELPER_METHODS, "fetchApi"]) + r")\s*(?:<[^()]*?>)?\(\s*" + _TEXT)
 _METHOD_OPTION = re.compile(r"""method:\s*["']([A-Z]+)["']""")
 _CONSTANT = re.compile(r"""\bconst\s+(\w+)\s*=\s*(["`])(/api/[^"`]*)\2""")
 _INTERPOLATION = re.compile(r"\$\{([^{}]*(?:\{[^{}]*\}[^{}]*)*)\}")
@@ -127,10 +126,7 @@ def _normalize(address: str, constants: Dict[str, str]) -> str:
 
 
 def _pattern(route: str) -> re.Pattern:
-    parts = [
-        "[^/]+" if part.startswith("{") and part.endswith("}") else re.escape(part)
-        for part in route.split("/")
-    ]
+    parts = ["[^/]+" if part.startswith("{") and part.endswith("}") else re.escape(part) for part in route.split("/")]
     return re.compile("^" + "/".join(parts) + "$")
 
 
@@ -194,9 +190,7 @@ def test_the_frontend_calls_addresses():
 
 def test_every_address_the_frontend_calls_is_a_route():
     routes = _routes()
-    missing = sorted(
-        {f"{name}: {address}" for name, address, _ in _addresses() if _matching(address, routes) is None}
-    )
+    missing = sorted({f"{name}: {address}" for name, address, _ in _addresses() if _matching(address, routes) is None})
     assert not missing, f"The frontend calls addresses the backend does not serve: {missing}"
 
 
@@ -220,9 +214,7 @@ def test_the_normalization():
     assert _normalize("${path}/events", {"path": "/api/runs/${id}"}) == "/api/runs/{}/events"
 
 
-# ==============================================================================
 # THE OTHER WAY: EVERY ROUTE HAS A CALLER (Z3)
-# ==============================================================================
 
 
 def _callers(route: str, addresses) -> List[Tuple[str, Optional[str]]]:
@@ -248,8 +240,7 @@ def test_every_route_has_a_caller_in_the_frontend_or_a_reason():
             unused += [f"{method} {route}" for method in sorted(methods - used)]
 
     assert not unused, (
-        "Routes the frontend never calls: give each a caller, or a reason in NOT_FROM_THE_FRONTEND: "
-        f"{unused}"
+        f"Routes the frontend never calls: give each a caller, or a reason in NOT_FROM_THE_FRONTEND: {unused}"
     )
 
 
@@ -259,4 +250,3 @@ def test_the_reasons_are_for_real_routes_the_frontend_does_not_call():
     for route in NOT_FROM_THE_FRONTEND:
         assert route in routes, f"{route} is not a route any more"
         assert not _callers(route, addresses), f"{route} has a caller now: remove its reason"
-

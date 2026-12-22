@@ -10,11 +10,11 @@ from __future__ import annotations
 
 import asyncio
 import logging
-import os
 from typing import Any
 
 from app.agent_engine.timings import CommandTiming
 from app.agents.command.channels import _command
+from app.core.environment import positive_seconds
 from app.core.event_bus import event_bus
 from app.core.messages import translate
 
@@ -34,11 +34,7 @@ _FOLLOWED: set["asyncio.Task[None]"] = set()
 
 
 def _answer_timeout() -> float:
-    try:
-        value = float(os.getenv("AEHUB_ANSWER_TIMEOUT_SECONDS", ""))
-    except ValueError:
-        return ANSWER_TIMEOUT_SECONDS
-    return value if value > 0 else ANSWER_TIMEOUT_SECONDS
+    return positive_seconds("AEHUB_ANSWER_TIMEOUT_SECONDS", ANSWER_TIMEOUT_SECONDS)
 
 
 async def _publish_outcome(

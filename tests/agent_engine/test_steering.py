@@ -49,7 +49,11 @@ async def test_a_note_is_read_at_the_next_turn_and_said_read(published):
         steering.steer("owner", "c1", "n2", "In English")
         assert await steering.read_steers("sub-run", {}) is False
         assert steering.has_unread("run-1") is True
-    assert ("s1", "answer.steered", {"command_id": "c1", "notes": [{"id": "n1", "text": "Shorter, please"}]}) in published
+    assert (
+        "s1",
+        "answer.steered",
+        {"command_id": "c1", "notes": [{"id": "n1", "text": "Shorter, please"}]},
+    ) in published
     # The note the run did not read goes back to the Nucleo, to be sent next.
     assert published[-1] == (
         "s1",

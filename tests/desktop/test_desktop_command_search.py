@@ -43,9 +43,7 @@ from app.instant.matcher import match
 
 OWNER = Principal(id="owner", role=RoleEnum.ADMIN, workspace_id="workspace-desktop-search")
 
-# ==============================================================================
 # COMMAND SEARCH
-# ==============================================================================
 
 
 def _linux_menus(folder: Path) -> list[Path]:
@@ -62,7 +60,11 @@ def _linux_menus(folder: Path) -> list[Path]:
 
 
 def _windows_menus(folder: Path) -> list[Path]:
-    for name in ("Windows Terminal/Windows Terminal.lnk", "PowerShell/PowerShell 7.lnk", "Telegram Desktop/Telegram.lnk"):
+    for name in (
+        "Windows Terminal/Windows Terminal.lnk",
+        "PowerShell/PowerShell 7.lnk",
+        "Telegram Desktop/Telegram.lnk",
+    ):
         shortcut = folder / name
         shortcut.parent.mkdir(parents=True, exist_ok=True)
         shortcut.write_bytes(b"")
@@ -111,9 +113,7 @@ def test_a_short_description_still_finds_the_app(menu_apps):
     assert command.arguments["app"] in {"Materialgram", "Telegram"}
 
 
-# ==============================================================================
 # FILE PICKER
-# ==============================================================================
 
 
 @pytest.fixture

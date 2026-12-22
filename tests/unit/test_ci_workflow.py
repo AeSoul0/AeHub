@@ -12,13 +12,12 @@ only on a tag, which no pull request exercises: this reads the workflows.
 
 from __future__ import annotations
 
-import importlib.util
 from pathlib import Path
 from typing import Dict, Set
 
 import yaml
+from script_loader import ROOT, load_script
 
-ROOT = Path(__file__).resolve().parents[2]
 WORKFLOWS = ROOT / ".github" / "workflows"
 
 
@@ -45,13 +44,6 @@ CALLED: Dict[str, Dict[str, dict]] = {
 ALL_JOBS: Dict[str, dict] = {name: job for name, job in JOBS.items() if "uses" not in job}
 for called in CALLED.values():
     ALL_JOBS.update(called)
-
-
-def _gate():
-    spec = importlib.util.spec_from_file_location("ci_tested", ROOT / "scripts" / "ci_tested.py")
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
 
 
 def _needs(name: str) -> Set[str]:
@@ -104,7 +96,7 @@ def test_every_called_workflow_is_only_called_from_ci():
 def test_the_gate_and_the_test_jobs_agree():
     """`tested` and release.yml check exactly the test jobs ci.yml runs."""
     test_jobs = set().union(*(CALLED[name] for name in TESTS))
-    assert test_jobs == set(_gate().REQUIRED)
+    assert test_jobs == set(load_script(ROOT / "scripts" / "ci_tested.py").REQUIRED)
     assert "scripts/ci_tested.py" in _steps("tested")["The four test jobs succeeded on this commit"]["run"]
     release = _load("release.yml")["jobs"]["decide"]["steps"]
     green = next(step for step in release if step.get("id") == "green")
@@ -123,7 +115,7 @@ def test_check_names_are_short_and_the_gate_knows_them():
             outer, inner = JOBS[caller]["name"], job["name"]
             assert outer != inner and outer not in inner and inner not in outer, (caller, job_id)
             checks[job_id] = f"{outer} / {inner}"
-    gate = _gate()
+    gate = load_script(ROOT / "scripts" / "ci_tested.py")
     for job_id in gate.REQUIRED:
         assert checks[job_id] == gate.CHECK_NAMES[job_id]
         assert gate.job_of(checks[job_id]) == job_id

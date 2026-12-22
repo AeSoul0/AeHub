@@ -7,7 +7,6 @@
  * the backend writes them.
  */
 import { fireEvent, render, screen, within } from "@testing-library/react";
-import React from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import GuidePage from "@/app/control-plane/guide/page";
@@ -20,6 +19,8 @@ import {
 } from "@/components/control-plane/guide/manualLinks";
 import type { Schemas } from "@/lib/api/types";
 import { chooseLanguage } from "@/lib/i18n";
+
+import { stubFetch, type StubRoutes } from "./helpers";
 
 type ManualIndex = Schemas["ManualIndex"];
 type ManualPage = Schemas["ManualPage"];
@@ -73,33 +74,10 @@ const API: ManualPage = {
     ],
 };
 
-type Answer = { status?: number; body?: unknown; picture?: string };
-
-function stub(routes: Record<string, (url: URL) => Answer>) {
-    const mock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-        const url = new URL(String(input));
-        const key = `${init?.method ?? "GET"} ${url.pathname}`;
-        const route = routes[key];
-        if (!route) {
-            throw new Error(`Unexpected request: ${key}`);
-        }
-        const { status = 200, body, picture } = route(url);
-        if (picture) {
-            return new Response(picture, { status, headers: { "Content-Type": "image/png" } });
-        }
-        return new Response(JSON.stringify(body), {
-            status,
-            headers: { "Content-Type": "application/json" },
-        });
-    });
-    vi.stubGlobal("fetch", mock);
-    return mock;
-}
-
 const PAGES: Record<string, ManualPage> = { "user/guide.md": GUIDE, "developers/api.md": API };
 
-function routes(extra: Record<string, (url: URL) => Answer> = {}) {
-    return stub({
+function routes(extra: StubRoutes = {}) {
+    return stubFetch({
         "GET /api/manual": () => ({ body: INDEX }),
         "GET /api/manual/page": (url) => {
             const page = PAGES[url.searchParams.get("path") ?? ""];
@@ -280,7 +258,7 @@ describe("GUIDA", () => {
     });
 
     it("shows the backend's refusal on another computer", async () => {
-        stub({
+        stubFetch({
             "GET /api/manual": () => ({
                 status: 403,
                 body: {
@@ -294,7 +272,9 @@ describe("GUIDA", () => {
     });
 
     it("says when the installation has no documentation", async () => {
-        stub({ "GET /api/manual": () => ({ body: { available: false, groups: [], pages: [] } }) });
+        stubFetch({
+            "GET /api/manual": () => ({ body: { available: false, groups: [], pages: [] } }),
+        });
         render(<GuidePage />);
 
         expect(

@@ -11,7 +11,7 @@
  */
 "use client";
 
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useMemo, useState } from "react";
 
 import styles from "@/components/control-plane/control.module.css";
 import { FieldError } from "@/components/control-plane/FieldError";
@@ -27,16 +27,14 @@ import { LoadError, Loading } from "@/components/ui/LoadState";
 import { ApiError, deleteJson, getJson, putJson } from "@/lib/api/client";
 import type { Schemas } from "@/lib/api/types";
 import { useText } from "@/lib/i18n";
+import { errorMessage } from "@/lib/errors";
+import { useDeferredLoad } from "@/lib/useDeferredLoad";
 
 type Source = Schemas["HubSource"];
 type Detail = Schemas["HubPluginDetail"];
 
 const BUILT_IN = ["anthropics/skills", "anthropics/claude-plugins-official"];
 const REPO = /^[A-Za-z0-9][A-Za-z0-9-]{0,38}\/[A-Za-z0-9._-]{1,100}$/;
-
-function message(err: unknown): string {
-    return err instanceof Error ? err.message : String(err);
-}
 
 function query(params: Record<string, string>): string {
     return new URLSearchParams(params).toString();
@@ -68,14 +66,11 @@ export default function SkillBrowser({ onChanged }: { onChanged: () => void }) {
             setHub(found);
             setRepo(found.repo);
         } catch (err) {
-            setError(message(err));
+            setError(errorMessage(err));
         }
     }, []);
 
-    useEffect(() => {
-        const first = setTimeout(() => void load(""), 0);
-        return () => clearTimeout(first);
-    }, [load]);
+    useDeferredLoad(useCallback(() => load(""), [load]));
 
     // `again`: the same plugin read again after a change, its note kept.
     const open = async (name: string, again = false) => {
@@ -86,7 +81,7 @@ export default function SkillBrowser({ onChanged }: { onChanged: () => void }) {
         try {
             setDetail(await getJson<Detail>(`/api/skill-hub/plugin?${query({ repo, name })}`));
         } catch (err) {
-            setNote(message(err));
+            setNote(errorMessage(err));
         } finally {
             setReading(null);
         }
@@ -115,7 +110,7 @@ export default function SkillBrowser({ onChanged }: { onChanged: () => void }) {
             setNote(t.uninstalled(done.removed));
             await refreshDetail();
         } catch (err) {
-            setNote(message(err));
+            setNote(errorMessage(err));
         } finally {
             setBusy(false);
         }
@@ -140,7 +135,7 @@ export default function SkillBrowser({ onChanged }: { onChanged: () => void }) {
             if (err instanceof ApiError && Object.keys(err.errors).length) {
                 setErrors(err.errors);
             } else {
-                setNote(message(err));
+                setNote(errorMessage(err));
             }
         }
     };

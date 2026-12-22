@@ -229,6 +229,4 @@ export const TEXT = catalog("systemText.TEXT", {
     },
 });
 
-export function message(err: unknown): string {
-    return err instanceof Error ? err.message : String(err);
-}
+export { errorMessage as message } from "@/lib/errors";

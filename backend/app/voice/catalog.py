@@ -31,7 +31,6 @@ import shutil
 import tempfile
 import threading
 import time
-import uuid
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Dict, Iterable, List, Optional
@@ -39,6 +38,7 @@ from urllib.parse import urlsplit
 
 import httpx
 
+from app.core.install_progress import InstallProgress
 from app.voice.paths import models_dir
 
 logger = logging.getLogger(__name__)
@@ -343,30 +343,13 @@ def remove(name: str, in_use: Iterable[str] = ()) -> None:
 
 
 @dataclass
-class Job:
+class Job(InstallProgress):
     voice: str
     total: int
-    id: str = field(default_factory=lambda: uuid.uuid4().hex)
-    state: str = "running"
-    done: int = 0
-    current: Optional[str] = None
-    error: Optional[str] = None
-    started_at: float = field(default_factory=time.time)
-    finished_at: Optional[float] = None
     stop: threading.Event = field(default_factory=threading.Event)
 
     def to_dict(self) -> Dict[str, Any]:
-        return {
-            "id": self.id,
-            "voice": self.voice,
-            "state": self.state,
-            "total": self.total,
-            "done": self.done,
-            "current": self.current,
-            "error": self.error,
-            "started_at": self.started_at,
-            "finished_at": self.finished_at,
-        }
+        return {**super().to_dict(), "voice": self.voice, "total": self.total}
 
 
 class Cancelled(Exception):
@@ -386,7 +369,10 @@ def _job_running() -> bool:
 
 
 def _fetch(http: httpx.Client, voice: Voice, item: VoiceFile, target: Path, job: Job) -> None:
-    job.current = item.name
+    with _job_lock:
+        if job.stop.is_set():
+            raise Cancelled()
+        job.current = item.name
     digest = hashlib.md5(usedforsecurity=False)
     size = 0
     with http.stream("GET", f"{base_url()}/{item.path}?download=true") as response:
@@ -401,12 +387,31 @@ def _fetch(http: httpx.Client, voice: Voice, item: VoiceFile, target: Path, job:
                     raise VoiceDownloadError(f"{item.name} is larger than the catalogue says: not kept.")
                 digest.update(chunk)
                 out.write(chunk)
-                job.done += len(chunk)
+                with _job_lock:
+                    if not job.stop.is_set():
+                        job.done += len(chunk)
     if size != item.size:
         got, expected = size, item.size
         raise VoiceDownloadError(f"{item.name} arrived cut short ({got} of {expected} bytes): not kept.")
     if digest.hexdigest() != item.md5:
         raise VoiceDownloadError(f"{item.name} does not match the catalogue (MD5): not kept.")
+
+
+def _install_files(voice: Voice, temp: Path, folder: Path) -> None:
+    """Publish the model last. Restore the previous config if either move fails."""
+    config = folder / voice.config.name
+    backup = temp / "previous.json"
+    if config.exists():
+        shutil.copy2(config, backup, follow_symlinks=False)
+    os.replace(temp / voice.config.name, config)
+    try:
+        os.replace(temp / voice.model.name, folder / voice.model.name)
+    except OSError:
+        if backup.exists():
+            os.replace(backup, config)
+        else:
+            config.unlink(missing_ok=True)
+        raise
 
 
 def _download(voice: Voice, job: Job) -> None:
@@ -421,32 +426,29 @@ def _download(voice: Voice, job: Job) -> None:
         except (UnicodeDecodeError, ValueError) as exc:
             name = voice.config.name
             raise VoiceDownloadError(f"{name} is not valid JSON: not kept.") from exc
-        if job.stop.is_set():
-            raise Cancelled()
-        # The config first: a voice counts as installed only with its model.
-        os.replace(temp / voice.config.name, folder / voice.config.name)
-        os.replace(temp / voice.model.name, folder / voice.model.name)
+        # Serialize just the decision with cancel(), never the disk I/O.
+        with _job_lock:
+            if job.stop.is_set():
+                raise Cancelled()
+            job.saving = True
+        _install_files(voice, temp, folder)
     finally:
         shutil.rmtree(temp, ignore_errors=True)
 
 
-def _finish(job: Job, state: str, error: Optional[str] = None) -> None:
-    job.state = state
-    job.error = error
-    job.current = None
-    job.finished_at = time.time()
-
-
 def run(job: Job, voice: Voice) -> None:
     """Download a voice for this job (in a worker thread); never raises."""
+    if job.stop.is_set():
+        return
     try:
         _download(voice, job)
-        _finish(job, "done")
+        job.finish("done")
     except Exception as exc:  # noqa: BLE001 - every failure ends the job, said
-        if job.stop.is_set() or isinstance(exc, Cancelled):
-            _finish(job, "cancelled")
-        else:
-            _fail(job, exc)
+        with _job_lock:
+            if job.stop.is_set() or isinstance(exc, Cancelled):
+                job.finish("cancelled")
+            else:
+                _fail(job, exc)
 
 
 def _fail(job: Job, exc: Exception) -> None:
@@ -460,7 +462,7 @@ def _fail(job: Job, exc: Exception) -> None:
     else:
         logger.exception("Piper voice download failed", exc_info=exc)
         reason = f"{type(exc).__name__}: {exc}"[:300]
-    _finish(job, "failed", reason)
+    job.finish("failed", reason)
 
 
 def start(name: str) -> tuple[Job, Voice]:
@@ -478,11 +480,11 @@ def start(name: str) -> tuple[Job, Voice]:
 
 
 def cancel() -> Optional[Job]:
-    job = _job
-    if job is not None and job.state == "running":
-        job.stop.set()
-        _finish(job, "cancelled")
-    return job
+    with _job_lock:
+        job = _job
+        if job is not None and job.cancel():
+            job.stop.set()
+        return job
 
 
 def install(name: str) -> str:

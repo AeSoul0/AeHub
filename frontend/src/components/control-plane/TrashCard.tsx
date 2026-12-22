@@ -7,15 +7,18 @@
  */
 "use client";
 
-import React, { useCallback, useEffect, useState } from "react";
+import { useCallback, useState } from "react";
 
 import styles from "@/components/control-plane/control.module.css";
 import Button from "@/components/ui/Button";
 import Card from "@/components/ui/Card";
 import { deleteJson, getJson, postJson } from "@/lib/api/client";
+import { formatSize } from "@/lib/api/memory";
 import type { Schemas } from "@/lib/api/types";
 import { catalog, useLanguage } from "@/lib/i18n";
 import { timeOf } from "@/lib/time";
+import { errorMessage } from "@/lib/errors";
+import { useDeferredLoad } from "@/lib/useDeferredLoad";
 
 export type TrashItem = Schemas["TrashItem"];
 
@@ -54,12 +57,6 @@ const TEXT = catalog("TrashCard.TEXT", {
     },
 });
 
-function size(bytes: number): string {
-    if (bytes < 1024) return `${bytes} B`;
-    if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-    return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
-}
-
 export default function TrashCard() {
     const lang = useLanguage();
     const t = TEXT[lang];
@@ -72,23 +69,18 @@ export default function TrashCard() {
         try {
             setView(await getJson<Schemas["Trash"]>("/api/tools/trash"));
         } catch (error) {
-            setNote(
-                `${TEXT[lang].failed} ${error instanceof Error ? error.message : String(error)}`
-            );
+            setNote(`${TEXT[lang].failed} ${errorMessage(error)}`);
         }
     }, [lang]);
 
-    useEffect(() => {
-        const first = setTimeout(() => void load(), 0);
-        return () => clearTimeout(first);
-    }, [load]);
+    useDeferredLoad(load);
 
     const act = async (work: () => Promise<string>) => {
         setBusy(true);
         try {
             setNote(await work());
         } catch (error) {
-            setNote(`${t.failed} ${error instanceof Error ? error.message : String(error)}`);
+            setNote(`${t.failed} ${errorMessage(error)}`);
         } finally {
             setBusy(false);
             setConfirm(false);
@@ -112,7 +104,7 @@ export default function TrashCard() {
                                 {item.kind === "folder" ? ` (${t.folder})` : ""}
                             </span>
                             <b>
-                                {size(item.size)} ·{" "}
+                                {formatSize(item.size)} ·{" "}
                                 {t.deleted(timeOf(item.deleted_at).toLocaleString(lang))}
                             </b>
                             <span className={styles.row}>

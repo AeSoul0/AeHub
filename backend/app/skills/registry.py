@@ -15,9 +15,7 @@ from typing import Any, Dict, List, Optional
 
 from .base import BaseSkill, ToolMetadata
 
-# ==============================================================================
 # SKILL REGISTRY
-# ==============================================================================
 
 
 class SkillRegistry:
@@ -69,9 +67,8 @@ class SkillRegistry:
 
         self._skills[skill_name] = skill
 
-        for tool_name, metadata in metadata_map.items():
-            self._tool_metadata[tool_name] = metadata
-            self._tool_owner[tool_name] = skill_name
+        self._tool_metadata.update(metadata_map)
+        self._tool_owner.update(dict.fromkeys(metadata_map, skill_name))
 
     def refresh_skill(self, skill_name: str) -> None:
         """
@@ -100,9 +97,8 @@ class SkillRegistry:
         }
         tool_owner = {name: owner for name, owner in self._tool_owner.items() if owner != skill_name}
 
-        for tool_name, metadata in metadata_map.items():
-            tool_metadata[tool_name] = metadata
-            tool_owner[tool_name] = skill_name
+        tool_metadata.update(metadata_map)
+        tool_owner.update(dict.fromkeys(metadata_map, skill_name))
 
         # Whole dicts are swapped, so a reader never sees half an update.
         self._tool_metadata = tool_metadata
@@ -217,8 +213,6 @@ class SkillRegistry:
         return None
 
 
-# ==============================================================================
 # APPLICATION REGISTRY
-# ==============================================================================
 
 skill_registry = SkillRegistry()

@@ -34,13 +34,13 @@ from typing import Any, Dict, List, Literal, Optional
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile
 
+from app.api.guards import require_admin
 from app.api.shapes import Shape
 from app.core.guardrails import GuardrailException
 from app.core.security import ROLE_PERMISSIONS, Permission, Principal, resolve_principal
 from app.documents import background, ocr
 from app.documents.browse import browse
 from app.documents.index import SUPPORTED_SUFFIXES, DocumentIndex, max_file_bytes
-from app.domain.models.identity import RoleEnum
 
 router = APIRouter(prefix="/api/documents", tags=["documents"])
 
@@ -222,8 +222,7 @@ async def upload_document(
 
     index = _index(principal)
 
-    if principal.role != RoleEnum.ADMIN:
-        raise HTTPException(status_code=403, detail="Only an admin can add files to the working folder.")
+    require_admin(principal, "Only an admin can add files to the working folder.")
 
     limit = max_file_bytes()
     data = await file.read(limit + 1)

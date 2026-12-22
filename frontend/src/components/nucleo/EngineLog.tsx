@@ -6,8 +6,6 @@
  */
 "use client";
 
-import React from "react";
-
 import type { LogLine } from "@/lib/nucleo/engine";
 import { useText } from "@/lib/i18n";
 

@@ -95,10 +95,7 @@ export function lattice(count: number, stride: number): Float32Array {
     return points;
 }
 
-export function rgb(hex: string): [number, number, number] {
-    const n = parseInt(hex.replace("#", ""), 16);
-    return [n >> 16, (n >> 8) & 255, n & 255];
-}
+export { rgb } from "./canvas";
 
 export const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 

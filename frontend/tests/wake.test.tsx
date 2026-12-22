@@ -12,7 +12,6 @@
  * The real models were checked against openWakeWord itself (ADR-041).
  */
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
@@ -29,6 +28,7 @@ import {
 } from "@/lib/nucleo/wake";
 
 import { FakeEventSource, installEventSource } from "./helpers";
+import { jsonReply, stubNucleoRoutes } from "./runFixtures";
 
 const listener = vi.hoisted(() => ({
     options: null as null | {
@@ -170,15 +170,6 @@ describe("the openWakeWord pipeline", () => {
     });
 });
 
-const LIMITS = {
-    max_run_cost: 2,
-    max_run_seconds: 900,
-    max_failed_tool_calls: 10,
-    max_files_modified: 20,
-    max_subagents: 3,
-    monthly_budget: 30,
-};
-
 function iface(word: string, voiceOn = true) {
     return {
         language: "it" as const,
@@ -208,33 +199,21 @@ describe("the wake word in the Nucleo", () => {
         recorder.started = 0;
         asked = [];
         installEventSource();
-        vi.stubGlobal(
-            "fetch",
-            vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-                const url = new URL(String(input));
-                const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200 });
-                if (url.pathname === "/api/orchestrator/listen") {
-                    asked.push(init?.body as FormData);
-                    return json({
-                        heard: "accendi la luce",
-                        transcription: "Ho acceso la luce.",
-                        audio_base64: "",
-                        audio_mime: "",
-                        speak: "sentences",
-                    });
-                }
-                if (url.pathname === "/api/voice/speak") {
-                    return json({ audio_base64: "", audio_mime: "" });
-                }
-                if (url.pathname === "/api/runs/live") {
-                    return json({ halted: false, halt_reason: null, limits: LIMITS, runs: [] });
-                }
-                if (url.pathname === "/api/runs/stats") {
-                    return json({ budget: { month_spent: 0, monthly_budget: 2 } });
-                }
-                return json([]);
-            })
-        );
+        stubNucleoRoutes({
+            "/api/orchestrator/listen": (requestBody) => {
+                asked.push(requestBody as FormData);
+                return jsonReply({
+                    heard: "accendi la luce",
+                    transcription: "Ho acceso la luce.",
+                    audio_base64: "",
+                    audio_mime: "",
+                    speak: "sentences",
+                });
+            },
+            "/api/voice/speak": () => {
+                return jsonReply({ audio_base64: "", audio_mime: "" });
+            },
+        });
     });
 
     afterEach(() => resetInterface());

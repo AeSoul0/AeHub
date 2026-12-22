@@ -7,7 +7,6 @@
  * Update now and its failure.
  */
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import React from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import PriceUpdates from "@/components/control-plane/PriceUpdates";
@@ -85,7 +84,7 @@ describe("prices from LiteLLM", () => {
         [{ state: "unexpected" }, /non sembrava giusta/],
     ])("says where the prices stand (%o)", async (overrides, line) => {
         stubFetch({
-            "GET /api/settings/prices": () => ({ status: 200, body: catalogState(overrides) }),
+            "GET /api/settings/prices": () => ({ body: catalogState(overrides) }),
         });
         render(<PriceUpdates onUpdated={() => undefined} />);
         expect(await screen.findByText(line)).toBeInTheDocument();
@@ -99,7 +98,6 @@ describe("prices from LiteLLM", () => {
     it("offers no update when it is off", async () => {
         stubFetch({
             "GET /api/settings/prices": () => ({
-                status: 200,
                 body: catalogState({ enabled: false, state: "off" }),
             }),
         });
@@ -111,11 +109,9 @@ describe("prices from LiteLLM", () => {
     it("updates now, and the table reads the new prices", async () => {
         const fetch = stubFetch({
             "GET /api/settings/prices": () => ({
-                status: 200,
                 body: catalogState({ state: "never", updated_at: null }),
             }),
             "POST /api/settings/prices/refresh": () => ({
-                status: 200,
                 body: catalogState({ models: 300 }),
             }),
         });
@@ -129,7 +125,7 @@ describe("prices from LiteLLM", () => {
 
     it("says why an update failed and keeps the line", async () => {
         stubFetch({
-            "GET /api/settings/prices": () => ({ status: 200, body: catalogState() }),
+            "GET /api/settings/prices": () => ({ body: catalogState() }),
             "POST /api/settings/prices/refresh": () => ({
                 status: 403,
                 body: { detail: "Solo un amministratore può cambiare le impostazioni." },

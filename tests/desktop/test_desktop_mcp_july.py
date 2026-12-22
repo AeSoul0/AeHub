@@ -32,16 +32,14 @@ from typing import Any, Iterator
 
 import pytest
 from fastapi import HTTPException
+from mcp_auth_server import PRE_REGISTERED_ID, PRE_REGISTERED_SECRET, mcp_server, plain_server
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-from mcp_auth_server import PRE_REGISTERED_ID, PRE_REGISTERED_SECRET, mcp_server, plain_server  # noqa: E402
-
-from app.api import mcp_connect as connect  # noqa: E402
-from app.core import split_secret  # noqa: E402
-from app.core.runtime_config import replace_stored  # noqa: E402
-from app.core.security import Principal, RoleEnum  # noqa: E402
-from app.skills import mcp_bridge, mcp_catalog, mcp_oauth, mcp_protocol  # noqa: E402
-from app.skills.registry import SkillRegistry  # noqa: E402
+from app.api import mcp_connect as connect
+from app.core import split_secret
+from app.core.runtime_config import replace_stored
+from app.core.security import Principal, RoleEnum
+from app.skills import mcp_bridge, mcp_catalog, mcp_oauth, mcp_protocol
+from app.skills.registry import SkillRegistry
 
 OWNER = Principal(id="owner", role=RoleEnum.ADMIN, workspace_id="desk")
 HOST = "127.0.0.1:43118"
@@ -58,7 +56,9 @@ def desktop(monkeypatch) -> Iterator[SimpleNamespace]:
     monkeypatch.setenv("AEHUB_ALLOWED_ORIGINS", ORIGIN)
     monkeypatch.delenv("AEHUB_MCP_TOKENS", raising=False)
     monkeypatch.delenv("AEHUB_MCP_CLIENT_METADATA_URL", raising=False)
-    monkeypatch.setattr(connect, "_store_allowlist", lambda value, owner, workspace: _allow(*filter(None, value.split(","))))
+    monkeypatch.setattr(
+        connect, "_store_allowlist", lambda value, owner, workspace: _allow(*filter(None, value.split(",")))
+    )
     monkeypatch.setattr("app.api.mcp_oauth._audit", lambda *args: None)
     for reset in (mcp_oauth._flows, mcp_oauth._providers, split_secret._memory, mcp_bridge._protocols):
         reset.clear()
@@ -87,9 +87,7 @@ def _status(url: str) -> dict:
     return next(entry for entry in mcp_bridge.get_skill().status() if entry["url"] == url)
 
 
-# ==============================================================================
 # THE PROTOCOL VERSION
-# ==============================================================================
 
 
 async def test_a_july_server_is_used_without_a_handshake(desktop):
@@ -115,9 +113,7 @@ async def test_a_server_of_before_july_falls_back_to_the_handshake(desktop):
         assert "3" in await _tool("count_pages")()
 
 
-# ==============================================================================
 # A CALL ON ITS OWN CONNECTION
-# ==============================================================================
 
 
 async def test_a_call_validates_against_the_schema_checked_at_listing(desktop):
@@ -139,7 +135,9 @@ async def test_a_call_validates_against_the_schema_checked_at_listing(desktop):
         assert remote
         # The schema the call uses is the one captured when the tool was bound.
         tool = next(
-            cell.cell_contents for cell in (call.__closure__ or ()) if isinstance(cell.cell_contents, mcp_bridge.RemoteTool)
+            cell.cell_contents
+            for cell in (call.__closure__ or ())
+            if isinstance(cell.cell_contents, mcp_bridge.RemoteTool)
         )
         tool.output_schema = {"type": "object", "properties": {"pages": {"type": "string"}}, "required": ["pages"]}
         with pytest.raises(Exception, match="(?i)schema|pages"):
@@ -162,7 +160,11 @@ def test_an_output_schema_that_could_stall_the_backend_refuses_its_tool():
         description="",
     )
     away = SimpleNamespace(
-        name="away", input_schema={"type": "object"}, output_schema={"$ref": "https://evil.example.com/s.json"}, annotations=None, description=""
+        name="away",
+        input_schema={"type": "object"},
+        output_schema={"$ref": "https://evil.example.com/s.json"},
+        annotations=None,
+        description="",
     )
     kept = mcp_bridge._unique_names([hostile, remote, away], "srv", set())
     assert [tool.remote_name for tool in kept] == ["fine"]
@@ -189,9 +191,7 @@ async def test_a_server_that_asks_for_input_gets_a_sentence(desktop):
     assert not mcp_protocol.input_required(RuntimeError("timeout"))
 
 
-# ==============================================================================
 # AUTHORIZATION
-# ==============================================================================
 
 
 def _catalog(monkeypatch, url: str, issuer: str) -> str:
@@ -215,14 +215,18 @@ async def test_a_pre_registered_client_goes_only_to_its_authorization_server(des
         # Bound to its own authorization server: the sign-in starts.
         service = _catalog(monkeypatch, server.url, base + "/")
         assert (mcp_catalog.preregistered_client(server.url, CALLBACK) or {})["issuer"] == base + "/"
-        started = await connect.connect_service(connect.McpConnectRequest(id=service, origin=ORIGIN), _request(), principal=OWNER)
+        started = await connect.connect_service(
+            connect.McpConnectRequest(id=service, origin=ORIGIN), _request(), principal=OWNER
+        )
         assert started["sign_in"]
         await connect.cancel_service(connect.McpServiceRequest(url=server.url), principal=OWNER)
 
         # Bound to another one: never presented here, nothing kept.
         service = _catalog(monkeypatch, server.url, "https://accounts.example.com/")
         with pytest.raises(HTTPException) as refused:
-            await connect.connect_service(connect.McpConnectRequest(id=service, origin=ORIGIN), _request(), principal=OWNER)
+            await connect.connect_service(
+                connect.McpConnectRequest(id=service, origin=ORIGIN), _request(), principal=OWNER
+            )
         assert refused.value.status_code == 502
         assert not mcp_oauth.signed_in(server.url)
         # Nothing was registered with this server in its place either.
@@ -261,18 +265,28 @@ async def test_the_silent_provider_offers_the_document(monkeypatch):
 
 def test_the_script_prints_the_document_to_publish():
     url = "https://example.org/aehub/client.json"
-    printed = subprocess.run([sys.executable, str(SCRIPT), url], capture_output=True, text=True, check=True, timeout=120)
+    printed = subprocess.run(
+        [sys.executable, str(SCRIPT), url], capture_output=True, text=True, check=True, timeout=120
+    )
     document = json.loads(printed.stdout)
     assert document["client_id"] == url and document["client_name"] == "ÆHub"
     assert document["token_endpoint_auth_method"] == "none"
     assert document["application_type"] == "native"
-    assert all(uri.endswith(mcp_oauth.CALLBACK_PATH) and ":" not in uri.split("//", 1)[1].split("/")[0] for uri in document["redirect_uris"])
+    assert all(
+        uri.endswith(mcp_oauth.CALLBACK_PATH) and ":" not in uri.split("//", 1)[1].split("/")[0]
+        for uri in document["redirect_uris"]
+    )
 
     web = subprocess.run(
         [sys.executable, str(SCRIPT), url, "--redirect", "https://aehub.example.com" + mcp_oauth.CALLBACK_PATH],
-        capture_output=True, text=True, check=True, timeout=120,
+        capture_output=True,
+        text=True,
+        check=True,
+        timeout=120,
     )
     assert json.loads(web.stdout)["application_type"] == "web"
 
-    refused = subprocess.run([sys.executable, str(SCRIPT), "http://example.org/c.json"], capture_output=True, text=True, timeout=120)
+    refused = subprocess.run(
+        [sys.executable, str(SCRIPT), "http://example.org/c.json"], capture_output=True, text=True, timeout=120
+    )
     assert refused.returncode == 2

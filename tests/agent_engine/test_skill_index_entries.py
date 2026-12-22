@@ -94,16 +94,7 @@ class MeaningEmbedder:
     """
 
     name = "meaning-test"
-    MEANINGS = {
-        "sailing": 0,
-        "harbours": 0,
-        "tides": 0,
-        "barca": 0,
-        "vela": 0,
-        "timer": 1,
-        "clock": 2,
-        "screen": 3,
-    }
+    MEANINGS = {"sailing": 0, "harbours": 0, "tides": 0, "barca": 0, "vela": 0, "timer": 1, "clock": 2, "screen": 3}
 
     def embed(self, text: str) -> List[float]:
         vector = [0.0] * 8
@@ -194,7 +185,10 @@ def test_the_model_sees_names_and_finds_by_description(registry):
 
 
 def test_past_the_budget_any_enabled_name_is_taken(registry):
-    skills = {f"a-long-skill-name-number-{number:04d}-for-the-budget": value for number, value in enumerate(_skills(200).values())}
+    skills = {
+        f"a-long-skill-name-number-{number:04d}-for-the-budget": value
+        for number, value in enumerate(_skills(200).values())
+    }
     _load(registry, skills)
 
     reading = registry.get_tool_metadata("use_skill")

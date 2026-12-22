@@ -11,10 +11,11 @@ import asyncio
 import logging
 from typing import Any, Dict, List, Optional, Tuple
 
+from app.agent_engine.runtime_execution import _RunLoop
 from app.agent_engine.runtime_host import RuntimeHost
 from app.agent_engine.runtime_limits import _active_seconds
 from app.agent_engine.state.manager import AgentStateManager
-from app.contracts.models import AgentRun, Observation
+from app.contracts.models import AgentRunStatus, Observation
 from app.core.clock import utc_now
 from app.memory.store import MemoryKind, MemoryStore, memory_enabled
 
@@ -147,34 +148,21 @@ class StateMixin(RuntimeHost):
         except Exception as exc:  # noqa: BLE001 - memory indexing is optional for a run
             logger.warning("Memory indexing skipped for run %s: %s", run_id, exc)
 
-    @staticmethod
-    def _save(
-        agent_run: AgentRun,
-        current_attempt: int,
-        turn: int,
-        worker_context: Dict[str, Any],
-        last_feedback: Optional[str],
-    ) -> None:
-        """
-        Persist the serializable runtime checkpoint.
-        """
-        observations: List[Any] = []
+    def _fail(self, loop: _RunLoop, error: Optional[str] = None) -> None:
+        loop.agent_run.status = AgentRunStatus.FAILED
+        if error is not None:
+            loop.agent_run.errors.append(error)
+        self._save(loop)
 
-        for observation in worker_context.get("observations", []):
-            if isinstance(observation, Observation):
-                observations.append(
-                    {
-                        "tool_call_id": observation.tool_call_id,
-                        "tool_name": observation.tool_name,
-                        "arguments": observation.arguments,
-                        "content": observation.content,
-                        "trusted": observation.trusted,
-                        "succeeded": observation.succeeded,
-                        "modified_file": observation.modified_file,
-                    }
-                )
-            else:
-                observations.append(observation)
+    @staticmethod
+    def _save(loop: _RunLoop) -> None:
+        """Persist only the fields needed to resume the run."""
+        agent_run, worker_context = loop.agent_run, loop.worker_context
+        fields = ("tool_call_id", "tool_name", "arguments", "content", "trusted", "succeeded", "modified_file")
+        observations = [
+            {key: getattr(item, key) for key in fields} if isinstance(item, Observation) else item
+            for item in worker_context.get("observations", [])
+        ]
 
         persisted_worker_context = {
             "run_id": worker_context.get("run_id"),
@@ -203,12 +191,12 @@ class StateMixin(RuntimeHost):
         }
 
         agent_run.current_state = {
-            "turn": turn,
+            "turn": loop.turn,
             "worker_context": persisted_worker_context,
-            "last_feedback": last_feedback,
+            "last_feedback": loop.last_feedback,
         }
 
-        agent_run.task_attempts = current_attempt
+        agent_run.task_attempts = loop.current_attempt
         agent_run.updated_at = utc_now()
         agent_run.usage["active_seconds"] = round(_active_seconds(agent_run), 3)
 

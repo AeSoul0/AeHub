@@ -20,24 +20,19 @@ MCP SDK's), on this computer.
 from __future__ import annotations
 
 import asyncio
-import secrets
-import socket
-import threading
 import time
 from types import SimpleNamespace
 from typing import Any, Dict, List, Optional
 from urllib.parse import parse_qs, urlsplit
 
-import httpx
 import pytest
-import uvicorn
 from fastapi import HTTPException
+from mcp_test_server import Provider, approve_sign_in, free_port, secure_server_app, serve_mcp
 
 from app.api import mcp_oauth as routes
 from app.core.runtime_config import replace_stored
 from app.core.security import Principal, RoleEnum
 from app.skills import mcp_bridge, mcp_oauth
-from app.skills.registry import SkillRegistry
 
 OWNER = Principal(id="owner", role=RoleEnum.ADMIN, workspace_id="workspace-m")
 GUEST: Optional[Principal] = Principal(id="guest", role=RoleEnum.USER, workspace_id="workspace-m")
@@ -45,84 +40,11 @@ CALLBACK = "http://localhost:8000" + mcp_oauth.CALLBACK_PATH
 RETURN_TO = "http://localhost:3000/control-plane/tools"
 
 
-# ==============================================================================
 # AN MCP SERVER WITH ITS OWN AUTHORIZATION SERVER
-# ==============================================================================
-
-
-class Provider:
-    """The SDK's OAuthAuthorizationServerProvider, in memory; it approves every sign-in."""
-
-    def __init__(self) -> None:
-        self.clients: Dict[str, Any] = {}
-        self.codes: Dict[str, Any] = {}
-        self.access: Dict[str, Any] = {}
-        self.refresh: Dict[str, Any] = {}
-        self.sign_ins = 0
-
-    async def get_client(self, client_id: str) -> Any:
-        return self.clients.get(client_id)
-
-    async def register_client(self, client_info: Any) -> None:
-        self.clients[client_info.client_id] = client_info
-
-    async def authorize(self, client: Any, params: Any) -> str:
-        from mcp.server.auth.provider import AuthorizationCode, construct_redirect_uri
-
-        self.sign_ins += 1
-        code = secrets.token_urlsafe(16)
-        self.codes[code] = AuthorizationCode(
-            code=code,
-            scopes=params.scopes or [],
-            expires_at=time.time() + 300,
-            client_id=client.client_id,
-            code_challenge=params.code_challenge,
-            redirect_uri=params.redirect_uri,
-            redirect_uri_provided_explicitly=params.redirect_uri_provided_explicitly,
-            resource=params.resource,
-        )
-        return construct_redirect_uri(str(params.redirect_uri), code=code, state=params.state)
-
-    async def load_authorization_code(self, client: Any, authorization_code: str) -> Any:
-        return self.codes.get(authorization_code)
-
-    def _issue(self, client_id: str, scopes: List[str], resource: Optional[str]) -> Any:
-        from mcp.server.auth.provider import AccessToken, RefreshToken
-        from mcp.shared.auth import OAuthToken
-
-        access, refresh = secrets.token_urlsafe(24), secrets.token_urlsafe(24)
-        self.access[access] = AccessToken(token=access, client_id=client_id, scopes=scopes, expires_at=int(time.time()) + 3600, resource=resource)
-        self.refresh[refresh] = RefreshToken(token=refresh, client_id=client_id, scopes=scopes, resource=resource)
-        return OAuthToken(access_token=access, token_type="Bearer", expires_in=3600, refresh_token=refresh, scope=" ".join(scopes) or None)
-
-    async def exchange_authorization_code(self, client: Any, authorization_code: Any) -> Any:
-        self.codes.pop(authorization_code.code, None)
-        return self._issue(client.client_id, authorization_code.scopes, authorization_code.resource)
-
-    async def load_refresh_token(self, client: Any, refresh_token: str) -> Any:
-        return self.refresh.get(refresh_token)
-
-    async def exchange_refresh_token(self, client: Any, refresh_token: Any, scopes: List[str]) -> Any:
-        self.refresh.pop(refresh_token.token, None)
-        return self._issue(client.client_id, scopes or refresh_token.scopes, refresh_token.resource)
-
-    async def load_access_token(self, token: str) -> Any:
-        return self.access.get(token)
-
-    async def revoke_token(self, token: Any) -> None:
-        self.access.pop(getattr(token, "token", ""), None)
-
-
-def _free_port() -> int:
-    with socket.socket() as probe:
-        probe.bind(("127.0.0.1", 0))
-        return probe.getsockname()[1]
 
 
 @pytest.fixture
 def secure_server(monkeypatch):
-    from mcp.server.auth.settings import AuthSettings, ClientRegistrationOptions
-    from mcp.server.mcpserver import MCPServer
 
     # Tokens in this process only: no keyring, no vault in tests.
     monkeypatch.setattr("app.core.vault.key_store", lambda: None)
@@ -130,69 +52,30 @@ def secure_server(monkeypatch):
     mcp_oauth._flows.clear()
     mcp_oauth._providers.clear()
 
-    port = _free_port()
+    port = free_port()
     base = f"http://127.0.0.1:{port}"
     provider = Provider()
-    server = MCPServer(
-        "secure",
-        auth_server_provider=provider,
-        auth=AuthSettings(
-            issuer_url=base,
-            resource_server_url=f"{base}/mcp",
-            validate_token_resource=False,
-            client_registration_options=ClientRegistrationOptions(enabled=True),
-        ),
-    )
+    server = secure_server_app(base, provider)
 
     @server.tool()
     def whoami() -> str:
         """Who is calling."""
         return "signed in"
 
-    runner = uvicorn.Server(uvicorn.Config(server.streamable_http_app(), host="127.0.0.1", port=port, log_level="warning"))
-    thread = threading.Thread(target=runner.run, daemon=True)
-    thread.start()
-    deadline = time.monotonic() + 15
-    while not runner.started:
-        if time.monotonic() > deadline:
-            raise RuntimeError("The test MCP server did not start.")
-        time.sleep(0.05)
-
-    yield SimpleNamespace(url=f"{base}/mcp", port=port, provider=provider)
-
-    runner.should_exit = True
-    thread.join(timeout=10)
-    mcp_oauth._memory.clear()
-    mcp_oauth._flows.clear()
-    mcp_oauth._providers.clear()
-
-
-@pytest.fixture
-def registry():
-    registry = SkillRegistry()
-    registry.register_skill(mcp_bridge.get_skill())
-    yield registry
-    mcp_bridge.get_skill().load([], {})
-    replace_stored({})
+    try:
+        with serve_mcp(server.streamable_http_app(), port):
+            yield SimpleNamespace(url=f"{base}/mcp", port=port, provider=provider)
+    finally:
+        mcp_oauth._memory.clear()
+        mcp_oauth._flows.clear()
+        mcp_oauth._providers.clear()
 
 
 def _allow(*urls: str) -> None:
     replace_stored({"AEHUB_MCP_ALLOWED_SERVERS": ",".join(urls)})
 
 
-async def _browser(page: str) -> Dict[str, str]:
-    """The owner approves on the server's page: where it sends the browser back."""
-    async with httpx.AsyncClient() as browser:
-        answer = await browser.get(page)
-    assert answer.status_code in (302, 303, 307), answer.text
-    location = answer.headers["location"]
-    assert location.startswith(CALLBACK)
-    return {key: values[0] for key, values in parse_qs(urlsplit(location).query).items()}
-
-
-# ==============================================================================
 # SIGNING IN, END TO END
-# ==============================================================================
 
 
 async def test_a_server_that_wants_a_sign_in_is_signed_in_once(secure_server, registry):
@@ -206,7 +89,7 @@ async def test_a_server_that_wants_a_sign_in_is_signed_in_once(secure_server, re
     query = parse_qs(urlsplit(page).query)
     assert query["code_challenge_method"] == ["S256"] and query["redirect_uri"] == [CALLBACK]
 
-    back = await _browser(page)
+    back = await approve_sign_in(page, CALLBACK)
     flow = await mcp_oauth.finish(back["state"], back["code"], back.get("iss"))
     assert (flow.server_url, flow.return_to, flow.owner_id) == (secure_server.url, RETURN_TO, "owner")
     assert mcp_oauth.signed_in(secure_server.url)
@@ -222,14 +105,18 @@ async def test_a_server_that_wants_a_sign_in_is_signed_in_once(secure_server, re
     assert secure_server.provider.sign_ins == 1
 
 
-async def test_a_run_never_opens_a_sign_in_page(secure_server, registry):
+async def _signed_in_tool(secure_server, registry):
     _allow(secure_server.url)
     await mcp_bridge.refresh_mcp_servers(registry)
     page = await mcp_oauth.start(secure_server.url, CALLBACK, RETURN_TO)
-    back = await _browser(page)
+    back = await approve_sign_in(page, CALLBACK)
     await mcp_oauth.finish(back["state"], back["code"])
     await mcp_bridge.refresh_mcp_servers(registry)
-    whoami = registry.get_tool(f"mcp_local{secure_server.port}_whoami")
+    return registry.get_tool(f"mcp_local{secure_server.port}_whoami")
+
+
+async def test_a_run_never_opens_a_sign_in_page(secure_server, registry):
+    whoami = await _signed_in_tool(secure_server, registry)
 
     # The server forgets every token: the kept ones no longer work, and the
     # refresh token is gone too. A call must fail, not wait on a page.
@@ -247,13 +134,7 @@ async def test_concurrent_calls_renew_the_token_once(secure_server, registry):
     renews under its lock. Two calls that both find the token expired spend
     the rotating refresh token once; the second uses the new token.
     """
-    _allow(secure_server.url)
-    await mcp_bridge.refresh_mcp_servers(registry)
-    page = await mcp_oauth.start(secure_server.url, CALLBACK, RETURN_TO)
-    back = await _browser(page)
-    await mcp_oauth.finish(back["state"], back["code"])
-    await mcp_bridge.refresh_mcp_servers(registry)
-    whoami = registry.get_tool(f"mcp_local{secure_server.port}_whoami")
+    whoami = await _signed_in_tool(secure_server, registry)
     assert await whoami() == "signed in"
 
     shared = mcp_oauth.provider(secure_server.url)
@@ -283,7 +164,7 @@ async def test_a_new_sign_in_or_a_sign_out_drops_the_shared_provider(secure_serv
     _allow(secure_server.url)
     await mcp_bridge.refresh_mcp_servers(registry)
     page = await mcp_oauth.start(secure_server.url, CALLBACK, RETURN_TO)
-    back = await _browser(page)
+    back = await approve_sign_in(page, CALLBACK)
     # A provider that read the tokens of an earlier sign-in...
     stale = object()
     mcp_oauth._providers[(mcp_oauth._normalized(secure_server.url), 0)] = stale  # type: ignore[assignment]
@@ -301,7 +182,7 @@ async def test_a_new_sign_in_or_a_sign_out_drops_the_shared_provider(secure_serv
 async def test_signing_out_forgets_the_tokens(secure_server, registry):
     _allow(secure_server.url)
     page = await mcp_oauth.start(secure_server.url, CALLBACK, RETURN_TO)
-    back = await _browser(page)
+    back = await approve_sign_in(page, CALLBACK)
     await mcp_oauth.finish(back["state"], back["code"])
     assert mcp_oauth.signed_in(secure_server.url)
 
@@ -327,9 +208,7 @@ async def test_a_refused_sign_in_ends_its_flow(secure_server):
     assert not mcp_oauth.signed_in(secure_server.url)
 
 
-# ==============================================================================
 # STORAGE AND LIMITS
-# ==============================================================================
 
 
 class Keyring:
@@ -416,9 +295,7 @@ def test_needs_login_reads_the_whole_chain():
     assert not mcp_oauth.needs_login(RuntimeError("500 Internal Server Error"))
 
 
-# ==============================================================================
 # THE ROUTES
-# ==============================================================================
 
 
 def _request(origin: str = "http://localhost:3000") -> Any:
@@ -431,7 +308,9 @@ def _request(origin: str = "http://localhost:3000") -> Any:
 @pytest.fixture
 def audit(monkeypatch) -> List[str]:
     entries: List[str] = []
-    monkeypatch.setattr(routes, "_audit", lambda owner, workspace, action, server: entries.append(f"{owner}:{action}:{server}"))
+    monkeypatch.setattr(
+        routes, "_audit", lambda owner, workspace, action, server: entries.append(f"{owner}:{action}:{server}")
+    )
     monkeypatch.setenv("AEHUB_ALLOWED_HOSTS", "localhost:8000,localhost")
     monkeypatch.setenv("AEHUB_ALLOWED_ORIGINS", "http://localhost:3000")
     return entries
@@ -447,7 +326,9 @@ async def test_the_routes(secure_server, registry, audit, monkeypatch):
         assert refused.value.status_code == 403
 
     with pytest.raises(HTTPException) as unknown:
-        await routes.mcp_sign_in(routes.McpSignInRequest(url="https://other.example.com/mcp"), _request(), principal=OWNER)
+        await routes.mcp_sign_in(
+            routes.McpSignInRequest(url="https://other.example.com/mcp"), _request(), principal=OWNER
+        )
     assert unknown.value.status_code == 404
 
     with pytest.raises(HTTPException) as foreign:
@@ -456,9 +337,11 @@ async def test_the_routes(secure_server, registry, audit, monkeypatch):
 
     started = await routes.mcp_sign_in(body, _request(), principal=OWNER)
     assert started["signed_in"] is False and started["url"]
-    back = await _browser(started["url"])
+    back = await approve_sign_in(started["url"], CALLBACK)
 
-    answer = await routes.mcp_sign_in_callback(state=back["state"], code=back["code"], error="", iss=back.get("iss", ""))
+    answer = await routes.mcp_sign_in_callback(
+        state=back["state"], code=back["code"], error="", iss=back.get("iss", "")
+    )
     assert answer.status_code == 303
     assert answer.headers["location"] == RETURN_TO + "?mcp=signed_in"
     assert audit == [f"owner:sign_in:{secure_server.url}"]

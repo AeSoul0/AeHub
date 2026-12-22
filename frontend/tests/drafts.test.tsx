@@ -7,7 +7,6 @@
  * in the app's own dialog.
  */
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import React from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import DraftsPanel, { useDrafts } from "@/components/nucleo/DraftsPanel";

@@ -25,9 +25,7 @@ otherwise, unless AEHUB_BROWSER_SMOKE=1 asks for it.
 
 from __future__ import annotations
 
-import os
 import re
-from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
@@ -113,39 +111,9 @@ EDITING_KEYS = [
 TARGETS = ["#text", "#link", "#image", "#field", "#area", "#editable"]
 
 
-def _launch(playwright):
-    try:
-        return playwright.chromium.launch()
-    except Exception:
-        # A machine with Chromium in a fixed place but not in Playwright's cache.
-        fixed = "/opt/pw-browsers/chromium"
-        if os.path.exists(fixed):
-            return playwright.chromium.launch(executable_path=fixed)
-        raise
-
-
-@pytest.fixture(scope="module")
-def browser() -> Iterator[object]:
-    try:
-        from playwright.sync_api import sync_playwright
-    except ImportError:
-        if os.getenv("AEHUB_BROWSER_SMOKE") == "1":
-            raise
-        pytest.skip("Playwright is not installed")
-    with sync_playwright() as playwright:
-        try:
-            chromium = _launch(playwright)
-        except Exception as error:
-            if os.getenv("AEHUB_BROWSER_SMOKE") == "1":
-                raise
-            pytest.skip(f"Playwright's Chromium is not installed: {error}")
-        yield chromium
-        chromium.close()
-
-
 @pytest.fixture
-def page(browser):
-    context = browser.new_context()
+def page(shell_browser):
+    context = shell_browser.new_context()
     context.grant_permissions(["clipboard-read", "clipboard-write"])
     context.add_init_script(script=SCRIPT.read_text(encoding="utf-8"))
     # A real navigation, as in the window (set_content's document.open
@@ -171,9 +139,7 @@ def _clear(page, frame=None):
     (frame or page).evaluate("window.seen = []")
 
 
-# ==============================================================================
 # THE SHELL USES THE SCRIPT
-# ==============================================================================
 
 
 def test_the_window_runs_the_script_in_every_frame_and_turns_webview2_keys_off():
@@ -189,13 +155,19 @@ def test_the_script_is_plain_and_self_contained():
     script = SCRIPT.read_text(encoding="utf-8")
     # It runs before the page's own code, in a page with a strict CSP:
     # nothing loaded, nothing evaluated, nothing stopped for ÆHub's handlers.
-    for forbidden in ("import ", "fetch(", "eval(", "new Function", "stopPropagation", "stopImmediatePropagation", "__TAURI"):
+    for forbidden in (
+        "import ",
+        "fetch(",
+        "eval(",
+        "new Function",
+        "stopPropagation",
+        "stopImmediatePropagation",
+        "__TAURI",
+    ):
         assert forbidden not in script, forbidden
 
 
-# ==============================================================================
 # RIGHT-CLICK
-# ==============================================================================
 
 
 @pytest.mark.parametrize("target", TARGETS)
@@ -250,9 +222,7 @@ def test_a_double_right_click_and_a_held_right_button_open_nothing(page):
     assert menus and all(event["prevented"] for event in menus), menus
 
 
-# ==============================================================================
 # BROWSER KEYS
-# ==============================================================================
 
 
 @pytest.mark.parametrize("keys", BROWSER_KEYS)
@@ -312,9 +282,7 @@ def test_the_middle_and_left_buttons_are_left_alone(page):
     assert events and not any(event["prevented"] for event in events), events
 
 
-# ==============================================================================
 # EDITING STILL WORKS
-# ==============================================================================
 
 
 @pytest.mark.parametrize("keys", EDITING_KEYS)

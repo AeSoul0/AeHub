@@ -33,7 +33,7 @@ import re
 import uuid
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
-from .base import BaseSkill, RiskLevel, SkillMetadata, ToolMetadata
+from .base import BuiltinSkill, RiskLevel, SkillMetadata, ToolMetadata, object_schema, tool_map
 from .registry import SkillRegistry, skill_registry
 from .skill_md import ParsedSkill
 
@@ -69,23 +69,21 @@ def _line(name: str, description: str) -> str:
     return f"- {name}: {text}"
 
 
-class ImportedSkillsSkill(BaseSkill):
+class ImportedSkillsSkill(BuiltinSkill):
     """
     The enabled imported skills, loaded from the database.
     """
 
+    _definition = SkillMetadata(
+        name=SKILL_NAME,
+        description="Skills imported as SKILL.md files; the agent reads their instructions with use_skill.",
+        version="1.0.0",
+        author="ÆHub",
+    )
+
     def __init__(self) -> None:
         # name -> (description, SKILL.md text); replaced, never mutated.
         self._enabled: Dict[str, Tuple[str, str]] = {}
-
-    @property
-    def metadata(self) -> SkillMetadata:
-        return SkillMetadata(
-            name=SKILL_NAME,
-            description="Skills imported as SKILL.md files; the agent reads their instructions with use_skill.",
-            version="1.0.0",
-            author="ÆHub",
-        )
 
     def load(self, skills: Dict[str, Tuple[str, str]]) -> None:
         self._enabled = dict(skills)
@@ -142,24 +140,19 @@ class ImportedSkillsSkill(BaseSkill):
         else:
             name_schema["description"] = f"The skill to read: a name {FIND_TOOL_NAME} returned."
 
-        return {
-            TOOL_NAME: ToolMetadata(
+        return tool_map(
+            ToolMetadata(
                 name=TOOL_NAME,
                 description=description,
                 risk_level=RiskLevel.LOW,
                 untrusted_output=True,
                 max_output=MAX_OUTPUT_CHARS,
-                input_schema={
-                    "type": "object",
-                    "properties": {"name": name_schema},
-                    "required": ["name"],
-                    "additionalProperties": False,
-                },
+                input_schema=object_schema({"name": name_schema}, ["name"]),
                 # One entry of the skill index per skill (ADR-109): the
                 # descriptions pick the tool, they never reach the model here.
                 index_entries=[f"{name.replace('-', ' ')} {self._enabled[name][0]}" for name in names],
             ),
-            FIND_TOOL_NAME: ToolMetadata(
+            ToolMetadata(
                 name=FIND_TOOL_NAME,
                 description=(
                     f"Search the {len(names)} skills the user imported and enabled by what they do: "
@@ -168,21 +161,19 @@ class ImportedSkillsSkill(BaseSkill):
                 ),
                 risk_level=RiskLevel.LOW,
                 untrusted_output=True,
-                input_schema={
-                    "type": "object",
-                    "properties": {
+                input_schema=object_schema(
+                    {
                         "query": {
                             "type": "string",
                             "maxLength": 200,
                             "description": "What the skill should help with, in a few words.",
                         }
                     },
-                    "required": ["query"],
-                    "additionalProperties": False,
-                },
+                    ["query"],
+                ),
                 examples=["find skill", "cerca skill", "which skill", "quale skill"],
             ),
-        }
+        )
 
 
 _skill = ImportedSkillsSkill()
@@ -222,9 +213,7 @@ def get_skill() -> ImportedSkillsSkill:
     return _skill
 
 
-# ==============================================================================
 # STORE
-# ==============================================================================
 
 
 def skill_record(row: Any, with_content: bool = False) -> Dict[str, Any]:

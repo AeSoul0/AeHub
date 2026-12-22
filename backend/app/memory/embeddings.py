@@ -31,6 +31,7 @@ import time
 from threading import Lock
 from typing import Any, Dict, List, Optional, Protocol, Tuple
 
+from app.core.checksum import file_sha256
 from app.core.runtime_config import config_value
 
 EMBEDDING_DIMENSION = 384
@@ -136,14 +137,6 @@ def model_source(model_name: str) -> Dict[str, Any]:
     return {"repository": repository, "revision": revision, "files": {}}
 
 
-def _sha256(path: str) -> str:
-    digest = hashlib.sha256()
-    with open(path, "rb") as handle:
-        for block in iter(lambda: handle.read(1 << 20), b""):
-            digest.update(block)
-    return digest.hexdigest()
-
-
 def _download(source: Dict[str, Any], filename: str) -> str:
     """One file of the model at its commit, checked against its SHA-256 when known."""
     from huggingface_hub import hf_hub_download
@@ -152,7 +145,7 @@ def _download(source: Dict[str, Any], filename: str) -> str:
     path = hf_hub_download(repository, filename, revision=revision)
     expected = source["files"].get(filename)
     if expected and path not in _verified:
-        actual = _sha256(path)
+        actual = file_sha256(path)
         if actual != expected:
             raise RuntimeError(
                 f"Embedding model {repository}@{revision}: {filename} has SHA-256 {actual}, "

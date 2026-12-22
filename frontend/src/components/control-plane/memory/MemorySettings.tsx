@@ -7,7 +7,7 @@
  */
 "use client";
 
-import React, { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
 import styles from "@/components/control-plane/control.module.css";
 import { FieldError } from "@/components/control-plane/FieldError";
@@ -19,6 +19,7 @@ import { memoryOn, type MemoryView } from "@/lib/api/memory";
 import { useSettings } from "@/lib/api/settings";
 import { useLanguage } from "@/lib/i18n";
 import { EMBEDDERS } from "@/lib/nucleo/memory";
+import { settingValue } from "@/lib/settingFields";
 
 interface MemoryForm {
     enabled: boolean;
@@ -49,8 +50,7 @@ export default function MemorySettings({ busy, onBusy, onNote, refresh, reembed,
         if (!settings) {
             return null;
         }
-        const value = (name: string) =>
-            settings.settings.find((field) => field.name === name)?.value ?? "";
+        const value = (name: string) => settingValue(settings.settings, name) ?? "";
         return {
             enabled: memoryOn(value("AEHUB_MEMORY_ENABLED")),
             similarity: value("AEHUB_MEMORY_MIN_SIMILARITY") || "0.25",

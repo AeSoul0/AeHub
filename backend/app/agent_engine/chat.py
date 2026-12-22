@@ -115,9 +115,7 @@ def question(reason: str, language: str) -> str:
     return QUESTION[language].format(reason=said(reason, language))
 
 
-# ==============================================================================
 # THE PROPOSAL THAT WAITS FOR "SÌ"
-# ==============================================================================
 
 
 @dataclass(frozen=True)
@@ -169,9 +167,7 @@ def answer_to(text: str) -> Optional[bool]:
     return None
 
 
-# ==============================================================================
 # THE CALL
-# ==============================================================================
 
 
 @dataclass(frozen=True)

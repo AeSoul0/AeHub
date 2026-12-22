@@ -15,6 +15,7 @@
 import { fetchApi } from "@/lib/api/client";
 
 import { Resampler, WakePipeline, WakeTrigger, type WakeModels } from "./wake";
+import { errorMessage } from "@/lib/errors";
 
 export type ListenerStatus = "loading" | "listening" | "paused" | "blocked" | "error";
 
@@ -176,7 +177,7 @@ export async function startWakeListener(options: WakeOptions): Promise<WakeListe
                 }
             }
         } catch (error) {
-            onStatus("error", error instanceof Error ? error.message : String(error));
+            onStatus("error", errorMessage(error));
         } finally {
             working = false;
         }

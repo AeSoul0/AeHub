@@ -250,7 +250,7 @@ export type Say = (
     written?: boolean
 ) => void;
 
-export const errorOf = (error: unknown) => (error instanceof Error ? error.message : String(error));
+export { errorMessage as errorOf } from "@/lib/errors";
 
 export const silence = () => 0;
 export const CHAT_LIMIT = 100;

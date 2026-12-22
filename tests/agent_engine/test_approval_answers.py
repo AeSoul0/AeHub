@@ -80,11 +80,11 @@ def engine(agent_infrastructure, fake_model):
     agent_infrastructure.use_skills(skill)
 
     def build(paths=("C:\\Users\\me\\Documenti\\vecchio.txt",)) -> AgentEngine:
-        calls = [fake_model.function_call(f"call_{index}", "delete_path", {"path": path}) for index, path in enumerate(paths)]
+        calls = [
+            fake_model.function_call(f"call_{index}", "delete_path", {"path": path}) for index, path in enumerate(paths)
+        ]
         return AgentEngine(
-            model_provider=fake_model.adapter(calls),
-            checker_provider=fake_model.checker([]),
-            runtime=AgentRuntime(),
+            model_provider=fake_model.adapter(calls), checker_provider=fake_model.checker([]), runtime=AgentRuntime()
         )
 
     build.skill = skill
@@ -102,9 +102,7 @@ async def park(engine: AgentEngine, channel: str = "voice") -> Dict[str, Any]:
         return await ask("Elimina vecchio.txt dai documenti", channel)
 
 
-# ==============================================================================
 # WHAT COUNTS AS A YES OR A NO
-# ==============================================================================
 
 
 @pytest.mark.parametrize(
@@ -154,15 +152,19 @@ def test_the_question_is_short_and_names_the_file():
     assert approval_question("replace_file", {"path": "/home/me/piano.md", "content": "x"}, "en") == (
         'May I overwrite piano.md? To confirm say "yes, overwrite", otherwise no.'
     )
-    assert approval_question("write_file", {"path": "/home/me/nuovo.md", "content": "x"}, "it") == "Posso scrivere nuovo.md? Sì o no."
-    assert approval_question("execute_shell_script", {"command": "ls"}, "it") == "Posso eseguire un comando nella sandbox? Sì o no."
+    assert (
+        approval_question("write_file", {"path": "/home/me/nuovo.md", "content": "x"}, "it")
+        == "Posso scrivere nuovo.md? Sì o no."
+    )
+    assert (
+        approval_question("execute_shell_script", {"command": "ls"}, "it")
+        == "Posso eseguire un comando nella sandbox? Sì o no."
+    )
     assert approval_question("mcp_tool_x", {}, "it") == "Posso usare mcp tool x? Sì o no."
     assert approval_question("mcp_tool_x", {"query": "meteo"}, "en") == "May I use mcp tool x on meteo? Yes or no."
 
 
-# ==============================================================================
 # THROUGH THE ORCHESTRATOR
-# ==============================================================================
 
 
 async def test_a_waiting_run_asks_one_short_question(engine):
@@ -186,7 +188,9 @@ async def test_a_high_risk_voice_action_waits_for_an_explicit_screen_decision(en
         assert await try_decision("sovrascrivi", OWNER, "it") is None
         for channel in ("voice", "text"):
             assert (await ask("Aurora, sì, elimina", channel))["decision"] is None
-        reply = await approvals_api.decide_approval(pending["id"], approvals_api.ApprovalDecision(decision="allow"), OWNER)
+        reply = await approvals_api.decide_approval(
+            pending["id"], approvals_api.ApprovalDecision(decision="allow"), OWNER
+        )
 
     assert reply["decision"] == "ALLOW"
     assert await ApprovalManager.list_pending(OWNER.workspace_id) == []

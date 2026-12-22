@@ -15,8 +15,7 @@ fake speaks Claude Code's stream-json protocol and records what it was given.
   SETTINGS says the limit was reached;
 - signed out on the way: the configuration check says so;
 - SETTINGS, in a browser: Claude Code installed but signed out, "Sign in"
-  opens a terminal with `claude auth login --claudeai` (a fake terminal on
-  Linux; on Windows the sign-in is typed, as no terminal can open in CI),
+  launches the provider browser sign-in without a terminal,
   the card follows by itself, the roles offer the plan, the Nucleo answers;
 - Claude Code missing: the card says so, in Italian, with no Sign in;
 - Mistral with its key: a run answers through Mistral's API (a fake).
@@ -35,31 +34,14 @@ import time
 from pathlib import Path
 from typing import Any, Dict, List
 
-import pytest
-
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-from desktop_harness import (  # noqa: E402 - the folder is put on the path above
-    AGENT_ON,
-    ANSWER,
-    AVAILABLE,
-    BROWSER_REASON,
-    CRITIC,
-    EXPORT,
-    WORKER,
-    Engine,
-    FakeModelServer,
-    approved_run,
-    browser_ready,
-    configure_models,
-    require_or_skip_reason,
-    running_engine,
-)
+import desktop_harness as harness
+from desktop_browser import browser_page
 
 WINDOWS = os.name == "nt"
 API_KEY = "test-anthropic-key-never-for-claude-code"
 PLAN_ANSWER = "Answered through your Claude plan."
 
-FAKE_CLAUDE = r'''
+FAKE_CLAUDE = r"""
 import json
 import os
 import sys
@@ -142,19 +124,7 @@ else:
              "delta": {"type": "text_delta", "text": piece}}})
     out({"type": "assistant", "message": {"content": [{"type": "text", "text": answer}]}})
     out({"type": "result", "subtype": "success", "is_error": False, "usage": {"input_tokens": 80, "output_tokens": 12}})
-'''
-
-FAKE_TERMINAL = r'''
-import subprocess
-import sys
-from pathlib import Path
-
-args = sys.argv[1:]
-(Path(__file__).resolve().parent / "terminal.json").write_text(" ".join(args), encoding="utf-8")
-if args and args[0] == "-e":
-    args = args[1:]
-subprocess.run(args, check=False)
-'''
+"""
 
 
 def fake_claude(folder: Path, signed_in: bool) -> Path:
@@ -162,7 +132,7 @@ def fake_claude(folder: Path, signed_in: bool) -> Path:
     folder.mkdir(parents=True, exist_ok=True)
     script = folder / "fake_claude.py"
     script.write_text(
-        FAKE_CLAUDE.replace("__ANSWER__", repr(PLAN_ANSWER)).replace("__DONE__", repr(ANSWER)), encoding="utf-8"
+        FAKE_CLAUDE.replace("__ANSWER__", repr(PLAN_ANSWER)).replace("__DONE__", repr(harness.ANSWER)), encoding="utf-8"
     )
     if signed_in:
         (folder / "state.json").write_text(json.dumps({"method": "claude.ai"}), encoding="utf-8")
@@ -174,15 +144,6 @@ def fake_claude(folder: Path, signed_in: bool) -> Path:
         program.write_text(f"#!{sys.executable}\n" + script.read_text(encoding="utf-8"), encoding="utf-8")
         program.chmod(0o755)
     return program
-
-
-def fake_terminal(folder: Path) -> Path:
-    """A terminal on PATH (Linux): runs the program it is given, like x-terminal-emulator -e."""
-    folder.mkdir(parents=True, exist_ok=True)
-    terminal = folder / "x-terminal-emulator"
-    terminal.write_text(f"#!{sys.executable}\n{FAKE_TERMINAL}", encoding="utf-8")
-    terminal.chmod(0o755)
-    return terminal
 
 
 def state_of(folder: Path) -> Dict[str, Any]:
@@ -206,7 +167,7 @@ def calls_of(folder: Path) -> List[Dict[str, Any]]:
     return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
 
 
-def plan_env(program: Path, extra_path: str = "") -> Dict[str, str]:
+def plan_env(program: Path) -> Dict[str, str]:
     env = {
         "AEHUB_CLAUDE_CODE_PATH": str(program),
         # ÆHub's own Anthropic key, and a Claude Code session that started
@@ -215,47 +176,29 @@ def plan_env(program: Path, extra_path: str = "") -> Dict[str, str]:
         "CLAUDECODE": "1",
         "CLAUDE_CODE_SESSION_ID": "outer-session",
     }
-    if extra_path:
-        env["PATH"] = extra_path + os.pathsep + os.environ.get("PATH", "")
     return env
 
 
 def use_plan(put: Any, first: str = "claude_code:sonnet") -> Dict[str, Any]:
     """The implementers on the plan, the local model after it; the Critic stays local."""
-    roles = {role: [first, f"local:{WORKER}"] for role in ("architect", "research", "fast_worker", "triage")}
-    roles["critic"] = [f"local:{CRITIC}"]
+    roles = {role: [first, f"local:{harness.WORKER}"] for role in ("architect", "research", "fast_worker", "triage")}
+    roles["critic"] = [f"local:{harness.CRITIC}"]
     answer: Dict[str, Any] = put("/api/settings", {"values": {"AEHUB_MODEL_ROLES": json.dumps(roles)}})
     return answer
 
 
-def _launch(playwright: Any) -> Any:
-    try:
-        return playwright.chromium.launch()
-    except Exception:
-        fixed = "/opt/pw-browsers/chromium"
-        if os.path.exists(fixed):
-            return playwright.chromium.launch(executable_path=fixed)
-        raise
-
-
-# ==============================================================================
 # THE PLAN ANSWERS, ITS TOOLS GO THROUGH THE GATEWAY, ITS LIMIT MOVES THE RUN
-# ==============================================================================
 
 
-@pytest.mark.skipif(not AVAILABLE, reason=require_or_skip_reason())
+@harness.requires_engine()
 def test_a_run_on_the_claude_plan(tmp_path):
     folder = tmp_path / "claude-code"
     program = fake_claude(folder, signed_in=True)
 
-    with FakeModelServer() as model:
-        engine = Engine(tmp_path / "app", model, EXPORT, env=plan_env(program))
-        with running_engine(engine), engine.client() as client:
-
-            def put(path: str, body: Dict[str, Any]) -> Any:
-                return client.put(path, json=body).json()
-
-            configure_models(put, lambda path: client.post(path).json())
+    with harness.FakeModelServer() as model:
+        engine = harness.Engine(tmp_path / "app", model, harness.EXPORT, env=plan_env(program))
+        with harness.running_engine(engine), engine.client() as client:
+            put = harness.onboard_client(client)
             status = client.get("/api/models/claude-code", params={"refresh": "true"}).json()
             assert status["check"] == {
                 "installed": True,
@@ -270,7 +213,7 @@ def test_a_run_on_the_claude_plan(tmp_path):
             assert configured["providers"]["claude_code"] == {"key": True, "needs_key": False}
 
             # 1. Signed in: the plan answers, the shell call waits for the owner.
-            run = approved_run(client)
+            run = harness.approved_run(client)
             assert run["status"] == "completed", run
             calls = calls_of(folder)
             assert len(calls) >= 2, calls
@@ -283,7 +226,7 @@ def test_a_run_on_the_claude_plan(tmp_path):
             assert all("execute_shell_script" in call["tools"] for call in calls)
             assert all(call["system"] > 0 for call in calls)
             assert all(call["cwd_empty_of_project"] for call in calls)
-            worker_turns = [body for body in model.requests if body["model"] != CRITIC]
+            worker_turns = [body for body in model.requests if body["model"] != harness.CRITIC]
             assert worker_turns == [], "the local model was not needed"
 
             status = client.get("/api/models/claude-code").json()
@@ -296,9 +239,9 @@ def test_a_run_on_the_claude_plan(tmp_path):
 
             # 2. The plan's limit: the chain's next model takes the run on.
             set_state(folder, limit=True)
-            run = approved_run(client)
+            run = harness.approved_run(client)
             assert run["status"] == "completed", run
-            assert any(body["model"] == WORKER for body in model.requests), "the run moved on"
+            assert any(body["model"] == harness.WORKER for body in model.requests), "the run moved on"
             status = client.get("/api/models/claude-code").json()
             assert status["limit"]["kind"] == "limit", status
             limits = client.get("/api/settings/provider-limits", params={"refresh": "true"}).json()["providers"]
@@ -317,37 +260,22 @@ def test_a_run_on_the_claude_plan(tmp_path):
             assert API_KEY not in log
 
 
-# ==============================================================================
 # SETTINGS: SIGN IN, THE CARD FOLLOWS, THE ROLES OFFER IT, THE NUCLEO ANSWERS
-# ==============================================================================
 
 
-@pytest.mark.skipif(not AVAILABLE, reason=require_or_skip_reason())
-@pytest.mark.skipif(not browser_ready(), reason=BROWSER_REASON)
+@harness.requires_engine()
+@harness.requires_browser()
 def test_signing_in_from_settings(tmp_path):
-    from playwright.sync_api import expect, sync_playwright
+    from playwright.sync_api import expect
 
     folder = tmp_path / "claude-code"
     program = fake_claude(folder, signed_in=False)
-    terminals = tmp_path / "terminals"
-    if not WINDOWS:
-        fake_terminal(terminals)
 
-    with FakeModelServer() as model:
-        engine = Engine(tmp_path / "app", model, EXPORT, env=plan_env(program, "" if WINDOWS else str(terminals)))
-        with running_engine(engine), sync_playwright() as playwright:
-            browser = _launch(playwright)
-            context = browser.new_context(viewport={"width": 1280, "height": 860})
-            context.add_init_script(AGENT_ON)
-            page = context.new_page()
-            try:
-                page.goto(engine.launch_url)
-                page.wait_for_url(f"{engine.origin}/control-plane**")
-
-                def put(path: str, body: Dict[str, Any]) -> Any:
-                    return context.request.put(f"{engine.origin}{path}", data=body).json()
-
-                configure_models(put, lambda path: context.request.post(f"{engine.origin}{path}").json())
+    with harness.FakeModelServer() as model:
+        engine = harness.Engine(tmp_path / "app", model, harness.EXPORT, env=plan_env(program))
+        with harness.running_engine(engine):
+            with browser_page("en", (1280, 860), init_script=harness.AGENT_ON, set_language=False) as (_, page):
+                put = harness.onboard_page(page, engine)
                 page.goto(f"{engine.origin}/control-plane/settings")
                 card = page.get_by_role("region", name="Claude plan (Claude Code)")
                 expect(card.get_by_text("Claude Code 2.1.346 is installed, but not signed in")).to_be_visible(
@@ -356,22 +284,10 @@ def test_signing_in_from_settings(tmp_path):
                 providers = page.get_by_role("combobox", name="Provider 1 of Architect")
                 expect(providers.locator("option", has_text="Claude plan (Claude Code)")).to_have_count(0)
 
-                if WINDOWS:
-                    # No terminal can open in CI: the owner types the command.
-                    import subprocess
-
-                    subprocess.run([str(program), "auth", "login", "--claudeai"], check=True, capture_output=True)
-                    card.get_by_role("button", name="Check again").click()
-                else:
-                    card.get_by_role("button", name="Sign in").click()
-                    expect(card.get_by_text("A terminal opened")).to_be_visible(timeout=15_000)
+                card.get_by_role("button", name="Continue with Claude").click()
                 expect(card.get_by_text("Using Claude plan · Claude Code 2.1.346")).to_be_visible(timeout=30_000)
                 assert state_of(folder)["login_args"] == ["auth", "login", "--claudeai"]
-                if not WINDOWS:
-                    opened = (terminals / "terminal.json").read_text(encoding="utf-8")
-                    assert opened == f"-e {program} auth login --claudeai", opened
-                expect(card.get_by_role("button", name="Sign in")).to_have_count(0)
-                expect(card.get_by_text("A terminal opened")).to_have_count(0)
+                expect(card.get_by_role("button", name="Continue with Claude")).to_have_count(0)
                 # The roles offer the plan now that it is signed in.
                 expect(providers.locator("option", has_text="Claude plan (Claude Code)")).to_have_count(
                     1, timeout=15_000
@@ -393,33 +309,19 @@ def test_signing_in_from_settings(tmp_path):
                 expect(card.get_by_text("5 hours · 42% used")).to_be_visible(timeout=30_000)
                 card.scroll_into_view_if_needed()
                 card.screenshot(path=str(tmp_path / "claude-code-card-1280.png"))
-            finally:
-                context.close()
-                browser.close()
 
 
-@pytest.mark.skipif(not AVAILABLE, reason=require_or_skip_reason())
-@pytest.mark.skipif(not browser_ready(), reason=BROWSER_REASON)
+@harness.requires_engine()
+@harness.requires_browser()
 def test_claude_code_missing(tmp_path):
-    from playwright.sync_api import expect, sync_playwright
+    from playwright.sync_api import expect
 
     missing = tmp_path / "nowhere" / ("claude.cmd" if WINDOWS else "claude")
-    with FakeModelServer() as model:
-        engine = Engine(tmp_path / "app", model, EXPORT, env=plan_env(missing))
-        with running_engine(engine), sync_playwright() as playwright:
-            browser = _launch(playwright)
-            context = browser.new_context(viewport={"width": 360, "height": 780}, locale="it-IT")
-            context.add_init_script("try { localStorage.setItem('aehub.language', 'it'); } catch (e) {}")
-            context.add_init_script(AGENT_ON)
-            page = context.new_page()
-            try:
-                page.goto(engine.launch_url)
-                page.wait_for_url(f"{engine.origin}/control-plane**")
-
-                def put(path: str, body: Dict[str, Any]) -> Any:
-                    return context.request.put(f"{engine.origin}{path}", data=body).json()
-
-                configure_models(put, lambda path: context.request.post(f"{engine.origin}{path}").json())
+    with harness.FakeModelServer() as model:
+        engine = harness.Engine(tmp_path / "app", model, harness.EXPORT, env=plan_env(missing))
+        with harness.running_engine(engine):
+            with browser_page("it", (360, 780), init_script=harness.AGENT_ON) as (context, page):
+                put = harness.onboard_page(page, engine)
                 put("/api/settings", {"values": {"AEHUB_UI_LANGUAGE": "it"}})
                 configured = use_plan(put)
                 assert "claude_code_missing" in {issue["code"] for issue in configured["issues"]}
@@ -434,46 +336,37 @@ def test_claude_code_missing(tmp_path):
                 expect(card.get_by_role("link", name="Come installarlo")).to_have_attribute(
                     "href", "https://code.claude.com/docs/en/setup"
                 )
-                expect(card.get_by_role("button", name="Accedi")).to_have_count(0)
+                expect(card.get_by_role("button", name="Continua con Claude")).to_have_count(0)
                 # The card fits the narrowest window: nothing wider than the page.
                 width = page.evaluate("() => document.documentElement.scrollWidth")
                 assert width <= 360, width
                 card.scroll_into_view_if_needed()
                 card.screenshot(path=str(tmp_path / "claude-code-card-360-it.png"))
-            finally:
-                context.close()
-                browser.close()
 
 
-# ==============================================================================
 # MISTRAL WITH ITS KEY
-# ==============================================================================
 
 
-@pytest.mark.skipif(not AVAILABLE, reason=require_or_skip_reason())
+@harness.requires_engine()
 def test_a_run_on_mistral(tmp_path):
-    with FakeModelServer() as model:
+    with harness.FakeModelServer() as model:
         mistral_url = model.base_url.removesuffix("/v1")
-        engine = Engine(
+        engine = harness.Engine(
             tmp_path / "app",
             model,
-            EXPORT,
+            harness.EXPORT,
             env={"MISTRAL_API_KEY": "mistral-test-key", "MISTRAL_BASE_URL": mistral_url},
         )
-        with running_engine(engine), engine.client() as client:
-
-            def put(path: str, body: Dict[str, Any]) -> Any:
-                return client.put(path, json=body).json()
-
-            configure_models(put, lambda path: client.post(path).json())
-            configured = use_plan(put, first=f"mistral:{WORKER}")
+        with harness.running_engine(engine), engine.client() as client:
+            put = harness.onboard_client(client)
+            configured = use_plan(put, first=f"mistral:{harness.WORKER}")
             assert configured["ready"] is True, configured["issues"]
             assert configured["providers"]["mistral"]["key"] is True
             started = time.monotonic()
-            run = approved_run(client)
+            run = harness.approved_run(client)
             assert run["status"] == "completed", run
             assert time.monotonic() - started < 180
-            assert any(body["model"] == WORKER for body in model.requests)
+            assert any(body["model"] == harness.WORKER for body in model.requests)
             limits = client.get("/api/settings/provider-limits", params={"refresh": "true"}).json()["providers"]
             mistral = next(entry for entry in limits if entry["provider"] == "mistral")
             assert (mistral["state"], mistral["reason"]) == ("unavailable", "no_balance_endpoint")

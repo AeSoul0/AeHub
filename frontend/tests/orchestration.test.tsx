@@ -3,9 +3,9 @@
  * @description Tests of the orchestration views: Critic verdicts, the run tree and the composer.
  */
 import { fireEvent, render, screen, within } from "@testing-library/react";
-import React from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { chooseLanguage } from "@/lib/i18n";
 import RunsPage from "@/app/control-plane/runs/page";
 import RunDetailView from "@/components/control-plane/RunDetailView";
 import type { RunDetail } from "@/components/control-plane/runDetailTypes";
@@ -18,14 +18,13 @@ import { meters, treeRows } from "@/lib/nucleo/runMeters";
 import { EMPTY_USAGE, toUsage, type TrackedRun } from "@/lib/nucleo/runTypes";
 
 import { installEventSource, stubFetch } from "./helpers";
-
-import { chooseLanguage } from "@/lib/i18n";
+import { LIMITS, historyStats, idleRoutes, liveView } from "./runFixtures";
 
 // These tests read the Italian interface; interface.test.tsx covers the English default.
 beforeEach(() => chooseLanguage("it"));
 
 it("opens the picker before choosing local files and sends the remaining attachment", async () => {
-    stubFetch({ "GET /api/documents": () => ({ status: 200, body: { files: [] } }) });
+    stubFetch({ "GET /api/documents": () => ({ body: { files: [] } }) });
     const send = vi.fn();
     render(
         <CommandDock
@@ -57,33 +56,6 @@ it("opens the picker before choosing local files and sends the remaining attachm
     expect(send).toHaveBeenCalledWith("Esamina i file allegati.", [image], false);
     expect(screen.queryByText("screen.webp")).not.toBeInTheDocument();
 });
-
-// ADR-087: what the prompt cache saved and how full the context windows got.
-const EFFICIENCY = {
-    input_tokens: 120000,
-    cache_read_tokens: 90000,
-    cache_write_tokens: 10000,
-    cache_hit_ratio: 0.75,
-    cache_saved: 0.21,
-    runs_measured: 4,
-    average_context_fill: 0.22,
-    peak_context_fill: 0.64,
-    runs_compacted: 1,
-    compact_at: 0.6,
-    terse_style: true,
-    short_runs: 10,
-    short_first_try: 0.9,
-    long_runs: 4,
-    long_first_try: 0.5,
-};
-const LIMITS = {
-    max_run_cost: 2,
-    max_run_seconds: 900,
-    max_failed_tool_calls: 10,
-    max_files_modified: 20,
-    max_subagents: 3,
-    monthly_budget: 30,
-};
 
 function engine(event_type: string, extra: Partial<EngineEvent> = {}): EngineEvent {
     return { event_type, run_id: "run-1234", timestamp: "2026-11-04T10:00:00", ...extra };
@@ -319,30 +291,9 @@ describe("the run tree", () => {
             usage: EMPTY_USAGE,
         });
         stubFetch({
-            "GET /api/runs/live": () => ({
-                status: 200,
-                body: { halted: false, halt_reason: null, limits: LIMITS, runs: [] },
-            }),
-            "GET /api/runs/stats": () => ({
-                status: 200,
-                body: {
-                    days: 30,
-                    inferences_per_day: {},
-                    cost_by_role: {},
-                    cost_by_model: {},
-                    failed_tool_calls: { total: 0, by_tool: {} },
-                    cost_estimated: false,
-                    efficiency: EFFICIENCY,
-                    budget: {
-                        period: "2026-11",
-                        month_spent: 0,
-                        monthly_budget: 30,
-                        max_run_cost: 2,
-                    },
-                },
-            }),
+            "GET /api/runs/live": () => ({ body: liveView() }),
+            "GET /api/runs/stats": () => ({ body: historyStats("2026-11", 0) }),
             "GET /api/runs": () => ({
-                status: 200,
                 body: {
                     total: 3,
                     limit: 50,
@@ -374,17 +325,8 @@ describe("sending a command with automatic routing", () => {
     it("sends an indexed search result and leaves the role selection to the server", async () => {
         installEventSource();
         const fetch = stubFetch({
-            "GET /api/approvals": () => ({ status: 200, body: [] }),
-            "GET /api/runs/stats": () => ({
-                status: 200,
-                body: { budget: { month_spent: 0, monthly_budget: 2 } },
-            }),
-            "GET /api/runs/live": () => ({
-                status: 200,
-                body: { halted: false, halt_reason: null, limits: LIMITS, runs: [] },
-            }),
+            ...idleRoutes(),
             "GET /api/documents": () => ({
-                status: 200,
                 body: {
                     files: [
                         { path: "manual.pdf", size: 1024, chunks: 2 },
@@ -393,11 +335,9 @@ describe("sending a command with automatic routing", () => {
                 },
             }),
             "GET /api/documents/search": () => ({
-                status: 200,
                 body: { hits: [{ path: "manual.pdf" }, { path: "manual.pdf" }] },
             }),
             "POST /api/orchestrator/ask": () => ({
-                status: 200,
                 body: { transcription: "Fatto.", audio_base64: "" },
             }),
         });
@@ -444,18 +384,9 @@ describe("sending a command with automatic routing", () => {
     it("browses the allowed folders in the popup and sends the chosen file by path", async () => {
         installEventSource();
         const fetch = stubFetch({
-            "GET /api/approvals": () => ({ status: 200, body: [] }),
-            "GET /api/runs/stats": () => ({
-                status: 200,
-                body: { budget: { month_spent: 0, monthly_budget: 2 } },
-            }),
-            "GET /api/runs/live": () => ({
-                status: 200,
-                body: { halted: false, halt_reason: null, limits: LIMITS, runs: [] },
-            }),
-            "GET /api/documents": () => ({ status: 200, body: { files: [] } }),
+            ...idleRoutes(),
+            "GET /api/documents": () => ({ body: { files: [] } }),
             "GET /api/documents/browse": (url: URL) => ({
-                status: 200,
                 body: url.searchParams.get("path")
                     ? {
                           path: "/home/me/Documents",
@@ -475,7 +406,6 @@ describe("sending a command with automatic routing", () => {
                       },
             }),
             "POST /api/orchestrator/ask": () => ({
-                status: 200,
                 body: { transcription: "Letto.", audio_base64: "" },
             }),
         });

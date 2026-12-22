@@ -18,6 +18,7 @@ import { useLanguage } from "@/lib/i18n";
 import { localTime } from "@/lib/nucleo/runMeters";
 
 import { EVAL_POLL_MS, TEXT, message } from "./systemText";
+import { useDeferredLoad } from "@/lib/useDeferredLoad";
 
 export function Evals() {
     const lang = useLanguage();
@@ -33,10 +34,7 @@ export function Evals() {
         }
     }, []);
 
-    useEffect(() => {
-        const first = setTimeout(() => void load(), 0);
-        return () => clearTimeout(first);
-    }, [load]);
+    useDeferredLoad(load);
 
     useEffect(() => {
         if (state?.status !== "running") {

@@ -14,9 +14,7 @@ from typing import Any, Callable, Dict, List
 from app.agent_engine.adapters.base import ModelProvider
 from app.core.security import SubagentCapabilitySet
 
-# ==============================================================================
 # NATIVE WORKER
-# ==============================================================================
 
 
 class NativeWorker:
@@ -53,9 +51,7 @@ class NativeWorker:
         return await self.adapter.generate(adapter_context)
 
 
-# ==============================================================================
 # SUBAGENT FACTORY
-# ==============================================================================
 
 
 class SubagentFactory:

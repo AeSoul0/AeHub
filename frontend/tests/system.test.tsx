@@ -1,35 +1,18 @@
 /**
  * @file frontend/tests/system.test.tsx
- * @description Tests of SISTEMA: the system helpers and the page.
+ * @description System status, updates, logs, offline evaluations and timings.
  */
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import React from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import SystemPage from "@/app/control-plane/system/page";
-import { describe as describeEvent } from "@/lib/nucleo/engineLog";
-import {
-    bytesText,
-    eventTime,
-    metricText,
-    recorderQuery,
-    schemaText,
-    uptimeText,
-    voiceText,
-    type EvalState,
-    type SystemView,
-} from "@/lib/api/system";
-import { groupParameters, plainValue } from "@/lib/api/startupParameters";
-import { VOICE_SETTINGS } from "@/lib/nucleo/voice";
-
 import type { ClassTimings, TimingsView } from "@/components/control-plane/CommandTimings";
+import type { EvalState, SystemView } from "@/lib/api/system";
 import { seconds } from "@/lib/duration";
-
-import { stubFetch } from "./helpers";
-
 import { chooseLanguage } from "@/lib/i18n";
 
-// These tests read the Italian interface; interface.test.tsx covers the English default.
+import { stubFetch, type StubRoutes } from "./helpers";
+
 beforeEach(() => chooseLanguage("it"));
 
 function view(extra: Partial<SystemView> = {}): SystemView {
@@ -127,112 +110,39 @@ function timings(
     };
 }
 
-function routes(extra: Record<string, () => { status: number; body: unknown }> = {}) {
+function availableUpdate(notes: string | null) {
+    return {
+        "POST /api/system/updates/check": () => ({
+            body: {
+                current: "1.0.0",
+                latest: "1.1.0",
+                newer: true,
+                published_at: null,
+                notes,
+                error: null,
+            },
+        }),
+    };
+}
+
+function routes(extra: StubRoutes = {}) {
     return stubFetch({
-        "GET /api/system": () => ({ status: 200, body: view() }),
-        "GET /api/system/evals": () => ({ status: 200, body: evals() }),
-        "GET /api/system/logs": () => ({ status: 200, body: { logs: [] } }),
-        "GET /api/system/timings": () => ({ status: 200, body: timings() }),
+        "GET /api/system": () => ({ body: view() }),
+        "GET /api/system/evals": () => ({ body: evals() }),
+        "GET /api/system/logs": () => ({ body: { logs: [] } }),
+        "GET /api/system/timings": () => ({ body: timings() }),
         // Without it the devices card fails and its own alert races the page's.
-        "GET /api/system/access-devices": () => ({ status: 200, body: [] }),
+        "GET /api/system/access-devices": () => ({ body: [] }),
         ...extra,
     });
 }
-
-describe("system helpers", () => {
-    it("say sizes, times and metrics the Italian way", () => {
-        expect(bytesText(300 * 1024 * 1024, "it")).toBe("300 MB");
-        expect(bytesText(2.5 * 1024 ** 3, "it")).toBe("2,5 GB");
-        expect(bytesText(512, "it")).toBe("512 B");
-        expect(uptimeText(40, "it")).toBe("40 s");
-        expect(uptimeText(3700, "it")).toBe("1 h 1 min");
-        expect(uptimeText(3 * 86_400 + 4 * 3600, "it")).toBe("3 g 4 h");
-        expect(metricText("success_rate", 0.9545, "it")).toBe("95,5%");
-        expect(metricText("mean_cost", 0.0012, "it")).toBe("$0.0012");
-        expect(metricText("mean_latency_seconds", 0.25, "it")).toBe("0.25 s");
-        expect(metricText("cases", 44, "it")).toBe("44");
-    });
-
-    it("say whether the database schema is up to date", () => {
-        expect(schemaText("0001", "0001", "it")).toBe("0001, aggiornato");
-        expect(schemaText("0001", "0002", "it")).toBe("0001, da aggiornare a 0002");
-        expect(schemaText(null, "0001", "it")).toBe("non migrato (ultima 0001)");
-    });
-
-    it("name the local models in memory", () => {
-        expect(voiceText({ kind: "stt", config: ["base", "it"], idle_seconds: 180 }, "it")).toBe(
-            "Whisper base, ferma da 3 min"
-        );
-        expect(
-            voiceText(
-                { kind: "tts", config: ["piper", "it_IT-paola-medium"], idle_seconds: 5 },
-                "it"
-            )
-        ).toBe("Piper it_IT-paola-medium, ferma da 5 s");
-        expect(
-            voiceText(
-                {
-                    kind: "tts",
-                    config: ["elevenlabs", "v1", "m", "it_IT-paola-medium"],
-                    idle_seconds: 5,
-                },
-                "it"
-            )
-        ).toBe("Piper it_IT-paola-medium (riserva di ElevenLabs), ferma da 5 s");
-        expect(
-            voiceText(
-                {
-                    kind: "tts",
-                    config: ["spacexai", "eve", "it", "it_IT-paola-medium"],
-                    idle_seconds: 5,
-                },
-                "it"
-            )
-        ).toBe("Piper it_IT-paola-medium (riserva di SpaceXAI), ferma da 5 s");
-        expect(
-            voiceText({ kind: "embedder", config: ["all-MiniLM-L6-v2"], idle_seconds: 60 }, "en")
-        ).toBe("all-MiniLM-L6-v2 (memory), idle for 1 min");
-    });
-
-    it("show an event's day and time in local time", () => {
-        const local = new Date(Date.parse("2026-11-06T23:30:05Z"));
-        const pad = (value: number) => String(value).padStart(2, "0");
-        expect(eventTime("2026-11-06T23:30:05")).toBe(
-            `${pad(local.getDate())}/${pad(local.getMonth() + 1)} ${local.toTimeString().slice(0, 8)}`
-        );
-        expect(eventTime(undefined)).toBe("");
-    });
-
-    it("tell runs apart by what follows run_", () => {
-        expect(describeEvent({ event_type: "run.started", run_id: "run_ab12cd34" }).detail).toBe(
-            "run ab12"
-        );
-        expect(
-            describeEvent({ event_type: "subagent.spawned", run_id: "run_9c1d", role: "research" })
-                .detail
-        ).toBe("Research · 9c1d");
-    });
-
-    it("leave empty filters out of the recorder query", () => {
-        expect(recorderQuery({ q: " luce ", event_type: "", run_id: "run-1" })).toBe(
-            "?q=luce&run_id=run-1"
-        );
-        expect(recorderQuery({ q: "", event_type: "", run_id: "" })).toBe("");
-    });
-
-    it("put the voice switch on the VOCE page", () => {
-        expect(VOICE_SETTINGS.slice(0, 2)).toEqual(["AEHUB_VOICE", "AEHUB_VOICE_IDLE_MINUTES"]);
-    });
-});
 
 describe("the SISTEMA page", () => {
     it("says it is loading, and offers «Riprova» when the read fails", async () => {
         let fail = true;
         routes({
             "GET /api/system": () =>
-                fail
-                    ? { status: 503, body: { detail: "database down" } }
-                    : { status: 200, body: view() },
+                fail ? { status: 503, body: { detail: "database down" } } : { body: view() },
         });
         render(<SystemPage />);
 
@@ -310,7 +220,6 @@ describe("the SISTEMA page", () => {
     it("says when the database does not answer", async () => {
         routes({
             "GET /api/system": () => ({
-                status: 200,
                 body: view({
                     database: {
                         ok: false,
@@ -332,17 +241,7 @@ describe("the SISTEMA page", () => {
 
     it("checks for a desktop update", async () => {
         routes({
-            "POST /api/system/updates/check": () => ({
-                status: 200,
-                body: {
-                    current: "1.0.0",
-                    latest: "1.1.0",
-                    newer: true,
-                    published_at: null,
-                    notes: "Correzioni.",
-                    error: null,
-                },
-            }),
+            ...availableUpdate("Correzioni."),
         });
         render(<SystemPage />);
 
@@ -358,20 +257,9 @@ describe("the SISTEMA page", () => {
     it("on the server, a newer version is installed by restarting the desktop app", async () => {
         routes({
             "GET /api/system": () => ({
-                status: 200,
                 body: view({ app: { ...view().app, desktop: false } }),
             }),
-            "POST /api/system/updates/check": () => ({
-                status: 200,
-                body: {
-                    current: "1.0.0",
-                    latest: "1.1.0",
-                    newer: true,
-                    published_at: null,
-                    notes: null,
-                    error: null,
-                },
-            }),
+            ...availableUpdate(null),
         });
         render(<SystemPage />);
 
@@ -385,7 +273,6 @@ describe("the SISTEMA page", () => {
     it("searches and exports the flight recorder", async () => {
         const fetch = routes({
             "GET /api/system/events": () => ({
-                status: 200,
                 body: {
                     matched: 3,
                     truncated: true,
@@ -407,7 +294,7 @@ describe("the SISTEMA page", () => {
                     ],
                 },
             }),
-            "GET /api/system/events/export": () => ({ status: 200, body: "" }),
+            "GET /api/system/events/export": () => ({ body: "" }),
         });
         const created = vi.fn(() => "blob:export");
         // jsdom cannot follow a download link.
@@ -445,7 +332,7 @@ describe("the SISTEMA page", () => {
     it("runs the evals and shows what failed", async () => {
         let state = evals();
         const fetch = routes({
-            "GET /api/system/evals": () => ({ status: 200, body: state }),
+            "GET /api/system/evals": () => ({ body: state }),
             "POST /api/system/evals": () => {
                 state = evals({
                     status: "failed",
@@ -505,7 +392,6 @@ describe("the SISTEMA page", () => {
     it("rotates the access key after a confirmation and shows it once", async () => {
         const fetch = routes({
             "POST /api/system/access-key/rotate": () => ({
-                status: 200,
                 body: { key: "new-key-123", sessions_closed: 2 },
             }),
         });
@@ -526,7 +412,6 @@ describe("the SISTEMA page", () => {
     it("says where the key lives when it cannot be rotated here", async () => {
         routes({
             "GET /api/system": () => ({
-                status: 200,
                 body: view({ access_key: { can_rotate: false } }),
             }),
         });
@@ -541,7 +426,6 @@ describe("the SISTEMA page", () => {
     it("shows the time of the voice against its 2 s (Z6)", async () => {
         routes({
             "GET /api/system/timings": () => ({
-                status: 200,
                 body: timings({}, { count: 3, median: 1.4, p95: 2.6, within: false }),
             }),
         });
@@ -557,7 +441,6 @@ describe("the SISTEMA page", () => {
     it("shows the response times of each kind of request against its promise (Z1)", async () => {
         routes({
             "GET /api/system/timings": () => ({
-                status: 200,
                 body: timings({
                     instant: timingsRow({
                         count: 4,
@@ -614,7 +497,6 @@ describe("the SISTEMA page", () => {
     it("lists the recent warnings and errors", async () => {
         routes({
             "GET /api/system/logs": () => ({
-                status: 200,
                 body: {
                     logs: [
                         {
@@ -643,60 +525,6 @@ describe("the SISTEMA page", () => {
         ).toEqual([
             expect.stringContaining("Piper failed"),
             expect.stringContaining("Broker slow"),
-        ]);
-    });
-});
-
-describe("startup parameters in plain words", () => {
-    const item = (name: string, value: string | null) => ({
-        name,
-        value,
-        source: "environment" as const,
-    });
-
-    it("says where things are and who can connect", () => {
-        expect(plainValue(item("POSTGRES_URL", "postgresql://127.0.0.1:62415/aehub"), "en")).toBe(
-            "On this computer, port 62415"
-        );
-        expect(plainValue(item("POSTGRES_URL", "postgresql://db.lan:5432/x"), "en")).toBe(
-            "On db.lan"
-        );
-        expect(plainValue(item("REDIS_URL", "memory://"), "en")).toBe(
-            "Inside the app, nothing else needed"
-        );
-        expect(plainValue(item("AEHUB_EVENT_BUS", "redis"), "it")).toBe("Tramite Redis");
-        expect(plainValue(item("AEHUB_HOST", "0.0.0.0"), "en")).toBe(
-            "Every device on your network"
-        );
-        expect(plainValue(item("FRONTEND_URL", "http://127.0.0.1:62421"), "it")).toBe(
-            "Su questo computer, porta 62421"
-        );
-        expect(plainValue(item("ENVIRONMENT", "desktop"), "it")).toBe("App desktop");
-        expect(plainValue(item("AEHUB_TELEMETRY_CONSOLE", "0"), "en")).toBe("Off");
-        expect(plainValue(item("OPENAI_BASE_URL", "https://api.openai.com/v1"), "en")).toBe(
-            "OpenAI's own service"
-        );
-        expect(plainValue(item("OPENROUTER_BASE_URL", "http://127.0.0.1:4000/v1"), "en")).toBe(
-            "Your own address: 127.0.0.1"
-        );
-        expect(plainValue(item("AEHUB_ALLOWED_ORIGINS", null), "en")).toBe("None");
-        // Folders are shown as they are.
-        expect(
-            plainValue(item("AEHUB_DATA_DIR", "C:\\Users\\me\\AppData\\Local\\AEHub"), "en")
-        ).toBe("C:\\Users\\me\\AppData\\Local\\AEHub");
-    });
-
-    it("groups them by theme and keeps one it does not know", () => {
-        const groups = groupParameters([
-            item("OPENAI_BASE_URL", null),
-            item("AEHUB_SOMETHING_NEW", "1"),
-            item("POSTGRES_URL", null),
-            item("AEHUB_DATA_DIR", null),
-        ]);
-        expect(groups.map((entry) => [entry.group, entry.items.map((i) => i.name)])).toEqual([
-            ["data", ["AEHUB_DATA_DIR", "POSTGRES_URL"]],
-            ["engine", ["AEHUB_SOMETHING_NEW"]],
-            ["models", ["OPENAI_BASE_URL"]],
         ]);
     });
 });

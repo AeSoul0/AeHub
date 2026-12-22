@@ -15,42 +15,58 @@ scripts/live_accounts.py), against a fake app on this system's loopback:
 
 from __future__ import annotations
 
-import importlib.util
 import json
-import sys
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from pathlib import Path
 from typing import Any, Dict
 
 import pytest
+from script_loader import ROOT, load_script
 
-SCRIPT = Path(__file__).resolve().parents[2] / "scripts" / "live_accounts.py"
+SCRIPT = ROOT / "scripts" / "live_accounts.py"
 KEY = "aehub_dev_" + "k" * 43
 
 
-def _module():
-    spec = importlib.util.spec_from_file_location("live_accounts", SCRIPT)
-    module = importlib.util.module_from_spec(spec)
-    # Registered first: its dataclass looks itself up by module name.
-    sys.modules["live_accounts"] = module
-    spec.loader.exec_module(module)
-    return module
-
-
-live = _module()
+live = load_script(SCRIPT, register=True)
 
 
 def connected() -> Dict[str, Any]:
     return {
         "/api/system": {"app": {"version": "1.0.2"}, "database": {"ok": True, "revision": "abc"}},
         "/api/models/chatgpt": {"connected": True, "email": "samuele@example.com", "storage": "keyring", "limit": None},
-        "/api/google": {"client_configured": True, "connected": True, "account": "sàmu@gmail.com", "problem": None, "scopes": ["a", "b"]},
-        "/api/tools": {
-            "mcp": {"servers": [{"name": "notion", "url": "https://mcp.notion.com/mcp", "state": "connected", "tools": ["search"], "error": None}]},
-            "sandbox": {"state": "not_installed", "python_without_docker": {"available": True, "downloaded": True, "python": "3.14.9"}},
+        "/api/google": {
+            "client_configured": True,
+            "connected": True,
+            "account": "sàmu@gmail.com",
+            "problem": None,
+            "scopes": ["a", "b"],
         },
-        "/api/memory": {"status": {"enabled": True, "embedder": "st:all-MiniLM-L6-v2", "embedder_kind": "sentence-transformers", "stale_vectors": 0, "total": 12}},
+        "/api/tools": {
+            "mcp": {
+                "servers": [
+                    {
+                        "name": "notion",
+                        "url": "https://mcp.notion.com/mcp",
+                        "state": "connected",
+                        "tools": ["search"],
+                        "error": None,
+                    }
+                ]
+            },
+            "sandbox": {
+                "state": "not_installed",
+                "python_without_docker": {"available": True, "downloaded": True, "python": "3.14.9"},
+            },
+        },
+        "/api/memory": {
+            "status": {
+                "enabled": True,
+                "embedder": "st:all-MiniLM-L6-v2",
+                "embedder_kind": "sentence-transformers",
+                "stale_vectors": 0,
+                "total": 12,
+            }
+        },
     }
 
 
@@ -129,7 +145,11 @@ def test_nothing_set_up_is_skipped_unless_required(app, monkeypatch, capsys):
         ("/api/models/chatgpt", {"connected": True, "limit": {"kind": "weekly"}}, "limit reached (weekly)"),
         ("/api/google", {"client_configured": True, "connected": True, "problem": "token revoked"}, "token revoked"),
         ("/api/memory", {"status": {"enabled": True, "embedder_kind": "hash"}}, "MEMORY → Embedder"),
-        ("/api/memory", {"status": {"enabled": True, "embedder_kind": "sentence-transformers", "stale_vectors": 7}}, "7 memory vector(s)"),
+        (
+            "/api/memory",
+            {"status": {"enabled": True, "embedder_kind": "sentence-transformers", "stale_vectors": 7}},
+            "7 memory vector(s)",
+        ),
     ],
     ids=["chatgpt-limit", "google-problem", "memory-hash", "memory-stale"],
 )

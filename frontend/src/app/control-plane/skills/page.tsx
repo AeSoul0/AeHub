@@ -18,7 +18,7 @@
  */
 "use client";
 
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useState } from "react";
 
 import styles from "@/components/control-plane/control.module.css";
 import lists from "@/components/control-plane/lists.module.css";
@@ -34,10 +34,8 @@ import { deleteJson, getJson, postJson, putJson } from "@/lib/api/client";
 import type { Schemas } from "@/lib/api/types";
 import type { ImportedSkill, ImportedSkillDetail } from "@/lib/api/tools";
 import { useLanguage } from "@/lib/i18n";
-
-function message(err: unknown): string {
-    return err instanceof Error ? err.message : String(err);
-}
+import { errorMessage } from "@/lib/errors";
+import { useJsonView } from "@/lib/api/useJsonView";
 
 /** The text of a chosen file (FileReader where File.text is missing). */
 function readText(file: File): Promise<string> {
@@ -55,30 +53,15 @@ function readText(file: File): Promise<string> {
 export default function SkillsPage() {
     const lang = useLanguage();
     const t = TEXT[lang];
-    const [skills, setSkills] = useState<ImportedSkill[] | null>(null);
+    const { view, error, refresh } = useJsonView<Schemas["ImportedSkills"]>("/api/skills");
+    const skills = view?.skills ?? null;
     const [selected, setSelected] = useState<ImportedSkillDetail | null>(null);
-    const [error, setError] = useState<string | null>(null);
     const [mode, setMode] = useState<"url" | "file">("url");
     const [url, setUrl] = useState("");
     const [file, setFile] = useState<File | null>(null);
     const [busy, setBusy] = useState(false);
     const [note, setNote] = useState<string | null>(null);
     const [importError, setImportError] = useState<string | null>(null);
-
-    const refresh = useCallback(async () => {
-        try {
-            const result = await getJson<Schemas["ImportedSkills"]>("/api/skills");
-            setSkills(result.skills);
-            setError(null);
-        } catch (err) {
-            setError(message(err));
-        }
-    }, []);
-
-    useEffect(() => {
-        const first = setTimeout(refresh, 0);
-        return () => clearTimeout(first);
-    }, [refresh]);
 
     const open = async (id: string) => {
         try {
@@ -87,7 +70,7 @@ export default function SkillsPage() {
             );
             setNote(null);
         } catch (err) {
-            setNote(message(err));
+            setNote(errorMessage(err));
         }
     };
 
@@ -117,7 +100,7 @@ export default function SkillsPage() {
             );
             await refresh();
         } catch (err) {
-            setImportError(message(err));
+            setImportError(errorMessage(err));
         } finally {
             setBusy(false);
         }
@@ -137,7 +120,7 @@ export default function SkillsPage() {
             setNote(enabled ? t.turnedOn(updated.name) : t.turnedOff(updated.name));
             await refresh();
         } catch (err) {
-            setNote(message(err));
+            setNote(errorMessage(err));
         } finally {
             setBusy(false);
         }
@@ -154,7 +137,7 @@ export default function SkillsPage() {
             setSelected(null);
             await refresh();
         } catch (err) {
-            setNote(message(err));
+            setNote(errorMessage(err));
         } finally {
             setBusy(false);
         }

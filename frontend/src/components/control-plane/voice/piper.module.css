@@ -1,32 +1,10 @@
 /*
  * @file frontend/src/components/control-plane/voice/piper.module.css
- * @description The Piper voice browser (ADR-111): the scrolling list and a
- * progress bar in the app's own colours, not the browser's.
+ * @description The Piper voice browser (ADR-111): scrollable voice list.
  */
 .list {
     display: grid;
     gap: 8px;
     max-height: 520px;
     overflow-y: auto;
-}
-.meter {
-    width: 100%;
-    height: 4px;
-    border: 0;
-    border-radius: 2px;
-    background: var(--faint);
-    accent-color: var(--ice);
-    appearance: none;
-}
-.meter::-webkit-progress-bar {
-    border-radius: 2px;
-    background: var(--faint);
-}
-.meter::-webkit-progress-value {
-    border-radius: 2px;
-    background: var(--ice);
-}
-.meter::-moz-progress-bar {
-    border-radius: 2px;
-    background: var(--ice);
 }

@@ -7,7 +7,6 @@
  * offline copy said so, a catalogue that cannot be read.
  */
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import React from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import PiperVoices from "@/components/control-plane/voice/PiperVoices";
@@ -77,7 +76,7 @@ function job(extra: Partial<Job>): Job {
     };
 }
 
-const IDLE = { status: 200, body: { state: "idle" } };
+const IDLE = { body: { state: "idle" } };
 
 beforeEach(() => {
     chooseLanguage("it");
@@ -87,7 +86,7 @@ beforeEach(() => {
 describe("Voci Piper", () => {
     it("shows the chosen voice's language first, searches and filters", async () => {
         stubFetch({
-            "GET /api/voice/piper/voices": () => ({ status: 200, body: catalogue() }),
+            "GET /api/voice/piper/voices": () => ({ body: catalogue() }),
             "GET /api/voice/piper/install": () => IDLE,
         });
         render(<PiperVoices chosen="it_IT-paola-medium" onPick={vi.fn()} onChanged={vi.fn()} />);
@@ -119,19 +118,17 @@ describe("Voci Piper", () => {
         const changed = vi.fn();
         stubFetch({
             "GET /api/voice/piper/voices": () => ({
-                status: 200,
                 body: catalogue(
                     polls > 1 ? ["it_IT-paola-medium", "it_IT-riccardo-x_low"] : undefined
                 ),
             }),
-            "POST /api/voice/piper/install": () => ({ status: 200, body: job({}) }),
+            "POST /api/voice/piper/install": () => ({ body: job({}) }),
             "GET /api/voice/piper/install": () => {
                 polls += 1;
                 if (polls === 1) {
                     return IDLE;
                 }
                 return {
-                    status: 200,
                     body:
                         polls === 2
                             ? job({ done: 8.4 * MB })
@@ -165,17 +162,28 @@ describe("Voci Piper", () => {
         expect(screen.queryByText("Scarico it_IT-riccardo-x_low")).not.toBeInTheDocument();
     });
 
+    it("refreshes the catalogue if saving finished before Cancel arrived", async () => {
+        const changed = vi.fn();
+        stubFetch({
+            "GET /api/voice/piper/voices": () => ({ body: catalogue() }),
+            "GET /api/voice/piper/install": () => ({ body: job({}) }),
+            "DELETE /api/voice/piper/install": () => ({ body: job({ state: "done" }) }),
+        });
+        render(<PiperVoices chosen="it_IT-paola-medium" onPick={vi.fn()} onChanged={changed} />);
+        fireEvent.click(await screen.findByRole("button", { name: "Annulla" }));
+        await waitFor(() => expect(changed).toHaveBeenCalledTimes(1));
+    });
+
     it("cancels, says nothing was kept, and retries", async () => {
         const posts = vi.fn();
         stubFetch({
-            "GET /api/voice/piper/voices": () => ({ status: 200, body: catalogue() }),
-            "GET /api/voice/piper/install": () => ({ status: 200, body: job({ done: 2 * MB }) }),
+            "GET /api/voice/piper/voices": () => ({ body: catalogue() }),
+            "GET /api/voice/piper/install": () => ({ body: job({ done: 2 * MB }) }),
             "POST /api/voice/piper/install": () => {
                 posts();
-                return { status: 200, body: job({}) };
+                return { body: job({}) };
             },
             "DELETE /api/voice/piper/install": () => ({
-                status: 200,
                 body: job({ state: "cancelled", done: 2 * MB, current: null }),
             }),
         });
@@ -191,10 +199,9 @@ describe("Voci Piper", () => {
 
     it("shows a failed download's reason with Retry", async () => {
         stubFetch({
-            "GET /api/voice/piper/voices": () => ({ status: 200, body: catalogue() }),
+            "GET /api/voice/piper/voices": () => ({ body: catalogue() }),
             "GET /api/voice/piper/install": () => IDLE,
             "POST /api/voice/piper/install": () => ({
-                status: 200,
                 body: job({
                     state: "failed",
                     error: "it_IT-riccardo-x_low.onnx non corrisponde al catalogo (MD5): scartata.",
@@ -213,7 +220,7 @@ describe("Voci Piper", () => {
     it("Use only fills the field; the page's Save makes it speak", async () => {
         const pick = vi.fn();
         stubFetch({
-            "GET /api/voice/piper/voices": () => ({ status: 200, body: catalogue() }),
+            "GET /api/voice/piper/voices": () => ({ body: catalogue() }),
             "GET /api/voice/piper/install": () => IDLE,
         });
         const { rerender } = render(
@@ -236,7 +243,6 @@ describe("Voci Piper", () => {
         const confirmSpy = vi.spyOn(window, "confirm");
         stubFetch({
             "GET /api/voice/piper/voices": () => ({
-                status: 200,
                 body: catalogue(
                     removed.mock.calls.length
                         ? ["it_IT-paola-medium"]
@@ -246,7 +252,7 @@ describe("Voci Piper", () => {
             "GET /api/voice/piper/install": () => IDLE,
             "DELETE /api/voice/piper/voices/it_IT-riccardo-x_low": () => {
                 removed();
-                return { status: 200, body: { removed: "it_IT-riccardo-x_low" } };
+                return { body: { removed: "it_IT-riccardo-x_low" } };
             },
         });
         render(<PiperVoices chosen="it_IT-paola-medium" onPick={vi.fn()} onChanged={vi.fn()} />);
@@ -266,7 +272,6 @@ describe("Voci Piper", () => {
     it("says when the list is the offline copy, and when nothing can be read", async () => {
         stubFetch({
             "GET /api/voice/piper/voices": () => ({
-                status: 200,
                 body: catalogue(undefined, {
                     offline: true,
                     error: "Hugging Face non è raggiungibile.",

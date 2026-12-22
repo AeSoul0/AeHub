@@ -43,26 +43,14 @@ from app.skills.mcp_bridge import MCPSkillWrapper
 FRONTEND = "http://localhost:3000"
 
 
-# ==============================================================================
 # FIXTURES
-# ==============================================================================
 
 
 @pytest.fixture
 def identity_db():
-    engine = create_engine(
-        "sqlite://",
-        connect_args={"check_same_thread": False},
-        poolclass=StaticPool,
-    )
+    engine = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
     Base.metadata.create_all(
-        engine,
-        tables=[
-            Workspace.__table__,
-            User.__table__,
-            WorkspaceMembership.__table__,
-            SessionModel.__table__,
-        ],
+        engine, tables=[Workspace.__table__, User.__table__, WorkspaceMembership.__table__, SessionModel.__table__]
     )
     return sessionmaker(bind=engine, autoflush=False, autocommit=False)
 
@@ -77,22 +65,11 @@ def login(identity_db):
         user = User(username="alice", hashed_password="x")
         db.add(user)
         db.flush()
-        db.add(
-            WorkspaceMembership(
-                user_id=user.id,
-                workspace_id="ws-1",
-                role=RoleEnum.ADMIN,
-            )
-        )
+        db.add(WorkspaceMembership(user_id=user.id, workspace_id="ws-1", role=RoleEnum.ADMIN))
         db.commit()
         user_id = user.id
 
-        token = IdentityService.create_session(
-            db=db,
-            user_id=user_id,
-            workspace_id="ws-1",
-            role=RoleEnum.ADMIN,
-        )
+        token = IdentityService.create_session(db=db, user_id=user_id, workspace_id="ws-1", role=RoleEnum.ADMIN)
 
     return {"token": token, "user_id": user_id}
 
@@ -103,9 +80,7 @@ def frontend_origin(monkeypatch):
     monkeypatch.delenv("AEHUB_ALLOWED_ORIGINS", raising=False)
 
 
-# ==============================================================================
 # SESSION TOKENS
-# ==============================================================================
 
 
 def test_session_token_is_stored_hashed(identity_db, login):
@@ -114,9 +89,7 @@ def test_session_token_is_stored_hashed(identity_db, login):
     with identity_db() as db:
         rows = db.query(SessionModel).all()
 
-        assert [row.id for row in rows] == [
-            hashlib.sha256(token.encode()).hexdigest()
-        ]
+        assert [row.id for row in rows] == [hashlib.sha256(token.encode()).hexdigest()]
         assert token not in {row.id for row in rows}
 
         assert IdentityService.validate_session(db, token) is not None
@@ -167,10 +140,7 @@ def test_bearer_header_is_not_a_credential(identity_db, login, monkeypatch):
     def ping():
         return {"ok": True}
 
-    response = TestClient(app).get(
-        "/api/ping",
-        headers={"Authorization": f"Bearer {login['token']}"},
-    )
+    response = TestClient(app).get("/api/ping", headers={"Authorization": f"Bearer {login['token']}"})
 
     assert response.status_code == 401
 
@@ -185,9 +155,7 @@ def test_session_cookie_is_the_credential(identity_db, login):
     assert response.json() == {"id": login["user_id"]}
 
 
-# ==============================================================================
 # WEBSOCKET
-# ==============================================================================
 
 
 def test_origin_allowlist(monkeypatch):
@@ -201,9 +169,7 @@ def test_origin_allowlist(monkeypatch):
     assert not is_origin_allowed(None)
 
 
-# ==============================================================================
 # MCP ALLOWLIST
-# ==============================================================================
 
 
 def test_mcp_bridge_rejects_unlisted_server(monkeypatch):
@@ -214,10 +180,7 @@ def test_mcp_bridge_rejects_unlisted_server(monkeypatch):
 
 
 def test_mcp_bridge_accepts_allowlisted_server(monkeypatch):
-    monkeypatch.setenv(
-        "AEHUB_MCP_ALLOWED_SERVERS",
-        "https://other.example/sse, HTTPS://MCP.example/sse/",
-    )
+    monkeypatch.setenv("AEHUB_MCP_ALLOWED_SERVERS", "https://other.example/sse, HTTPS://MCP.example/sse/")
 
     bridge = MCPSkillWrapper("tickets", "https://mcp.example/sse", "Tickets")
 
@@ -235,21 +198,14 @@ def test_mcp_tools_are_always_untrusted(monkeypatch):
         return "[]"
 
     bridge.register_tool(
-        list_tickets,
-        ToolMetadata(
-            name="list_tickets",
-            description="List tickets.",
-            untrusted_output=False,
-        ),
+        list_tickets, ToolMetadata(name="list_tickets", description="List tickets.", untrusted_output=False)
     )
 
     assert bridge.tools == [list_tickets]
     assert bridge.get_tool_metadata()["list_tickets"].untrusted_output is True
 
 
-# ==============================================================================
 # CONTROL PLANE EVENTS AND SESSION CHECK (M11)
-# ==============================================================================
 
 
 def _recording_bus():
@@ -266,9 +222,7 @@ def _recording_bus():
         subscribe=subscribe("session"),
         subscribe_workspace=subscribe("workspace"),
         unsubscribe=lambda key, queue: calls.append(("unsubscribe", key)),
-        unsubscribe_workspace=lambda key, queue: calls.append(
-            ("unsubscribe_workspace", key)
-        ),
+        unsubscribe_workspace=lambda key, queue: calls.append(("unsubscribe_workspace", key)),
     )
     return bus, calls
 
@@ -276,15 +230,9 @@ def _recording_bus():
 @pytest.mark.parametrize("scope", ["session", "workspace"])
 async def test_event_stream_scopes(identity_db, login, scope):
     bus, calls = _recording_bus()
-    request = SimpleNamespace(
-        cookies={SESSION_COOKIE: login["token"]},
-        is_disconnected=AsyncMock(return_value=True),
-    )
+    request = SimpleNamespace(cookies={SESSION_COOKIE: login["token"]}, is_disconnected=AsyncMock(return_value=True))
 
-    with (
-        patch("app.core.db.SessionLocal", identity_db),
-        patch("app.api.realtime.event_bus", bus),
-    ):
+    with patch("app.core.db.SessionLocal", identity_db), patch("app.api.realtime.event_bus", bus):
         response = await realtime.get_events_stream(request, scope=scope)
         # Only the first event, the start of the backend (Z4): then the client left.
         assert [chunk async for chunk in response.body_iterator] == [f"data: {realtime.stream_open()}\n\n"]
@@ -301,15 +249,9 @@ async def test_event_stream_scopes(identity_db, login, scope):
 
 async def test_event_stream_requires_a_session(identity_db):
     bus, calls = _recording_bus()
-    request = SimpleNamespace(
-        cookies={},
-        is_disconnected=AsyncMock(return_value=False),
-    )
+    request = SimpleNamespace(cookies={}, is_disconnected=AsyncMock(return_value=False))
 
-    with (
-        patch("app.core.db.SessionLocal", identity_db),
-        patch("app.api.realtime.event_bus", bus),
-    ):
+    with patch("app.core.db.SessionLocal", identity_db), patch("app.api.realtime.event_bus", bus):
         response = await realtime.get_events_stream(request, scope="workspace")
 
     assert response.status_code == 401
@@ -321,18 +263,9 @@ async def test_event_stream_sends_keepalives(monkeypatch):
     queue: asyncio.Queue = asyncio.Queue()
     queue.put_nowait('{"type": "run.state"}')
     released = []
-    request = SimpleNamespace(
-        is_disconnected=AsyncMock(side_effect=[False, False, True]),
-    )
+    request = SimpleNamespace(is_disconnected=AsyncMock(side_effect=[False, False, True]))
 
-    chunks = [
-        chunk
-        async for chunk in realtime.sse_event_generator(
-            queue,
-            request,
-            lambda: released.append(True),
-        )
-    ]
+    chunks = [chunk async for chunk in realtime.sse_event_generator(queue, request, lambda: released.append(True))]
 
     # First the id of this start of the backend (Z4), then the events.
     opened = json.loads(chunks[0].removeprefix("data: "))

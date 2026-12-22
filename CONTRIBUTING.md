@@ -30,7 +30,7 @@ flowchart LR
 
 ## Local checks
 
-The full list, with what each one guards, is in [docs/developers/development.md](docs/developers/development.md). The ones CI runs:
+Use the [code and test map](docs/architecture/inventory.md#find-code-and-tests) to pick a focused suite. The [development guide](docs/developers/development.md#testing) covers the services and fixtures these checks use.
 
 | Area | Command (from the repository root) |
 |---|---|

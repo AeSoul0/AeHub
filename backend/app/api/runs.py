@@ -57,9 +57,7 @@ def _require_admin(principal: Principal) -> None:
         raise HTTPException(status_code=403, detail="Only an administrator can use the global kill switch.")
 
 
-# ==============================================================================
 # KILL SWITCH
-# ==============================================================================
 
 
 @router.post("/{run_id}/cancel", response_model=RunCancelled)
@@ -146,9 +144,7 @@ async def live_runs(principal: Principal = Depends(resolve_principal)) -> Dict[s
     return live_view(principal)
 
 
-# ==============================================================================
 # DASHBOARD
-# ==============================================================================
 
 
 @router.get("/stats", response_model=RunStats)
@@ -158,9 +154,7 @@ async def run_stats(
     return build_stats(principal, days)
 
 
-# ==============================================================================
 # HISTORY
-# ==============================================================================
 
 
 @router.get("", response_model=RunHistory)
@@ -176,9 +170,7 @@ async def list_runs(
     return run_history(principal, days, status, q, subagents, limit, offset)
 
 
-# ==============================================================================
 # SINGLE RUN
-# ==============================================================================
 
 
 @router.get("/{run_id}/events", response_model=RunTimeline)

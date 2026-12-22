@@ -6,7 +6,7 @@
  */
 "use client";
 
-import React, { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { getJson } from "@/lib/api/client";
 import { formatSize, type DocumentFileInfo, type DocumentsView } from "@/lib/api/memory";

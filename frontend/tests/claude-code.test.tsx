@@ -7,7 +7,6 @@
  * claude_code only once it is signed in.
  */
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import ClaudeCodeCard, { type ClaudeCodeStatus } from "@/components/control-plane/ClaudeCodeCard";
@@ -47,7 +46,6 @@ describe("Claude plan", () => {
     it("says Claude Code is missing, with the install page and no Sign in", async () => {
         stubFetch({
             "GET /api/models/claude-code": () => ({
-                status: 200,
                 body: status({ installed: false, version: null }),
             }),
         });
@@ -58,7 +56,7 @@ describe("Claude plan", () => {
         expect(screen.getByRole("link", { name: "How to install it" }).getAttribute("href")).toBe(
             "https://code.claude.com/docs/en/setup"
         );
-        expect(screen.queryByRole("button", { name: "Sign in" })).toBeNull();
+        expect(screen.queryByRole("button", { name: "Continue with Claude" })).toBeNull();
     });
 
     it("shows the command to type when no terminal opens, then sees the sign-in", async () => {
@@ -66,20 +64,18 @@ describe("Claude plan", () => {
         let signedIn = false;
         const fetchMock = stubFetch({
             "GET /api/models/claude-code": () => ({
-                status: 200,
                 body: signedIn
                     ? status({ signed_in: true, auth_method: "claude.ai", plan: true })
                     : status(),
             }),
             "POST /api/models/claude-code/login": () => ({
-                status: 200,
                 body: { opened: false, command: "claude auth login --claudeai" },
             }),
         });
         render(<ClaudeCodeCard onChange={onChange} />);
         expect(await screen.findByText(/installed, but not signed in/)).toBeTruthy();
 
-        fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
+        fireEvent.click(screen.getByRole("button", { name: "Continue with Claude" }));
         expect(await screen.findByText("claude auth login --claudeai")).toBeTruthy();
 
         signedIn = true;
@@ -94,24 +90,22 @@ describe("Claude plan", () => {
         expect(screen.queryByText("claude auth login --claudeai")).toBeNull();
     });
 
-    it("says when a terminal opened for the sign-in", async () => {
+    it("guides the owner to the browser on sign-in", async () => {
         stubFetch({
-            "GET /api/models/claude-code": () => ({ status: 200, body: status() }),
+            "GET /api/models/claude-code": () => ({ body: status() }),
             "POST /api/models/claude-code/login": () => ({
-                status: 200,
                 body: { opened: true, command: "claude auth login --claudeai" },
             }),
         });
         render(<ClaudeCodeCard />);
-        fireEvent.click(await screen.findByRole("button", { name: "Sign in" }));
-        expect(await screen.findByText(/A terminal opened/)).toBeTruthy();
+        fireEvent.click(await screen.findByRole("button", { name: "Continue with Claude" }));
+        expect(await screen.findByText(/in the browser/)).toBeTruthy();
         expect(screen.queryByText("claude auth login --claudeai")).toBeNull();
     });
 
     it("tells an API-key sign-in apart from the plan", async () => {
         stubFetch({
             "GET /api/models/claude-code": () => ({
-                status: 200,
                 body: status({ signed_in: true, auth_method: "api_key", plan: false }),
             }),
         });
@@ -119,13 +113,12 @@ describe("Claude plan", () => {
         expect(
             await screen.findByText(/signed in with api_key, which is billed per token/)
         ).toBeTruthy();
-        expect(screen.getByRole("button", { name: "Sign in" })).toBeTruthy();
+        expect(screen.getByRole("button", { name: "Continue with Claude" })).toBeTruthy();
     });
 
     it("shows the windows Claude Code reported and the limit reached", async () => {
         stubFetch({
             "GET /api/models/claude-code": () => ({
-                status: 200,
                 body: status(
                     { signed_in: true, auth_method: "claude.ai", plan: true },
                     {
@@ -148,18 +141,18 @@ describe("Claude plan", () => {
         expect(await screen.findByText(/5 hours · 42% used · resets in 2 h/)).toBeTruthy();
         expect(screen.getByRole("alert").textContent).toMatch(/Plan limit reached/);
         expect(screen.getByRole("link", { name: "Manage usage" }).getAttribute("href")).toBe(
-            "https://claude.ai/settings/usage"
+            "/control-plane/usage#provider-limits"
         );
     });
 
     it("speaks Italian", async () => {
         chooseLanguage("it");
         stubFetch({
-            "GET /api/models/claude-code": () => ({ status: 200, body: status() }),
+            "GET /api/models/claude-code": () => ({ body: status() }),
         });
         render(<ClaudeCodeCard />);
         expect(await screen.findByText(/non ha fatto l'accesso con un piano Claude/)).toBeTruthy();
-        expect(screen.getByRole("button", { name: "Accedi" })).toBeTruthy();
+        expect(screen.getByRole("button", { name: "Continua con Claude" })).toBeTruthy();
     });
 
     it("offers claude_code and mistral to the roles only once usable", () => {

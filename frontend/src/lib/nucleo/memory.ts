@@ -7,6 +7,7 @@
 
 import type { MemoryKind } from "@/lib/api/memory";
 import { catalog, type Lang } from "@/lib/i18n";
+import { errorMessage } from "@/lib/errors";
 
 export const KIND_TEXT = catalog<Record<MemoryKind, { label: string; help: string }>>(
     "memory.KIND_TEXT",
@@ -77,7 +78,8 @@ const GUARDRAIL = catalog("memory.GUARDRAIL", {
  * A memory or documents error: the backend's own text, already in the
  * language of the interface (Z2). A guardrail refusal gets a plain sentence.
  */
-export function errorText(message: string, lang: Lang = "en"): string {
+export function errorText(error: unknown, lang: Lang = "en"): string {
+    const message = errorMessage(error);
     const refused = /Input rejected|respinto da una protezione|jailbreak|injection/i.test(message);
     return refused ? GUARDRAIL[lang] : message;
 }

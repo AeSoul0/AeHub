@@ -12,38 +12,23 @@ only as "the quota answers", and its refusals.
 from __future__ import annotations
 
 import asyncio
-import json
-import os
-import sys
-from pathlib import Path
-from typing import Any, Dict, List
 
 import pytest
-from pydantic_ai.direct import model_request, model_request_stream
-from pydantic_ai.messages import ModelRequest, ModelResponse, TextPart, ToolReturnPart, UserPromptPart
+from plan_cli import WINDOWS, ask, cli_source, clock_conversation, fake_program, seen, streamed_greeting
+from pydantic_ai.direct import model_request
+from pydantic_ai.messages import TextPart
 from pydantic_ai.models import ModelRequestParameters
 from pydantic_ai.usage import RequestUsage
 
 from app.agent_engine.adapters import gemini_plan as adapter
 from app.llm_config import gemini_plan as plan
 
-WINDOWS = os.name == "nt"
-
 # What the fake does on a turn, by the word in the conversation. The prompt
 # arrives on stdin; the answer is one JSON envelope on stdout (the
 # diagnostics of the program, if any, go to stderr).
-FAKE = r'''
-import json
-import os
-import sys
-import time
-from pathlib import Path
-
-HERE = Path(__file__).resolve().parent
-args = sys.argv[1:]
-if args[:1] == ["--version"]:
-    print("1.6.2 (Antigravity CLI)")
-    sys.exit(0)
+FAKE = cli_source(
+    "1.6.2 (Antigravity CLI)",
+    r"""
 if args[:1] == ["usage"]:
     assert args == ["usage", "--json"]
     print(json.dumps({"status": "SUCCESS", "command": {"name": "usage", "data": {"groups": [
@@ -84,47 +69,24 @@ if "EXIT3" in prompt:
     sys.exit(3)
 envelope("SUCCESS", "Hello from Antigravity.",
          usage={"input_tokens": 12, "output_tokens": 5, "total_tokens": 17})
-'''
-
-
-def fake_program(folder: Path) -> Path:
-    folder.mkdir(parents=True, exist_ok=True)
-    if WINDOWS:
-        script = folder / "fake_agy.py"
-        script.write_text(FAKE, encoding="utf-8")
-        program = folder / "agy.cmd"
-        program.write_text(f'@"{sys.executable}" "{script}" %*\r\n', encoding="utf-8")
-    else:
-        program = folder / "agy"
-        program.write_text(f"#!{sys.executable}\n{FAKE}", encoding="utf-8")
-        program.chmod(0o755)
-    return program
+""",
+)
 
 
 @pytest.fixture
 def fake(tmp_path, monkeypatch):
     plan.reset_for_tests()
-    program = fake_program(tmp_path / "bin")
+    program = fake_program(tmp_path / "bin", "agy", FAKE)
     monkeypatch.setenv(plan.PATH_SETTING, str(program))
     yield tmp_path / "bin"
     plan.reset_for_tests()
-
-
-def seen(folder: Path) -> Dict[str, Any]:
-    return json.loads((folder / "seen.json").read_text(encoding="utf-8"))
-
-
-def ask(text: str, instructions: str = "Be brief.") -> List[Any]:
-    return [ModelRequest(parts=[UserPromptPart(content=text)], instructions=instructions)]
 
 
 def params() -> ModelRequestParameters:
     return ModelRequestParameters(function_tools=[])
 
 
-# ==============================================================================
 # THE PROGRAM, ITS ENVIRONMENT AND ITS SIGN-IN
-# ==============================================================================
 
 
 def test_the_environment_goes_to_agy_untouched(monkeypatch):
@@ -143,7 +105,7 @@ def test_the_program_is_found_by_its_setting_or_not_at_all(tmp_path, monkeypatch
     monkeypatch.setenv("HOME", str(tmp_path))
     monkeypatch.setenv("USERPROFILE", str(tmp_path))
 
-    program = fake_program(tmp_path / "bin")
+    program = fake_program(tmp_path / "bin", "agy", FAKE)
     monkeypatch.setenv(plan.PATH_SETTING, str(program))
     assert plan.cli_path() == str(program)
 
@@ -152,6 +114,14 @@ def test_the_program_is_found_by_its_setting_or_not_at_all(tmp_path, monkeypatch
     assert plan.cli_path() is None
     problem = plan.config_issue(["architect"])
     assert problem is not None and problem[0] == "gemini_plan_missing"
+
+
+def test_only_the_first_report_counts_and_invalid_entries_do_not_use_slots():
+    names = [str(i) for i in range(plan.MAX_WINDOWS + 1)]
+    report = {"windows": [None, {}, *({"model": name, "percent": 5} for name in names)]}
+    assert [row["name"] for row in plan.windows_of(report)] == names[:-1]
+    assert plan.windows_of(dict(report, models=[])) == []
+    assert plan.windows_of(dict(report, command={})) == []
 
 
 async def test_the_check_sees_the_quota_without_starting_a_conversation(fake):
@@ -221,13 +191,10 @@ async def test_a_missing_program_is_not_installed(tmp_path, monkeypatch):
     monkeypatch.setenv(plan.PATH_SETTING, str(tmp_path / "agy"))
     status = await plan.check(refresh=True)
     assert (status["installed"], status["signed_in"], status["error"]) == (False, False, None)
-    # No sign-in command of its own: the owner signs in inside `agy`.
-    assert plan.login_command() == "agy"
+    assert plan.login_command() == "agy login"
 
 
-# ==============================================================================
 # A TURN
-# ==============================================================================
 
 
 async def test_a_turn_answers_with_the_plan_and_counts_its_tokens(fake):
@@ -250,18 +217,7 @@ async def test_a_turn_answers_with_the_plan_and_counts_its_tokens(fake):
     assert given["prompt"].startswith("Be brief.")
     assert "[user]\nSay hello." in given["prompt"]
 
-    pieces: List[str] = []
-    async with model_request_stream(model, ask("Say hello."), model_request_parameters=params()) as stream:
-        async for event in stream:
-            started = getattr(event, "part", None)
-            delta = getattr(getattr(event, "delta", None), "content_delta", None)
-            if type(event).__name__ == "PartStartEvent" and isinstance(started, TextPart):
-                pieces.append(started.content)
-            elif delta:
-                pieces.append(delta)
-        final = stream.get()
-    assert "".join(pieces) == "Hello from Antigravity."
-    assert isinstance(final, ModelResponse)
+    assert await streamed_greeting(model, params()) == "Hello from Antigravity."
 
 
 async def test_a_named_model_is_this_turn_s_model_only(fake):
@@ -272,12 +228,7 @@ async def test_a_named_model_is_this_turn_s_model_only(fake):
 
 
 async def test_the_conversation_is_written_out_as_one_prompt():
-    messages = [
-        ModelRequest(parts=[UserPromptPart(content=["What time is it?"])]),
-        ModelResponse(parts=[TextPart(content="Let me look.")]),
-        ModelRequest(parts=[ToolReturnPart("read_clock", {"time": "10:00"}, "c1")]),
-    ]
-    prompt = adapter.prompt_of(messages)
+    prompt = adapter.prompt_of(clock_conversation())
     assert "[user]\nWhat time is it?" in prompt
     assert "[you]\nLet me look." in prompt
     assert "[result of tool read_clock, call c1]" in prompt
@@ -285,8 +236,7 @@ async def test_the_conversation_is_written_out_as_one_prompt():
 
 
 @pytest.mark.parametrize(
-    "word,kind",
-    [("SIGNED_OUT", "signed_out"), ("LIMIT", "limit"), ("NO_RESULT", "error"), ("EXIT3", "limit")],
+    "word,kind", [("SIGNED_OUT", "signed_out"), ("LIMIT", "limit"), ("NO_RESULT", "error"), ("EXIT3", "limit")]
 )
 async def test_a_refused_turn_says_why(fake, word, kind):
     model = adapter.build_model("default", timeout=30)

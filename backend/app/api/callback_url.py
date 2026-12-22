@@ -14,9 +14,22 @@ import os
 from typing import Optional
 
 from fastapi import HTTPException, Request
-from fastapi.responses import HTMLResponse
+from fastapi.responses import HTMLResponse, RedirectResponse
 
-from app.core.security import is_host_allowed
+from app.core.security import is_host_allowed, is_origin_allowed
+
+LOOPBACK_HOSTS = {"127.0.0.1", "localhost", "::1", "[::1]"}
+
+
+def return_origin(request: Request, fallback: str) -> str:
+    """Only allow sign-in redirects to a known frontend (ADR-064)."""
+    origin = (request.headers.get("origin") or fallback or "").rstrip("/")
+    if not origin.startswith(("http://", "https://")):
+        raise HTTPException(status_code=422, detail="The page's origin is missing.")
+    # After the sign-in the browser goes back only to one of our pages (ADR-064).
+    if not is_origin_allowed(origin):
+        raise HTTPException(status_code=403, detail="That page is not an origin of ÆHub (AEHUB_ALLOWED_ORIGINS).")
+    return origin
 
 
 def callback_url(request: Request, path: str, setting: str, service: str) -> str:
@@ -38,6 +51,28 @@ def callback_url(request: Request, path: str, setting: str, service: str) -> str
     return f"{scheme}://{host}{path}"
 
 
+def _page(service: str, first: str, second: str, status: int = 200) -> HTMLResponse:
+    return HTMLResponse(
+        f"<!doctype html><meta charset='utf-8'><title>ÆHub · {html.escape(service)}</title>"
+        "<body style='background:#030714;color:#dce6ff;font-family:system-ui;padding:40px'>"
+        f"<p>{html.escape(first)}</p><p>{html.escape(second)}</p></body>",
+        status_code=status,
+    )
+
+
+def sign_in_error(service: str, message: str) -> HTMLResponse:
+    en, it = ("Settings", "IMPOSTAZIONI") if service == "ChatGPT" else (f"Tools → {service}", f"STRUMENTI → {service}")
+    return _page(service, message, f"Go back to ÆHub → {en}. · Torna su ÆHub → {it}.", 400)
+
+
+def sign_in_result(service: str, return_to: str, outcome: str) -> HTMLResponse | RedirectResponse:
+    """Only 'refused' means sign-in failed. A connected account may lack plan usage."""
+    separator = "&" if "?" in return_to else "?"
+    return desktop_done(service, outcome != "refused") or RedirectResponse(
+        f"{return_to}{separator}{service.lower()}={outcome}", status_code=303
+    )
+
+
 _DONE = {
     True: ("Done: ÆHub is connected.", "Fatto: ÆHub è collegato."),
     False: ("Nothing was connected.", "Non è stato collegato nulla."),
@@ -57,13 +92,11 @@ def desktop_done(service: str, connected: bool) -> Optional[HTMLResponse]:
     if os.getenv("ENVIRONMENT") != "desktop":
         return None
     english, italian = _DONE[connected]
-    name = html.escape(service)
-    return HTMLResponse(
-        f"<!doctype html><meta charset='utf-8'><title>ÆHub · {name}</title>"
-        "<body style='background:#030714;color:#dce6ff;font-family:system-ui;padding:40px'>"
-        f"<p>{name}: {english} You can close this page and go back to the ÆHub window.</p>"
-        f"<p>{name}: {italian} Puoi chiudere questa pagina e tornare alla finestra di ÆHub.</p></body>"
+    return _page(
+        service,
+        f"{service}: {english} You can close this page and go back to the ÆHub window.",
+        f"{service}: {italian} Puoi chiudere questa pagina e tornare alla finestra di ÆHub.",
     )
 
 
-__all__ = ["callback_url", "desktop_done"]
+__all__ = ["LOOPBACK_HOSTS", "return_origin", "callback_url", "desktop_done", "sign_in_error", "sign_in_result"]

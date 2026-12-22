@@ -13,7 +13,6 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import axe from "axe-core";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import React from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import SetupPage from "@/app/control-plane/setup/page";
@@ -26,13 +25,7 @@ import { chooseLanguage, type Lang } from "@/lib/i18n";
 
 import { installEventSource, stubFetch, providers } from "./helpers";
 
-vi.mock("next/link", () => ({
-    default: ({ href, children, ...rest }: { href: string; children: React.ReactNode }) => (
-        <a href={href} {...rest}>
-            {children}
-        </a>
-    ),
-}));
+vi.mock("next/link", () => import("./TestLink"));
 
 /** The violations axe finds, as "rule: what" lines (empty when there are none). */
 async function violations(root: Element): Promise<string[]> {
@@ -107,17 +100,14 @@ function settingsView(): SettingsView {
 }
 
 const NUCLEO_ROUTES = {
-    "GET /api/approvals": () => ({ status: 200, body: [] }),
+    "GET /api/approvals": () => ({ body: [] }),
     "GET /api/runs/stats": () => ({
-        status: 200,
         body: { budget: { month_spent: 0.4, monthly_budget: 30 } },
     }),
     "GET /api/runs/live": () => ({
-        status: 200,
         body: { halted: false, halt_reason: null, limits: {}, runs: [] },
     }),
     "GET /api/conversations": () => ({
-        status: 200,
         body: {
             total: 1,
             conversations: [
@@ -151,7 +141,7 @@ describe.each<Lang>(["it", "en"])("accessibility (%s)", (lang) => {
     });
 
     it("each step of the first start", async () => {
-        stubFetch({ "GET /api/settings": () => ({ status: 200, body: settingsView() }) });
+        stubFetch({ "GET /api/settings": () => ({ body: settingsView() }) });
         const { container } = render(<SetupPage />);
         const steps = await screen.findAllByRole("button", { name: /^\d\. / });
         expect(steps).toHaveLength(3);
@@ -164,7 +154,6 @@ describe.each<Lang>(["it", "en"])("accessibility (%s)", (lang) => {
     it("Google, the trash with an item, and the login", async () => {
         stubFetch({
             "GET /api/google": () => ({
-                status: 200,
                 body: {
                     client_configured: false,
                     connected: false,
@@ -177,7 +166,6 @@ describe.each<Lang>(["it", "en"])("accessibility (%s)", (lang) => {
                 },
             }),
             "GET /api/tools/trash": () => ({
-                status: 200,
                 body: {
                     days: 30,
                     items: [

@@ -9,9 +9,8 @@
  */
 "use client";
 
-import React from "react";
-
 import styles from "@/components/control-plane/control.module.css";
+import { MeterRow } from "@/components/control-plane/RunMeters";
 import runsStyles from "@/components/control-plane/runs.module.css";
 import Card from "@/components/ui/Card";
 import { catalog, useText } from "@/lib/i18n";
@@ -76,60 +75,44 @@ export default function RunsEfficiency({ stats }: { stats: RunStats }) {
                         className={`${runsStyles.meters} ${runsStyles.long}`}
                         data-testid="efficiency"
                     >
-                        <li data-level="ok">
-                            <span>{t.cache}</span>
-                            <span className={runsStyles.bar} aria-hidden="true">
-                                <i style={{ width: percent(Math.min(1, e.cache_hit_ratio)) }} />
-                            </span>
-                            <span className={runsStyles.meterText}>
-                                {percent(e.cache_hit_ratio)} · {t.saved(usd(e.cache_saved))}
-                            </span>
-                        </li>
-                        <li data-level={level(e.peak_context_fill)}>
-                            <span>{t.context}</span>
-                            <span className={runsStyles.bar} aria-hidden="true">
-                                <i
-                                    style={{ width: percent(Math.min(1, e.average_context_fill)) }}
-                                />
-                            </span>
-                            <span className={runsStyles.meterText}>
-                                {t.contextDetail(
-                                    percent(e.average_context_fill),
-                                    percent(e.peak_context_fill),
-                                    e.runs_measured
-                                )}
-                            </span>
-                        </li>
+                        <MeterRow
+                            label={t.cache}
+                            width={percent(Math.min(1, e.cache_hit_ratio))}
+                            level="ok"
+                        >
+                            {percent(e.cache_hit_ratio)} · {t.saved(usd(e.cache_saved))}
+                        </MeterRow>
+                        <MeterRow
+                            label={t.context}
+                            width={percent(Math.min(1, e.average_context_fill))}
+                            level={level(e.peak_context_fill)}
+                        >
+                            {t.contextDetail(
+                                percent(e.average_context_fill),
+                                percent(e.peak_context_fill),
+                                e.runs_measured
+                            )}
+                        </MeterRow>
                         {e.short_runs + e.long_runs > 0 && (
-                            <li
-                                data-level={
+                            <MeterRow
+                                label={t.firstTry}
+                                width={percent(e.long_runs ? e.long_first_try : e.short_first_try)}
+                                level={
                                     e.long_runs > 0 && e.long_first_try < e.short_first_try - 0.2
                                         ? "warn"
                                         : "ok"
                                 }
                                 data-testid="first-try"
                             >
-                                <span>{t.firstTry}</span>
-                                <span className={runsStyles.bar} aria-hidden="true">
-                                    <i
-                                        style={{
-                                            width: percent(
-                                                e.long_runs ? e.long_first_try : e.short_first_try
-                                            ),
-                                        }}
-                                    />
-                                </span>
-                                <span className={runsStyles.meterText}>
-                                    {t.firstTryDetail(
-                                        percent(e.short_first_try),
-                                        e.short_runs,
-                                        percent(e.long_first_try),
-                                        e.long_runs
-                                    )}
-                                    {" · "}
-                                    {t.terse(e.terse_style)}
-                                </span>
-                            </li>
+                                {t.firstTryDetail(
+                                    percent(e.short_first_try),
+                                    e.short_runs,
+                                    percent(e.long_first_try),
+                                    e.long_runs
+                                )}
+                                {" · "}
+                                {t.terse(e.terse_style)}
+                            </MeterRow>
                         )}
                     </ul>
                 )}

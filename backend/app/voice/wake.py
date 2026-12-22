@@ -26,6 +26,8 @@ import threading
 from pathlib import Path
 from typing import Dict, Optional
 
+from app.core.checksum import file_sha256
+
 logger = logging.getLogger(__name__)
 
 RELEASE = "https://github.com/dscripka/openWakeWord/releases/download/v0.5.1"
@@ -111,14 +113,6 @@ def wake_state() -> Dict[str, object]:
     return {"word": word, "label": LABELS.get(word, ""), "threshold": wake_threshold()}
 
 
-def _sha256(path: Path) -> str:
-    digest = hashlib.sha256()
-    with open(path, "rb") as handle:
-        for block in iter(lambda: handle.read(1 << 20), b""):
-            digest.update(block)
-    return digest.hexdigest()
-
-
 def _fetch(url: str) -> bytes:
     import httpx
 
@@ -139,7 +133,7 @@ def model_path(name: str) -> Path:
     `name` is a feature model or a wake word.
     """
     if name == "aurora_gen2":
-        if not AURORA_GEN2_MODEL.is_file() or _sha256(AURORA_GEN2_MODEL) != AURORA_GEN2_SHA256:
+        if not AURORA_GEN2_MODEL.is_file() or file_sha256(AURORA_GEN2_MODEL) != AURORA_GEN2_SHA256:
             raise WakeModelUnavailable("The bundled Aurora Gen 2 model is missing or damaged.")
         return AURORA_GEN2_MODEL
 
@@ -159,7 +153,7 @@ def model_path(name: str) -> Path:
 
     path = wake_dir() / pinned["file"]
     with _lock:
-        if path.is_file() and _sha256(path) == pinned["sha256"]:
+        if path.is_file() and file_sha256(path) == pinned["sha256"]:
             return path
 
         data = _fetch(f"{RELEASE}/{pinned['file']}")

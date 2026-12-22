@@ -49,9 +49,7 @@ from app.core.public_errors import failure_detail
 from app.voice.engines import VoiceUnavailable
 from app.voice.pipeline import MAX_AUDIO_BYTES, AudioTooLarge, transcribe_audio
 
-# ==============================================================================
 # APPLICATION CONFIGURATION
-# ==============================================================================
 
 
 load_dotenv()
@@ -67,9 +65,7 @@ def _checked_mode(mode: Any) -> str:
     return chosen
 
 
-# ==============================================================================
 # VOICE ENDPOINT
-# ==============================================================================
 
 
 @router.post("/listen", response_model=CommandReply, response_model_exclude_none=True)
@@ -152,9 +148,7 @@ async def process_orchestration_voice(
     return {"heard": transcript, **reply}
 
 
-# ==============================================================================
 # TEXT / MULTIMODAL ENDPOINT
-# ==============================================================================
 
 
 @router.post("/ask", response_model=CommandReply, response_model_exclude_none=True)
@@ -235,9 +229,7 @@ async def process_orchestration_text(
         raise HTTPException(status_code=500, detail=failure_detail("Text node failure", exc)) from exc
 
 
-# ==============================================================================
 # STEERING A RUNNING COMMAND
-# ==============================================================================
 
 
 @router.post("/steer", response_model=SteerReply)

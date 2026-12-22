@@ -6,7 +6,6 @@
  * chosen voice speaks another language.
  */
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import React from "react";
 import { describe, expect, it, vi } from "vitest";
 
 import SettingsPage from "@/app/control-plane/settings/page";
@@ -18,15 +17,10 @@ import type { SettingField, SettingsView } from "@/lib/api/settings";
 import { applyInterface, chooseLanguage, useLanguage, type InterfaceState } from "@/lib/i18n";
 import { piperLanguage, previewText } from "@/lib/nucleo/voice";
 
-import { FakeEventSource, installEventSource, stubFetch, providers } from "./helpers";
+import { FakeEventSource, installEventSource, stubFetch } from "./helpers";
+import { configuredSettings, piperStatus } from "./settingsFixtures";
 
-vi.mock("next/link", () => ({
-    default: ({ href, children, ...rest }: { href: string; children: React.ReactNode }) => (
-        <a href={href} {...rest}>
-            {children}
-        </a>
-    ),
-}));
+vi.mock("next/link", () => import("./TestLink"));
 
 function setting(
     name: string,
@@ -48,28 +42,12 @@ function setting(
 
 function settingsView(values: Record<string, string> = {}): SettingsView {
     return {
+        ...configuredSettings("2026-11-25T10:00:00Z"),
         settings: [
             setting("AEHUB_UI_LANGUAGE", values.AEHUB_UI_LANGUAGE ?? "en"),
             setting("AEHUB_VOICE_LANGUAGE_WARNING", values.AEHUB_VOICE_LANGUAGE_WARNING ?? "on"),
         ],
-        secrets: [],
-        issues: [],
-        models: [],
-        roles: {
-            architect: { chain: ["openai:gpt-5.5"], custom: false },
-            research: { chain: ["openai:gpt-5.5"], custom: false },
-            critic: { chain: ["openai:critic"], custom: false },
-            fast_worker: { chain: ["openai:gpt-5.5"], custom: false },
-            triage: { chain: ["openai:gpt-5.5"], custom: false },
-        },
-        providers: providers({
-            openai: { key: true, needs_key: true },
-            openrouter: { key: false, needs_key: true },
-        }),
-        workspace: { path: "/w", exists: true },
-        ready: true,
-        onboarding: { completed: true, completed_at: "2026-11-25T10:00:00Z" },
-    } as SettingsView;
+    };
 }
 
 function state(
@@ -96,7 +74,7 @@ function state(
 const MODEL_LISTS = Object.fromEntries(
     ["openai", "openrouter", "local"].map((provider) => [
         `GET /api/settings/provider-models/${provider}`,
-        () => ({ status: 200, body: { provider, models: [] } }),
+        () => ({ body: { provider, models: [] } }),
     ])
 );
 
@@ -125,11 +103,11 @@ describe("the interface language", () => {
         let current = settingsView();
         const fetchMock = stubFetch({
             ...MODEL_LISTS,
-            "GET /api/desktop": () => ({ status: 200, body: { desktop: false, keyring: false } }),
-            "GET /api/settings": () => ({ status: 200, body: current }),
+            "GET /api/desktop": () => ({ body: { desktop: false, keyring: false } }),
+            "GET /api/settings": () => ({ body: current }),
             "PUT /api/settings": () => {
                 current = settingsView({ AEHUB_UI_LANGUAGE: "it" });
-                return { status: 200, body: current };
+                return { body: current };
             },
         });
 
@@ -159,12 +137,11 @@ describe("the interface language", () => {
     it("turns the voice notice back on from Settings", async () => {
         const fetchMock = stubFetch({
             ...MODEL_LISTS,
-            "GET /api/desktop": () => ({ status: 200, body: { desktop: false, keyring: false } }),
+            "GET /api/desktop": () => ({ body: { desktop: false, keyring: false } }),
             "GET /api/settings": () => ({
-                status: 200,
                 body: settingsView({ AEHUB_VOICE_LANGUAGE_WARNING: "off" }),
             }),
-            "PUT /api/settings": () => ({ status: 200, body: settingsView() }),
+            "PUT /api/settings": () => ({ body: settingsView() }),
         });
 
         render(<SettingsPage />);
@@ -186,7 +163,6 @@ describe("the interface language", () => {
         installEventSource();
         stubFetch({
             "GET /api/interface": () => ({
-                status: 200,
                 body: state({ language: "it" }, { language: "it" }),
             }),
         });
@@ -230,7 +206,7 @@ describe("the voice language notice", () => {
 
     it("says what differs, closes with OK and comes back on the next visit", async () => {
         installEventSource();
-        stubFetch({ "GET /api/interface": () => ({ status: 200, body: state() }) });
+        stubFetch({ "GET /api/interface": () => ({ body: state() }) });
 
         const first = render(<InterfaceProvider />);
 
@@ -255,8 +231,8 @@ describe("the voice language notice", () => {
     it("turns itself off with Don't show this again", async () => {
         installEventSource();
         const fetchMock = stubFetch({
-            "GET /api/interface": () => ({ status: 200, body: state() }),
-            "PUT /api/settings": () => ({ status: 200, body: {} }),
+            "GET /api/interface": () => ({ body: state() }),
+            "PUT /api/settings": () => ({ body: {} }),
         });
 
         render(<InterfaceProvider />);
@@ -275,7 +251,6 @@ describe("the voice language notice", () => {
         installEventSource();
         stubFetch({
             "GET /api/interface": () => ({
-                status: 200,
                 body: state({ language: "it" }, { language: "en", name: "en_US-lessac-medium" }),
             }),
         });
@@ -304,7 +279,6 @@ describe("the voice keeps its own language", () => {
         applyInterface(state());
         stubFetch({
             "GET /api/settings": () => ({
-                status: 200,
                 body: {
                     ...settingsView(),
                     settings: [
@@ -318,24 +292,11 @@ describe("the voice keeps its own language", () => {
                 },
             }),
             "GET /api/voice/piper/voices": () => ({ status: 502, body: { detail: "offline" } }),
-            "GET /api/voice/piper/install": () => ({ status: 200, body: { state: "idle" } }),
+            "GET /api/voice/piper/install": () => ({ body: { state: "idle" } }),
             "GET /api/voice": () => ({
-                status: 200,
-                body: {
-                    enabled: true,
-                    missing: [],
-                    stt: { model: "base", language: "it" },
-                    tts: {
-                        engine: "piper",
-                        piper_voice: "it_IT-paola-medium",
-                        elevenlabs_voice: "",
-                        elevenlabs_key: false,
-                        max_cloud_chars: 2500,
-                    },
-                    downloaded: { whisper: [], piper: [] },
-                },
+                body: piperStatus(),
             }),
-            "GET /api/desktop": () => ({ status: 200, body: { desktop: false, keyring: false } }),
+            "GET /api/desktop": () => ({ body: { desktop: false, keyring: false } }),
         });
 
         render(<VoicePage />);
@@ -354,13 +315,11 @@ describe("the Nucleo in English", () => {
         installEventSource();
         chooseLanguage("en");
         stubFetch({
-            "GET /api/approvals": () => ({ status: 200, body: [] }),
+            "GET /api/approvals": () => ({ body: [] }),
             "GET /api/runs/stats": () => ({
-                status: 200,
                 body: { budget: { month_spent: 0, monthly_budget: 30 } },
             }),
             "GET /api/runs/live": () => ({
-                status: 200,
                 body: { halted: false, runs: [], limits: null },
             }),
         });

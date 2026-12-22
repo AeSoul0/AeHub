@@ -7,6 +7,7 @@
  * (the first command sent in the Nucleo, or the button on APPROVAZIONI);
  * browsers ignore a request that does not come from a click.
  */
+import { readLocal, writeLocal } from "@/lib/storage";
 
 export type NotifyState = "granted" | "default" | "denied" | "unsupported";
 
@@ -24,11 +25,7 @@ export async function askNotifyPermission(): Promise<NotifyState> {
     if (notifyState() !== "default") {
         return notifyState();
     }
-    try {
-        window.localStorage.setItem(ASKED_KEY, "1");
-    } catch {
-        // Storage refused: the question may come again on the next command.
-    }
+    writeLocal(ASKED_KEY, "1");
     try {
         return (await window.Notification.requestPermission()) as NotifyState;
     } catch {
@@ -38,15 +35,8 @@ export async function askNotifyPermission(): Promise<NotifyState> {
 
 /** Ask once, on the first command sent from the Nucleo; later only from APPROVAZIONI. */
 export function askNotifyPermissionOnce(): void {
-    if (notifyState() !== "default") {
+    if (notifyState() !== "default" || readLocal(ASKED_KEY)) {
         return;
-    }
-    try {
-        if (window.localStorage.getItem(ASKED_KEY)) {
-            return;
-        }
-    } catch {
-        // No storage: ask, the browser remembers the answer anyway.
     }
     void askNotifyPermission();
 }

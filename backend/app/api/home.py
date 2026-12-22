@@ -28,10 +28,10 @@ from typing import Any, Dict, List, Literal, Optional
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
+from app.api.guards import require_admin
 from app.api.shapes import Shape
 from app.core.messages import translate
 from app.core.security import Principal, resolve_principal
-from app.domain.models.identity import RoleEnum
 from app.home import mqtt
 from app.home.devices import (
     DEVICE_TYPES,
@@ -47,6 +47,7 @@ from app.home.devices import (
 from app.home.store import activity, load_devices, record_command, record_reading, save_devices, stored_devices
 
 router = APIRouter(prefix="/api/home", tags=["home"])
+_ADMIN_ONLY = "Only an admin can control the home."
 
 HOME_TOOLS = ("home_list_devices", "home_set_light", "home_lock", "home_unlock")
 SESSION_ID = "control-plane"
@@ -158,11 +159,6 @@ class BrokerCheck(Shape):
     error: Optional[str]
 
 
-def _require_admin(principal: Principal) -> None:
-    if principal.role != RoleEnum.ADMIN:
-        raise HTTPException(status_code=403, detail="Only an admin can control the home.")
-
-
 def _device(device_id: str) -> Device:
     try:
         devices = load_devices()
@@ -234,7 +230,7 @@ async def home_status(principal: Principal = Depends(resolve_principal)) -> Dict
 async def update_devices(body: DevicesIn, principal: Principal = Depends(resolve_principal)) -> Dict[str, Any]:
     from app.core.db import SessionLocal
 
-    _require_admin(principal)
+    require_admin(principal, _ADMIN_ONLY)
 
     entries = [device.model_dump(exclude_none=True) for device in body.devices]
 
@@ -253,7 +249,7 @@ async def command(device_id: str, body: Command, principal: Principal = Depends(
     from app.contracts.errors import ApprovalRequiredError
     from app.runtime.direct_tool import needs_approval, run_tool, tool_spec
 
-    _require_admin(principal)
+    require_admin(principal, _ADMIN_ONLY)
 
     device = _device(device_id)
     device_type, tool_name = ACTIONS[body.action]
@@ -314,7 +310,7 @@ async def command(device_id: str, body: Command, principal: Principal = Depends(
 
 @router.post("/devices/{device_id}/state", response_model=DeviceRead)
 async def read_state(device_id: str, principal: Principal = Depends(resolve_principal)) -> Dict[str, Any]:
-    _require_admin(principal)
+    require_admin(principal, _ADMIN_ONLY)
 
     device = _device(device_id)
     request = state_request(device)
@@ -342,7 +338,7 @@ async def read_state(device_id: str, principal: Principal = Depends(resolve_prin
 
 @router.post("/broker/check", response_model=BrokerCheck)
 async def check_broker(principal: Principal = Depends(resolve_principal)) -> Dict[str, Any]:
-    _require_admin(principal)
+    require_admin(principal, _ADMIN_ONLY)
 
     try:
         await asyncio.to_thread(mqtt.check_broker)

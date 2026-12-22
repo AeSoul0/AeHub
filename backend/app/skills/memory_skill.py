@@ -13,15 +13,13 @@ from __future__ import annotations
 
 import contextvars
 from dataclasses import dataclass
-from typing import Any, Callable, Dict, List, Optional
+from typing import Dict, List, Optional
 
 from app.memory.store import MemoryKind, MemoryStore
 
-from .base import BaseSkill, RiskLevel, SkillMetadata, ToolMetadata
+from .base import BaseSkill, BuiltinSkill, RiskLevel, SkillMetadata, ToolMetadata, object_schema, tool_map
 
-# ==============================================================================
 # TRUSTED EXECUTION CONTEXT
-# ==============================================================================
 
 
 @dataclass(frozen=True)
@@ -160,9 +158,7 @@ def _save(content: str, kind: MemoryKind, label: str, tool: str, replaces: str =
     return f"{label} memory saved{suffix}: {content}"
 
 
-# ==============================================================================
 # NATIVE MEMORY TOOLS
-# ==============================================================================
 
 
 def save_semantic_memory(fact: str, replaces: str = "") -> str:
@@ -192,12 +188,36 @@ def save_user_preference(preference: str, replaces: str = "") -> str:
     return _save(preference, MemoryKind.PREFERENCE, "Preference", "save_user_preference", replaces)
 
 
-# ==============================================================================
 # SKILL DEFINITION
-# ==============================================================================
 
 
-class MemorySkill(BaseSkill):
+def _memory_tool(name: str, description: str, examples: List[str], field: str) -> ToolMetadata:
+    """Each write gets its own schema, including the optional replacement."""
+    return ToolMetadata(
+        name=name,
+        description=description,
+        examples=examples,
+        risk_level=RiskLevel.LOW,
+        permissions_required=["memory:write"],
+        input_schema=object_schema(
+            {
+                field: {"type": "string", "minLength": 1},
+                "replaces": {
+                    "type": "string",
+                    "maxLength": 2000,
+                    "description": 'Only after a reply that similar memories exist: the text of the one this makes out of date, or "none" to keep both.',
+                },
+            },
+            [field],
+        ),
+        output_schema={"type": "string"},
+        max_output=2000,
+        idempotent=False,
+        audit_policy="standard",
+    )
+
+
+class MemorySkill(BuiltinSkill):
     """
     Native A.U.R.O.R.A. memory skill.
 
@@ -205,33 +225,21 @@ class MemorySkill(BaseSkill):
     metadata. Runtime identity is never inferred from a global default.
     """
 
-    @property
-    def metadata(self) -> SkillMetadata:
-        """
-        Return public metadata describing this skill.
-        """
-        return SkillMetadata(
-            name="memory",
-            description=(
-                "Allows A.U.R.O.R.A. to persist facts, rules and user preferences that are recalled in later sessions."
-            ),
-            version="1.1.0",
-        )
-
-    @property
-    def tools(self) -> List[Callable[..., Any]]:
-        """
-        Return the native executable tools exposed by this skill.
-        """
-        return [save_semantic_memory, save_procedural_memory, save_user_preference]
+    _definition = SkillMetadata(
+        name="memory",
+        description="Allows A.U.R.O.R.A. to persist facts, rules and user preferences that are recalled in later sessions.",
+        version="1.1.0",
+    )
+    _fixed_tools = (save_semantic_memory, save_procedural_memory, save_user_preference)
 
     def get_tool_metadata(self) -> Dict[str, ToolMetadata]:
         """
         Return security and runtime metadata for each exposed tool.
         """
-        return {
-            "save_semantic_memory": ToolMetadata(
+        return tool_map(
+            _memory_tool(
                 name="save_semantic_memory",
+                description="Stores an authenticated semantic memory.",
                 examples=[
                     "ricorda",
                     "ricordati",
@@ -250,29 +258,11 @@ class MemorySkill(BaseSkill):
                     "changed",
                     "no longer",
                 ],
-                description="Stores an authenticated semantic memory.",
-                risk_level=RiskLevel.LOW,
-                permissions_required=["memory:write"],
-                input_schema={
-                    "type": "object",
-                    "properties": {
-                        "fact": {"type": "string", "minLength": 1},
-                        "replaces": {
-                            "type": "string",
-                            "maxLength": 2000,
-                            "description": 'Only after a reply that similar memories exist: the text of the one this makes out of date, or "none" to keep both.',
-                        },
-                    },
-                    "required": ["fact"],
-                    "additionalProperties": False,
-                },
-                output_schema={"type": "string"},
-                max_output=2000,
-                idempotent=False,
-                audit_policy="standard",
+                field="fact",
             ),
-            "save_procedural_memory": ToolMetadata(
+            _memory_tool(
                 name="save_procedural_memory",
+                description="Stores an authenticated procedural memory.",
                 examples=[
                     "ricorda come si fa",
                     "procedura",
@@ -282,29 +272,11 @@ class MemorySkill(BaseSkill):
                     "steps",
                     "workflow",
                 ],
-                description="Stores an authenticated procedural memory.",
-                risk_level=RiskLevel.LOW,
-                permissions_required=["memory:write"],
-                input_schema={
-                    "type": "object",
-                    "properties": {
-                        "rule": {"type": "string", "minLength": 1},
-                        "replaces": {
-                            "type": "string",
-                            "maxLength": 2000,
-                            "description": 'Only after a reply that similar memories exist: the text of the one this makes out of date, or "none" to keep both.',
-                        },
-                    },
-                    "required": ["rule"],
-                    "additionalProperties": False,
-                },
-                output_schema={"type": "string"},
-                max_output=2000,
-                idempotent=False,
-                audit_policy="standard",
+                field="rule",
             ),
-            "save_user_preference": ToolMetadata(
+            _memory_tool(
                 name="save_user_preference",
+                description="Stores a durable preference of the user.",
                 examples=[
                     "d'ora in poi",
                     "preferisco",
@@ -316,28 +288,9 @@ class MemorySkill(BaseSkill):
                     "answer me in",
                     "always",
                 ],
-                description="Stores a durable preference of the user.",
-                risk_level=RiskLevel.LOW,
-                permissions_required=["memory:write"],
-                input_schema={
-                    "type": "object",
-                    "properties": {
-                        "preference": {"type": "string", "minLength": 1},
-                        "replaces": {
-                            "type": "string",
-                            "maxLength": 2000,
-                            "description": 'Only after a reply that similar memories exist: the text of the one this makes out of date, or "none" to keep both.',
-                        },
-                    },
-                    "required": ["preference"],
-                    "additionalProperties": False,
-                },
-                output_schema={"type": "string"},
-                max_output=2000,
-                idempotent=False,
-                audit_policy="standard",
+                field="preference",
             ),
-        }
+        )
 
 
 def get_skill() -> BaseSkill:

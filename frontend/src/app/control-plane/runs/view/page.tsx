@@ -14,7 +14,7 @@
 
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import React, { Suspense, useCallback, useEffect, useState } from "react";
+import { Suspense, useCallback, useState } from "react";
 
 import LiveBadge from "@/components/control-plane/LiveBadge";
 import RunDetailView from "@/components/control-plane/RunDetailView";
@@ -26,6 +26,8 @@ import { ApiError, getJson, postJson } from "@/lib/api/client";
 import { useLiveRefresh } from "@/lib/api/events";
 import { catalog, useText } from "@/lib/i18n";
 import type { Schemas } from "@/lib/api/types";
+import { errorMessage } from "@/lib/errors";
+import { useDeferredLoad } from "@/lib/useDeferredLoad";
 
 const TEXT = catalog("control-plane.runs.view.page.TEXT", {
     en: {
@@ -77,7 +79,7 @@ function RunView() {
             if (err instanceof ApiError && err.status === 404) {
                 setMissing(true);
             } else {
-                setError(err instanceof Error ? err.message : String(err));
+                setError(errorMessage(err));
             }
         }
     }, [runId]);
@@ -88,17 +90,14 @@ function RunView() {
         (event) => event.data.run_id === runId || event.data.parent_run_id === runId
     );
 
-    useEffect(() => {
-        const first = setTimeout(refresh, 0);
-        return () => clearTimeout(first);
-    }, [refresh]);
+    useDeferredLoad(refresh);
 
     const cancel = async () => {
         try {
             await postJson(`/api/runs/${encodeURIComponent(runId)}/cancel`, {});
             await refresh();
         } catch (err) {
-            setError(err instanceof Error ? err.message : String(err));
+            setError(errorMessage(err));
         }
     };
 

@@ -4,6 +4,7 @@
 command to the first word read back, measured by the Nucleo and kept with
 the command timings against its promise of 2 s.
 """
+
 from __future__ import annotations
 
 import pytest

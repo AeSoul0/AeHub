@@ -61,9 +61,7 @@ class OAuthFailed(Exception):
     """The sign-in did not complete."""
 
 
-# ==============================================================================
 # WHERE THE TOKENS LIVE
-# ==============================================================================
 
 
 def _normalized(server_url: str) -> str:
@@ -169,9 +167,7 @@ class SecretTokenStorage:
         _save(self._server_url, document)
 
 
-# ==============================================================================
 # THE PROVIDER OF A CONNECTION
-# ==============================================================================
 
 
 def application_type(redirect_uri: str) -> str:
@@ -341,9 +337,7 @@ def needs_login(exc: BaseException) -> bool:
     return False
 
 
-# ==============================================================================
 # THE SIGN-IN
-# ==============================================================================
 
 
 @dataclass

@@ -19,7 +19,7 @@ import json
 import logging
 import threading
 from collections.abc import Awaitable, Callable
-from typing import Any, BinaryIO
+from typing import IO, Any
 
 logger = logging.getLogger(__name__)
 
@@ -64,8 +64,8 @@ class Connection:
 
     def __init__(
         self,
-        reader: BinaryIO,
-        writer: BinaryIO,
+        reader: IO[bytes],
+        writer: IO[bytes],
         on_request: RequestHandler,
         on_notification: NotificationHandler,
         max_line_bytes: int = MAX_LINE_BYTES,

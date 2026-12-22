@@ -29,12 +29,26 @@ from types import SimpleNamespace
 from typing import Any, Callable, Dict, Iterator, List, Optional, Self, TypeVar
 
 import httpx
+import pytest
+from catalog_servers import catalog_environment
+from desktop_export import EXPORT as EXPORT
 
 BACKEND = Path(__file__).resolve().parents[2] / "backend"
-EXPORT = BACKEND.parent / "frontend" / "out"
 WORKER = "desk-worker"
 # The Nucleo with the agent switch on (ADR-117): the commands typed in the page go to the agents.
 AGENT_ON = "try { localStorage.setItem('aehub.nucleo.agent', 'on'); } catch (e) {}"
+
+# Shared menu order. Individual journeys add the run detail, setup or guide.
+CONTROL_PAGES = (
+    "/control-plane/memory/",
+    "/control-plane/documents/",
+    "/control-plane/home/",
+    "/control-plane/tools/",
+    "/control-plane/skills/",
+    "/control-plane/security/",
+    "/control-plane/voice/",
+    "/control-plane/settings/",
+)
 CRITIC = "desk-critic"
 STARTUP_SECONDS = 180
 COMMAND = "Run echo hello in the sandbox shell."
@@ -58,7 +72,9 @@ def has_pgvector(bin_dir: Path) -> bool:
     candidates = [bin_dir.parent / "share" / "extension"]
 
     if pg_config.is_file():
-        share = subprocess.run([str(pg_config), "--sharedir"], capture_output=True, text=True, check=False).stdout.strip()
+        share = subprocess.run(
+            [str(pg_config), "--sharedir"], capture_output=True, text=True, check=False
+        ).stdout.strip()
         if share:
             candidates.append(Path(share) / "extension")
 
@@ -86,9 +102,24 @@ def browser_ready() -> bool:
 BROWSER_REASON = "browser smoke: AEHUB_BROWSER_SMOKE=1, the static export and Playwright's Chromium"
 
 
-# ==============================================================================
+def requires_engine() -> pytest.MarkDecorator:
+    """Fail collection in required CI jobs, otherwise skip when pgvector is absent."""
+    return pytest.mark.skipif(not AVAILABLE, reason=require_or_skip_reason())
+
+
+def window_sizes(*, tall: bool = False) -> pytest.MarkDecorator:
+    """Exercise Italian on a narrow screen and English on a desktop."""
+    sizes = [(360, 800), (1280, 900)] if tall else [(360, 740), (1280, 860)]
+    return pytest.mark.parametrize(
+        ("language", "size"), [("it", sizes[0]), ("en", sizes[1])], ids=["italian-narrow", "english"]
+    )
+
+
+def requires_browser() -> pytest.MarkDecorator:
+    return pytest.mark.skipif(not browser_ready(), reason=BROWSER_REASON)
+
+
 # FAKE MODEL AND KEYRING
-# ==============================================================================
 
 
 class FakeModelServer:
@@ -151,10 +182,7 @@ class FakeModelServer:
                 {
                     "id": "call_shell_1",
                     "type": "function",
-                    "function": {
-                        "name": "execute_shell_script",
-                        "arguments": json.dumps({"command": "echo hello"}),
-                    },
+                    "function": {"name": "execute_shell_script", "arguments": json.dumps({"command": "echo hello"})},
                 }
             ]
 
@@ -176,7 +204,7 @@ class FakeModelServer:
         self.server.server_close()
 
 
-FAKE_LAUNCHER = '''
+FAKE_LAUNCHER = """
 import json
 from pathlib import Path
 
@@ -211,12 +239,10 @@ def open_store():
 def ensure_login_key(store):
     if not store.get("AEHUB_SECRET_KEY"):
         store.set("AEHUB_SECRET_KEY", "desktop-test-login-key")
-'''
+"""
 
 
-# ==============================================================================
 # THE ENGINE
-# ==============================================================================
 
 
 def sidecar_env(root: Path, model_url: str) -> Dict[str, str]:
@@ -274,7 +300,12 @@ def pg_ctl_status(data_dir: Path) -> bool:
     """True while a Postgres server runs on the data folder's cluster."""
     assert PG_BIN is not None
     status = subprocess.run(
-        [str(PG_BIN / ("pg_ctl.exe" if sys.platform == "win32" else "pg_ctl")), "status", "-D", str(data_dir / "pgdata")],
+        [
+            str(PG_BIN / ("pg_ctl.exe" if sys.platform == "win32" else "pg_ctl")),
+            "status",
+            "-D",
+            str(data_dir / "pgdata"),
+        ],
         check=False,
         capture_output=True,
         text=True,
@@ -342,9 +373,12 @@ class Engine:
                 [
                     sys.executable,
                     str(BACKEND / "desktop.py"),
-                    "--data-dir", str(self.data_dir),
-                    "--pg-bin", str(PG_BIN),
-                    "--frontend-dir", str(self.frontend),
+                    "--data-dir",
+                    str(self.data_dir),
+                    "--pg-bin",
+                    str(PG_BIN),
+                    "--frontend-dir",
+                    str(self.frontend),
                 ],
                 stdin=subprocess.PIPE,
                 stdout=subprocess.PIPE,
@@ -423,8 +457,8 @@ def running_sidecar(tmp_path: Path, frontend: Path) -> Iterator[SimpleNamespace]
     The real sidecar from an empty data folder, the fake model behind it.
     On exit stdin is closed, as the window does; `app.process` is then done.
     """
-    with FakeModelServer() as model:
-        engine = Engine(tmp_path, model, frontend)
+    with FakeModelServer() as model, catalog_environment(tmp_path) as env:
+        engine = Engine(tmp_path, model, frontend, env=env)
         try:
             engine.start()
             process = engine.process
@@ -442,12 +476,13 @@ def running_sidecar(tmp_path: Path, frontend: Path) -> Iterator[SimpleNamespace]
             engine.close()
 
 
-# ==============================================================================
 # WHAT A PERSON DOES
-# ==============================================================================
 
 
-def configure_models(put: Callable[[str, Dict[str, Any]], Any], post: Callable[[str], Any]) -> None:
+PutSettings = Callable[[str, Dict[str, Any]], Any]
+
+
+def configure_models(put: PutSettings, post: Callable[[str], Any]) -> None:
     """
     Onboarding as the setup page sends it: local models, prices, budget.
     """
@@ -468,6 +503,39 @@ def configure_models(put: Callable[[str, Dict[str, Any]], Any], post: Callable[[
     )
     assert configured["ready"] is True, configured["issues"]
     assert post("/api/settings/onboarding")["onboarding"]["completed"] is True
+
+
+def onboard_client(client: httpx.Client) -> PutSettings:
+    """Finish setup through the API and keep the same session for later changes."""
+
+    def put(path: str, body: Dict[str, Any]) -> Any:
+        return client.put(path, json=body).json()
+
+    configure_models(put, lambda path: client.post(path).json())
+    return put
+
+
+def onboard_page(page: Any, engine: Engine) -> PutSettings:
+    """Use the browser session created by the single-use desktop launch URL."""
+    page.goto(engine.launch_url)
+    page.wait_for_url(f"{engine.origin}/control-plane**")
+    return configure_browser(page.context, engine.origin)
+
+
+def configure_browser(context: Any, origin: str) -> PutSettings:
+    """Set up models in an already authenticated browser context."""
+    request = context.request
+
+    def put(path: str, body: Dict[str, Any]) -> Any:
+        return request.put(f"{origin}{path}", data=body).json()
+
+    configure_models(put, lambda path: request.post(f"{origin}{path}").json())
+    return put
+
+
+def set_language(context: Any, engine: Engine, language: str) -> None:
+    response = context.request.put(f"{engine.origin}/api/settings", data={"values": {"AEHUB_UI_LANGUAGE": language}})
+    assert response.ok, response.text()
 
 
 def finished(client: httpx.Client, run_id: str) -> Optional[Dict[str, Any]]:

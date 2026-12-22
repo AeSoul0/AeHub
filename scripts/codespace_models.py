@@ -56,8 +56,7 @@ def _get(url: str, headers: Dict[str, str]) -> Any:
 def anthropic_models(key: str) -> Dict[str, str]:
     """sonnet/haiku/opus -> the model id: the known ones if listed, else the newest of the family."""
     payload = _get(
-        "https://api.anthropic.com/v1/models?limit=1000",
-        {"x-api-key": key, "anthropic-version": "2023-06-01"},
+        "https://api.anthropic.com/v1/models?limit=1000", {"x-api-key": key, "anthropic-version": "2023-06-01"}
     )
     listed = [item for item in payload.get("data", []) if isinstance(item, dict) and item.get("id")]
     ids = {item["id"] for item in listed}
@@ -81,10 +80,7 @@ _GEMINI = re.compile(r"^gemini-(\d+(?:\.\d+)?)-(pro|flash|flash-lite)$")
 
 def gemini_models(key: str) -> Dict[str, str]:
     """pro/flash/flash-lite -> the newest stable model that generates content."""
-    payload = _get(
-        "https://generativelanguage.googleapis.com/v1beta/models?pageSize=1000",
-        {"x-goog-api-key": key},
-    )
+    payload = _get("https://generativelanguage.googleapis.com/v1beta/models?pageSize=1000", {"x-goog-api-key": key})
     best: Dict[str, tuple] = {}
     names = set()
     for item in payload.get("models", []):

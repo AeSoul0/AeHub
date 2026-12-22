@@ -9,7 +9,7 @@
  */
 "use client";
 
-import React, { Suspense, lazy, useCallback, useEffect, useState } from "react";
+import { Suspense, lazy, useCallback, useEffect, useState } from "react";
 
 import styles from "@/components/control-plane/control.module.css";
 import GuideSidebar from "@/components/control-plane/guide/GuideSidebar";
@@ -19,6 +19,8 @@ import { Empty, Loading, LoadError } from "@/components/ui/LoadState";
 import { getJson } from "@/lib/api/client";
 import type { Schemas } from "@/lib/api/types";
 import { useText } from "@/lib/i18n";
+import { errorMessage } from "@/lib/errors";
+import { useDeferredLoad } from "@/lib/useDeferredLoad";
 
 // The Markdown renderer loads with the first page shown: the GUIDE's first
 // load stays inside the JavaScript budget (Z9).
@@ -28,10 +30,6 @@ type ManualIndex = Schemas["ManualIndex"];
 type ManualPage = Schemas["ManualPage"];
 
 const FIRST_PAGE = "user/guide.md";
-
-function messageOf(failure: unknown): string {
-    return failure instanceof Error ? failure.message : String(failure);
-}
 
 /** The page and heading the address names. */
 function fromAddress(): { path: string; anchor: string } {
@@ -68,14 +66,11 @@ export default function GuidePage() {
             const first = read.pages.find((entry) => entry.path === FIRST_PAGE) ?? read.pages[0];
             setWanted(asked.path ? asked : first ? { path: first.path, anchor: "" } : null);
         } catch (failure) {
-            setIndexError(messageOf(failure));
+            setIndexError(errorMessage(failure));
         }
     }, []);
 
-    useEffect(() => {
-        const timer = setTimeout(() => void loadIndex(), 0);
-        return () => clearTimeout(timer);
-    }, [loadIndex]);
+    useDeferredLoad(loadIndex);
 
     useEffect(() => {
         const back = () => setWanted(fromAddress());
@@ -99,7 +94,7 @@ export default function GuidePage() {
             .catch((failure) => {
                 if (alive) {
                     setPage(null);
-                    setPageError(messageOf(failure));
+                    setPageError(errorMessage(failure));
                 }
             });
         return () => {

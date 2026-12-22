@@ -27,9 +27,7 @@ from app.domain.models.runtime_state import AgentRun as DbAgentRun
 from app.runtime.audit_chain import verify_audit_chain
 from app.skills.base import BaseSkill, RiskLevel, SkillMetadata, ToolMetadata
 
-# ==============================================================================
 # TEST DOUBLES
-# ==============================================================================
 
 
 class CapitalsSkill(BaseSkill):
@@ -73,9 +71,7 @@ class CapitalsSkill(BaseSkill):
         }
 
 
-# ==============================================================================
 # FIXTURES
-# ==============================================================================
 
 
 @pytest.fixture
@@ -98,9 +94,7 @@ def principal() -> Principal:
     )
 
 
-# ==============================================================================
 # END-TO-END LOOP
-# ==============================================================================
 
 
 async def test_task_tool_observation_accept_is_persisted(

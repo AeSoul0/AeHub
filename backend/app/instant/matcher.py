@@ -336,6 +336,38 @@ def _trim(words: Sequence[str], kind: str) -> str:
     return " ".join(words[start:end])
 
 
+def _open_target(
+    rest: Sequence[str],
+    language: str,
+    allow_folder: bool,
+    apps: Iterable[str],
+    installed: Optional[Callable[[str], Optional[str]]],
+    installed_choices: Optional[Callable[[str], Sequence[str]]],
+) -> Optional[InstantCommand]:
+    """Prefer the owner's apps and folders before querying the installed app index."""
+    app = _find(rest, "app", _names((name, name) for name in apps))
+    if app:
+        return InstantCommand("open_app", {"app": app}, "open_app", app, language)
+    if allow_folder:
+        folder = _find(rest, "folder", {normalize(name): name for name in FOLDERS})
+        if folder:
+            return InstantCommand("open_folder", {"folder": folder}, "open_folder", folder, language)
+
+    phrase = _trim(rest, "app")
+    if not phrase:
+        return None
+    found = installed(phrase) if installed is not None else None
+    if found:
+        return InstantCommand("open_installed_app", {"app": found}, "open_app", found, language)
+    if installed_choices is None:
+        return None
+    choices = [str(choice) for choice in installed_choices(phrase) if str(choice)][:4]
+    if not choices:
+        return None
+    reply = "clarify_app_one" if len(choices) == 1 else "clarify_app"
+    return InstantCommand("clarify_installed_app", {"apps": choices}, reply, ", ".join(choices), language)
+
+
 def match(
     text: str,
     apps: Iterable[str] = (),
@@ -344,14 +376,7 @@ def match(
     installed: Optional[Callable[[str], Optional[str]]] = None,
     installed_choices: Optional[Callable[[str], Sequence[str]]] = None,
 ) -> Optional[InstantCommand]:
-    """
-    The instant command this sentence is, or None for the engine.
-
-    apps: the names in AEHUB_APPS; lights and locks: (id, name) of the
-    declared home devices; installed: the name of the app installed on this
-    computer that some words name, or None (ADR-093). Tried last, after the
-    owner's own list and the folders.
-    """
+    """Match one complete sentence, leaving unknown or compound requests to the engine."""
     sentence = _strip(normalize(text))
     words = sentence.split()
     if not words:
@@ -366,28 +391,17 @@ def match(
     if any(word in {"e", "ed", "poi", "and", "then"} for word in words[1:]):
         return None
 
-    lights, locks = list(lights), list(locks)
-    names = {
-        "app": _names((name, name) for name in apps),
-        "folder": {normalize(name): name for name in FOLDERS},
-        "light": _names(lights),
-        "lock": _names(locks),
-    }
-    display = {ident: name or ident for ident, name in lights + locks}
-
-    verb_matched = False
     for language, verb, kind, on in _VERBS:
         verb_words = verb.split()
-        rest = words[len(verb_words) :]
         # "turn the kitchen light on": the particle comes last.
-        if verb.startswith(("turn ", "switch ")) and words[:1] == verb_words[:1] and words[-1:] == verb_words[1:]:
+        if verb.startswith(("turn ", "switch ")) and words[0] == verb_words[0] and words[-1] == verb_words[1]:
             rest = words[1:-1]
-        elif words[: len(verb_words)] != verb_words:
+        elif words[: len(verb_words)] == verb_words:
+            rest = words[len(verb_words) :]
+        else:
             continue
         if not rest:
             continue
-        verb_matched = True
-
         if kind == "close":
             # "chiudi Spotify": asked to confirm first (runner); "close -f" is the engine's, with its approval.
             phrase = _trim(rest, "app")
@@ -396,45 +410,21 @@ def match(
             shown = _reminder_text(text, phrase)  # the owner's own spelling, "Spotify", when it can be found
             return InstantCommand("confirm_close_app", {"app": shown}, "confirm_close", shown, language)
         if kind in ("app", "app_or_folder"):
-            app = _find(rest, "app", names["app"])
-            if app:
-                return InstantCommand("open_app", {"app": app}, "open_app", app, language)
-        if kind == "app_or_folder":
-            folder = _find(rest, "folder", names["folder"])
-            if folder:
-                return InstantCommand("open_folder", {"folder": folder}, "open_folder", folder, language)
-        if kind in ("app", "app_or_folder"):
-            phrase = _trim(rest, "app")
-            if phrase and installed is not None:
-                found = installed(phrase)
-                if found:
-                    return InstantCommand("open_installed_app", {"app": found}, "open_app", found, language)
-            if phrase and installed_choices is not None:
-                choices = [str(choice) for choice in installed_choices(phrase) if str(choice)]
-                if choices:
-                    reply = "clarify_app_one" if len(choices) == 1 else "clarify_app"
-                    return InstantCommand(
-                        "clarify_installed_app", {"apps": choices[:4]}, reply, ", ".join(choices[:4]), language
-                    )
-        if kind == "light":
-            light = _find(rest, "light", names["light"])
-            if light:
-                reply = "light_on" if on else "light_off"
-                return InstantCommand("home_set_light", {"device": light, "on": on}, reply, display[light], language)
-        if kind == "lock":
-            lock = _find(rest, "lock", names["lock"])
-            if lock:
-                return InstantCommand("home_lock", {"device": lock}, "locked", display[lock], language)
-        if kind != "lock":
-            return None
-        break
+            return _open_target(rest, language, kind == "app_or_folder", apps, installed, installed_choices)
 
-    if verb_matched:
-        # Only fall through to hybrid system commands when a lock verb missed a door ("blocca il mio schermo").
-        candidate = _natural_control(text, words)
-        if candidate is not None and candidate.tool == "lock_screen":
-            return candidate
-        return None
+        # Only device commands need a home index. Preserve the display name for shared IDs.
+        lights, locks = list(lights), list(locks)
+        device = _find(rest, kind, _names(lights if kind == "light" else locks))
+        if device:
+            display = {ident: name or ident for ident, name in lights + locks}
+            if kind == "lock":
+                return InstantCommand("home_lock", {"device": device}, "locked", display[device], language)
+            reply = "light_on" if on else "light_off"
+            return InstantCommand("home_set_light", {"device": device, "on": on}, reply, display[device], language)
+
+        # A lock verb can also mean "lock my screen". Never fall through to an unrelated action.
+        fallback = _natural_control(text, words) if kind == "lock" else None
+        return fallback if fallback and fallback.tool == "lock_screen" else None
 
     return _natural_control(text, words)
 

@@ -3,7 +3,6 @@
  * @description Tests of Memoria and Documenti: memory helpers, CitedText and MemoryList.
  */
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import React from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import DocumentsPage from "@/app/control-plane/documents/page";
@@ -120,7 +119,6 @@ describe("CitedText", () => {
     it("opens the passage a citation points to", async () => {
         stubFetch({
             "GET /api/documents/passage": () => ({
-                status: 200,
                 body: {
                     path: "notes/garden.md",
                     locator: "L1-3",
@@ -226,21 +224,19 @@ const MEMORY_VIEW: MemoryView = {
 describe("Memoria", () => {
     it("shows the memory, adds one, recomputes vectors and forgets the untrusted ones", async () => {
         const fetchMock = stubFetch({
-            "GET /api/settings": () => ({ status: 200, body: settingsBody() }),
+            "GET /api/settings": () => ({ body: settingsBody() }),
             "PUT /api/settings": () => ({
-                status: 200,
                 body: settingsBody({ AEHUB_MEMORY_ENABLED: "off" }),
             }),
-            "GET /api/memory": () => ({ status: 200, body: MEMORY_VIEW }),
+            "GET /api/memory": () => ({ body: MEMORY_VIEW }),
             "POST /api/memory": () => ({
                 status: 201,
                 body: { stored: 1, content: "x", kind: "rule" },
             }),
             "POST /api/memory/reembed": () => ({
-                status: 200,
                 body: { memories: 2, documents: 5 },
             }),
-            "DELETE /api/memory": () => ({ status: 200, body: { deleted: 1 } }),
+            "DELETE /api/memory": () => ({ body: { deleted: 1 } }),
         });
 
         render(<MemoryPage />);
@@ -284,10 +280,9 @@ describe("Memoria", () => {
 
     it("turns the memory off and changes the embedder", async () => {
         const fetchMock = stubFetch({
-            "GET /api/settings": () => ({ status: 200, body: settingsBody() }),
-            "PUT /api/settings": () => ({ status: 200, body: settingsBody() }),
+            "GET /api/settings": () => ({ body: settingsBody() }),
+            "PUT /api/settings": () => ({ body: settingsBody() }),
             "GET /api/memory": () => ({
-                status: 200,
                 body: { ...MEMORY_VIEW, status: { ...MEMORY_VIEW.status, stale_vectors: 0 } },
             }),
         });
@@ -361,16 +356,14 @@ const IDLE = {
 describe("Documenti", () => {
     it("syncs, uploads, searches and saves the size limit", async () => {
         const fetchMock = stubFetch({
-            "GET /api/settings": () => ({ status: 200, body: settingsBody() }),
+            "GET /api/settings": () => ({ body: settingsBody() }),
             "PUT /api/settings": () => ({
-                status: 200,
                 body: settingsBody({ AEHUB_DOCUMENTS_MAX_FILE_MB: "10" }),
             }),
-            "GET /api/documents": () => ({ status: 200, body: DOCUMENTS }),
-            "GET /api/documents/index": () => ({ status: 200, body: IDLE }),
+            "GET /api/documents": () => ({ body: DOCUMENTS }),
+            "GET /api/documents/index": () => ({ body: IDLE }),
             // A small folder: the job is over by the time it answers.
             "POST /api/documents/index": () => ({
-                status: 200,
                 body: {
                     ...IDLE,
                     state: "done",
@@ -392,7 +385,6 @@ describe("Documenti", () => {
                 },
             }),
             "POST /api/documents/upload": () => ({
-                status: 200,
                 body: {
                     path: "plan.md",
                     sync: {
@@ -409,7 +401,6 @@ describe("Documenti", () => {
                 },
             }),
             "GET /api/documents/search": () => ({
-                status: 200,
                 body: {
                     hits: [
                         {
@@ -474,13 +465,13 @@ describe("Documenti", () => {
     it("turns OCR on and warns when Tesseract is missing", async () => {
         let ocr = { enabled: false, available: false };
         const fetchMock = stubFetch({
-            "GET /api/settings": () => ({ status: 200, body: settingsBody() }),
+            "GET /api/settings": () => ({ body: settingsBody() }),
             "PUT /api/settings": () => {
                 ocr = { enabled: true, available: false };
-                return { status: 200, body: settingsBody({ AEHUB_DOCUMENTS_OCR: "on" }) };
+                return { body: settingsBody({ AEHUB_DOCUMENTS_OCR: "on" }) };
             },
-            "GET /api/documents": () => ({ status: 200, body: { ...DOCUMENTS, ocr } }),
-            "GET /api/documents/index": () => ({ status: 200, body: IDLE }),
+            "GET /api/documents": () => ({ body: { ...DOCUMENTS, ocr } }),
+            "GET /api/documents/index": () => ({ body: IDLE }),
         });
 
         render(<DocumentsPage />);
@@ -501,8 +492,8 @@ describe("Documenti", () => {
 
     it("shows why an upload is refused, as the backend says it", async () => {
         stubFetch({
-            "GET /api/settings": () => ({ status: 200, body: settingsBody() }),
-            "GET /api/documents": () => ({ status: 200, body: DOCUMENTS }),
+            "GET /api/settings": () => ({ body: settingsBody() }),
+            "GET /api/documents": () => ({ body: DOCUMENTS }),
             "POST /api/documents/upload": () => ({
                 status: 409,
                 body: {

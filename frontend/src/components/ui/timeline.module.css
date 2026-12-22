@@ -1,0 +1,22 @@
+/**
+ * @file frontend/src/components/ui/timeline.module.css
+ * @description Run event colors shared by the conversation and the control plane.
+ */
+.timeline li[data-k="model"],
+.timeline li[data-k="tool"],
+.timeline li[data-k="subagent"] {
+    --k: var(--ice);
+}
+.timeline li[data-k="approval"] {
+    --k: var(--amber);
+}
+.timeline li[data-k="run"] {
+    --k: var(--ink);
+}
+.timeline li[data-k="deny"] {
+    --k: var(--danger);
+}
+/* The Critic's verdicts (F8). */
+.timeline li[data-k="critic"] {
+    --k: var(--ok);
+}

@@ -16,7 +16,7 @@
  */
 "use client";
 
-import React, { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 
 import styles from "@/components/control-plane/control.module.css";
 import { APPROVAL_EVENTS, useApprovalNotices } from "@/components/interface/ApprovalNotifier";
@@ -37,6 +37,7 @@ import {
     catalog,
     type InterfaceState,
 } from "@/lib/i18n";
+import { errorMessage } from "@/lib/errors";
 
 const DISMISSED_KEY = "aehub.voice-notice-dismissed";
 
@@ -110,7 +111,7 @@ export function VoiceLanguageNotice() {
                 await putJson("/api/settings", { values: { AEHUB_VOICE_LANGUAGE_WARNING: "off" } });
                 chooseVoiceWarning(false);
             } catch (err) {
-                setError(`${t.failed}${err instanceof Error ? err.message : String(err)}`);
+                setError(`${t.failed}${errorMessage(err)}`);
                 return;
             }
         }

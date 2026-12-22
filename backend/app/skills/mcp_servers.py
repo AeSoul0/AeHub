@@ -46,9 +46,7 @@ _NAME_UNSAFE = re.compile(r"[^a-z0-9_]+")
 _GENERIC_LABELS = {"mcp", "api", "www", "server", "servers", "app"}
 
 
-# ==============================================================================
 # ALLOWLIST
-# ==============================================================================
 
 
 def _normalize_server_url(url: str) -> str:
@@ -104,9 +102,7 @@ def transport_problem(server_url: str) -> Optional[str]:
     return "Only https, or http to this computer (localhost)."
 
 
-# ==============================================================================
 # NAMES
-# ==============================================================================
 
 
 def server_name(server_url: str) -> str:
@@ -136,9 +132,7 @@ def tool_name(server: str, remote_name: str) -> str:
     return f"mcp_{server}_{remote}"[:MAX_TOOL_NAME]
 
 
-# ==============================================================================
 # TOKENS
-# ==============================================================================
 
 
 def server_tokens() -> Dict[str, str]:
@@ -178,9 +172,7 @@ def token_for(server_url: str) -> Optional[str]:
     return server_tokens().get(urlsplit(server_url.strip()).netloc.lower())
 
 
-# ==============================================================================
 # RISK
-# ==============================================================================
 
 
 RISK_ORDER = {RiskLevel.LOW: 0, RiskLevel.MEDIUM: 1, RiskLevel.HIGH: 2}

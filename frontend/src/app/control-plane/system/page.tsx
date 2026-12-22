@@ -12,7 +12,7 @@
  */
 "use client";
 
-import React, { useCallback, useEffect, useState } from "react";
+import { useCallback, useState } from "react";
 
 import CommandTimings from "@/components/control-plane/CommandTimings";
 import styles from "@/components/control-plane/control.module.css";
@@ -36,6 +36,7 @@ import { Loading, LoadError } from "@/components/ui/LoadState";
 import { getJson } from "@/lib/api/client";
 import type { SystemView } from "@/lib/api/system";
 import { useText } from "@/lib/i18n";
+import { useDeferredLoad } from "@/lib/useDeferredLoad";
 
 export default function SystemPage() {
     const t = useText(TEXT);
@@ -51,10 +52,7 @@ export default function SystemPage() {
         }
     }, []);
 
-    useEffect(() => {
-        const first = setTimeout(() => void load(), 0);
-        return () => clearTimeout(first);
-    }, [load]);
+    useDeferredLoad(load);
 
     return (
         <main className={styles.page}>

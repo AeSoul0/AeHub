@@ -25,46 +25,25 @@ the engine needs PostgreSQL with pgvector, like the experience suite.
 from __future__ import annotations
 
 import json
-import os
-import sys
-from pathlib import Path
-from typing import Any, Callable, Dict, List
+from typing import Any, Dict, List
 
-import pytest
-
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-from desktop_harness import (  # noqa: E402 - the folder is put on the path above
-    AGENT_ON,
-    AVAILABLE,
-    BROWSER_REASON,
-    CRITIC,
-    EXPORT,
-    WORKER,
-    Engine,
-    FakeModelServer,
-    browser_ready,
-    configure_models,
-    pg_ctl_status,
-    require_or_skip_reason,
-    running_engine,
-    wait_for,
-)
+import desktop_harness as harness
+from desktop_browser import browser_page, screenshot
 
 OTHER = "desk-other"
 SMALL = "desk-small"
 # What the small model can read: far less than the chains' local window.
 SMALL_WINDOW = 4_000
-SHOTS = Path(os.environ.get("AEHUB_SCREENSHOTS", "")) if os.environ.get("AEHUB_SCREENSHOTS") else None
 
 
-class TalkingModel(FakeModelServer):
+class TalkingModel(harness.FakeModelServer):
     """Every model answers in words, saying who it is; the Critic accepts."""
 
     long = False
 
     def answer(self, body: Dict[str, Any]) -> Dict[str, Any]:
         reply = super().answer(body)
-        if body["model"] != CRITIC:
+        if body["model"] != harness.CRITIC:
             text = f"{body['model']} answers number {len(self.requests)}."
             if self.long:
                 # A long answer: the conversation grows past a small window.
@@ -75,17 +54,19 @@ class TalkingModel(FakeModelServer):
     def workers(self, words: str = "") -> List[Dict[str, Any]]:
         """The answering models' requests (not the Critic's) carrying these words."""
         return [
-            body for body in list(self.requests) if body["model"] != CRITIC and words in json.dumps(body["messages"])
+            body
+            for body in list(self.requests)
+            if body["model"] != harness.CRITIC and words in json.dumps(body["messages"])
         ]
 
 
-def _chains(put: Callable[[str, Dict[str, Any]], Any], post: Callable[[str], Any]) -> None:
-    """Onboarding, then two models in every implementer's chain."""
-    configure_models(put, post)
+def _chains(put: harness.PutSettings) -> None:
+    """Use two models in every implementer's chain after onboarding."""
     roles: Dict[str, List[str]] = {
-        role: [f"local:{WORKER}", f"local:{OTHER}"] for role in ("architect", "research", "fast_worker", "triage")
+        role: [f"local:{harness.WORKER}", f"local:{OTHER}"]
+        for role in ("architect", "research", "fast_worker", "triage")
     }
-    roles["critic"] = [f"local:{CRITIC}"]
+    roles["critic"] = [f"local:{harness.CRITIC}"]
     price = {"input": 1.0, "output": 2.0}
     configured = put(
         "/api/settings",
@@ -93,7 +74,7 @@ def _chains(put: Callable[[str, Dict[str, Any]], Any], post: Callable[[str], Any
             "values": {
                 "AEHUB_MODEL_ROLES": json.dumps(roles),
                 "AEHUB_MODEL_PRICES": json.dumps(
-                    {WORKER: price, OTHER: price, SMALL: price, CRITIC: {"input": 0.5, "output": 1.0}}
+                    {harness.WORKER: price, OTHER: price, SMALL: price, harness.CRITIC: {"input": 0.5, "output": 1.0}}
                 ),
             }
         },
@@ -101,17 +82,15 @@ def _chains(put: Callable[[str, Dict[str, Any]], Any], post: Callable[[str], Any
     assert configured["ready"] is True, configured["issues"]
 
 
-# ==============================================================================
 # 1. THROUGH THE API
-# ==============================================================================
 
 
-@pytest.mark.skipif(not AVAILABLE, reason=require_or_skip_reason())
+@harness.requires_engine()
 def test_the_chosen_model_answers_and_a_smaller_one_gets_the_conversation_cut_to_its_window(tmp_path):
     with TalkingModel() as model:
-        engine = Engine(tmp_path, model, EXPORT)
-        with running_engine(engine), engine.client() as client:
-            _chains(lambda path, body: client.put(path, json=body).json(), lambda path: client.post(path).json())
+        engine = harness.Engine(tmp_path, model, harness.EXPORT)
+        with harness.running_engine(engine), engine.client() as client:
+            _chains(harness.onboard_client(client))
 
             def ask(text: str, chosen: str = "") -> Any:
                 return client.post(
@@ -121,14 +100,14 @@ def test_the_chosen_model_answers_and_a_smaller_one_gets_the_conversation_cut_to
             # Refused before anything runs: the Critic's model, an unknown
             # provider, no model after the provider, on /ask and on /listen.
             before = len(model.requests)
-            for wrong in (f"local:{CRITIC}", "nowhere:some-model", "local:", "  :  "):
+            for wrong in (f"local:{harness.CRITIC}", "nowhere:some-model", "local:", "  :  "):
                 refused = ask("Hello", wrong)
                 assert refused.status_code == 422, (wrong, refused.text)
-            critic = ask("Hello", f"local:{CRITIC}").json()["detail"]
+            critic = ask("Hello", f"local:{harness.CRITIC}").json()["detail"]
             assert "Critic" in json.dumps(critic), critic
             listened = client.post(
                 "/api/orchestrator/listen",
-                data={"model": f"local:{CRITIC}"},
+                data={"model": f"local:{harness.CRITIC}"},
                 files={"audio": ("voice.webm", b"\x1a\x45\xdf\xa3", "audio/webm")},
             )
             assert listened.status_code == 422, listened.text
@@ -139,7 +118,7 @@ def test_the_chosen_model_answers_and_a_smaller_one_gets_the_conversation_cut_to
             for number in range(3):
                 answered = ask(f"Plan day {number} of the trip.")
                 assert answered.status_code == 200, answered.text
-            assert all(body["model"] == WORKER for body in model.workers("Plan day"))
+            assert all(body["model"] == harness.WORKER for body in model.workers("Plan day"))
 
             # The second model of the chain, chosen: it answers first.
             asked = len(model.workers())
@@ -150,7 +129,9 @@ def test_the_chosen_model_answers_and_a_smaller_one_gets_the_conversation_cut_to
 
             # A model with a smaller window, not in any chain: the conversation
             # is cut to what it reads; the new message goes whole.
-            windowed = client.put("/api/settings", json={"values": {"AEHUB_MODEL_CONTEXT": json.dumps({SMALL: SMALL_WINDOW})}})
+            windowed = client.put(
+                "/api/settings", json={"values": {"AEHUB_MODEL_CONTEXT": json.dumps({SMALL: SMALL_WINDOW})}}
+            )
             assert windowed.status_code == 200, windowed.text
             message = "Now the restaurants: " + " ".join(f"wish{index}" for index in range(600))
             answered = ask(message, f"local:{SMALL}")
@@ -166,14 +147,15 @@ def test_the_chosen_model_answers_and_a_smaller_one_gets_the_conversation_cut_to
 
             # The conversation says which model wrote each answer.
             turns = client.get("/api/conversations/trip").json()["turns"]
-            assert [turn["model"] for turn in turns] == [f"local:{WORKER}"] * 3 + [f"local:{OTHER}", f"local:{SMALL}"]
+            assert [turn["model"] for turn in turns] == [f"local:{harness.WORKER}"] * 3 + [
+                f"local:{OTHER}",
+                f"local:{SMALL}",
+            ]
 
-    wait_for(lambda: not pg_ctl_status(engine.data_dir) or None, 30, "Postgres to stop")
+    harness.wait_for(lambda: not harness.pg_ctl_status(engine.data_dir) or None, 30, "Postgres to stop")
 
 
-# ==============================================================================
 # 2. IN THE PAGE
-# ==============================================================================
 
 
 TEXT = {
@@ -181,90 +163,54 @@ TEXT = {
         "command": "Command",
         "picker": "Model for the next messages",
         "switched": f"Model changed: from Automatic (by role) to local:{OTHER}.",
-        "before": f"Model changed here: from local:{WORKER} to local:{OTHER}.",
+        "before": f"Model changed here: from local:{harness.WORKER} to local:{OTHER}.",
         "history": "HISTORY",
     },
     "it": {
         "command": "Comando",
         "picker": "Modello per i prossimi messaggi",
         "switched": f"Modello cambiato: da Automatico (per ruolo) a local:{OTHER}.",
-        "before": f"Qui il modello è cambiato: da local:{WORKER} a local:{OTHER}.",
+        "before": f"Qui il modello è cambiato: da local:{harness.WORKER} a local:{OTHER}.",
         "history": "CRONOLOGIA",
     },
 }
 
 
-def _launch(playwright: Any) -> Any:
-    try:
-        return playwright.chromium.launch()
-    except Exception:
-        fixed = "/opt/pw-browsers/chromium"
-        if os.path.exists(fixed):
-            return playwright.chromium.launch(executable_path=fixed)
-        raise
-
-
-def _shot(page: Any, name: str) -> None:
-    if SHOTS is not None:
-        SHOTS.mkdir(parents=True, exist_ok=True)
-        page.screenshot(path=str(SHOTS / name))
-
-
-@pytest.mark.skipif(not AVAILABLE, reason=require_or_skip_reason())
-@pytest.mark.skipif(not browser_ready(), reason=BROWSER_REASON)
-@pytest.mark.parametrize(
-    ("language", "size"), [("it", (360, 740)), ("en", (1280, 860))], ids=["italian-narrow", "english"]
-)
+@harness.requires_engine()
+@harness.requires_browser()
+@harness.window_sizes()
 def test_the_model_is_chosen_in_the_nucleo_and_the_conversation_shows_where_it_changed(tmp_path, language, size):
-    from playwright.sync_api import expect, sync_playwright
+    from playwright.sync_api import expect
 
     say = TEXT[language]
     with TalkingModel() as model:
-        engine = Engine(tmp_path, model, EXPORT)
+        engine = harness.Engine(tmp_path, model, harness.EXPORT)
 
-        with running_engine(engine), sync_playwright() as playwright:
-            browser = _launch(playwright)
-            context = browser.new_context(
-                locale="it-IT" if language == "it" else "en-US", viewport={"width": size[0], "height": size[1]}
-            )
-            context.add_init_script(
-                f"try {{ localStorage.setItem('aehub.language', {json.dumps(language)}); }} catch (e) {{}}"
-            )
-            context.add_init_script(AGENT_ON)
-            page = context.new_page()
-            errors: List[str] = []
-            page.on("pageerror", lambda error: errors.append(str(error)))
-
-            def put(path: str, body: Dict[str, Any]) -> Any:
-                return context.request.put(f"{engine.origin}{path}", data=body).json()
-
-            try:
-                page.goto(engine.launch_url)
-                page.wait_for_url(f"{engine.origin}/control-plane**")
-                _chains(put, lambda path: context.request.post(f"{engine.origin}{path}").json())
-                language_set = context.request.put(
-                    f"{engine.origin}/api/settings", data={"values": {"AEHUB_UI_LANGUAGE": language}}
-                )
-                assert language_set.ok, language_set.text()
+        with harness.running_engine(engine):
+            with browser_page(language, size, init_script=harness.AGENT_ON) as (context, page):
+                _chains(harness.onboard_page(page, engine))
+                harness.set_language(context, engine, language)
 
                 page.goto(f"{engine.origin}/")
-                expect(page.get_by_test_id("engine-state").locator("[data-state='live']")).to_have_count(1, timeout=30_000)
+                expect(page.get_by_test_id("engine-state").locator("[data-state='live']")).to_have_count(
+                    1, timeout=30_000
+                )
                 picker = page.get_by_role("combobox", name=say["picker"])
                 expect(picker).to_have_value("")
                 # The chains' models, once each; never the Critic's.
                 expect(picker.locator("option")).to_have_count(3, timeout=30_000)
-                assert picker.locator("option", has_text=CRITIC).count() == 0
+                assert picker.locator("option", has_text=harness.CRITIC).count() == 0
 
                 command = page.get_by_role("textbox", name=say["command"])
                 command.fill("Tell me about apples")
                 command.press("Enter")
-                expect(page.get_by_text(f"{WORKER} answers").first).to_be_visible(timeout=60_000)
+                expect(page.get_by_text(f"{harness.WORKER} answers").first).to_be_visible(timeout=60_000)
 
                 picker.select_option(f"local:{OTHER}")
                 switched = page.get_by_text(say["switched"], exact=False).first
                 expect(switched).to_be_visible()
                 switched.scroll_into_view_if_needed()
-                _shot(page, f"model-switched-{language}-{size[0]}.png")
+                screenshot(page, f"model-switched-{language}-{size[0]}.png")
 
                 command.fill("Tell me about pears")
                 command.press("Enter")
@@ -281,11 +227,6 @@ def test_the_model_is_chosen_in_the_nucleo_and_the_conversation_shows_where_it_c
                 before = page.get_by_text(say["before"]).first
                 expect(before).to_be_visible(timeout=30_000)
                 before.scroll_into_view_if_needed()
-                _shot(page, f"model-history-{language}-{size[0]}.png")
-            finally:
-                context.close()
-                browser.close()
+                screenshot(page, f"model-history-{language}-{size[0]}.png")
 
-            assert errors == []
-
-    wait_for(lambda: not pg_ctl_status(engine.data_dir) or None, 30, "Postgres to stop")
+    harness.wait_for(lambda: not harness.pg_ctl_status(engine.data_dir) or None, 30, "Postgres to stop")

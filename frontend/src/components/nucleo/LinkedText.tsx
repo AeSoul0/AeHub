@@ -5,8 +5,6 @@
  */
 "use client";
 
-import React from "react";
-
 import CitedText from "@/components/control-plane/CitedText";
 import { splitLinks } from "@/lib/nucleo/links";
 

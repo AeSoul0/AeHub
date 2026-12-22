@@ -8,7 +8,7 @@
  */
 "use client";
 
-import React, { useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 
 import Button from "@/components/ui/Button";
 import { Field } from "@/components/ui/Field";
@@ -18,6 +18,7 @@ import { catalog, useText } from "@/lib/i18n";
 
 import type { AppRow } from "./AppListEditor";
 import styles from "./control.module.css";
+import { errorMessage } from "@/lib/errors";
 
 type InstalledApps = Schemas["InstalledApps"];
 
@@ -92,7 +93,7 @@ export default function InstalledAppPicker({
                 )
             );
         } catch (error) {
-            setProblem(`${t.failed} ${error instanceof Error ? error.message : String(error)}`);
+            setProblem(`${t.failed} ${errorMessage(error)}`);
         }
         setBusy(false);
     };

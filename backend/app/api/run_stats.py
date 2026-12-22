@@ -9,13 +9,13 @@ model (roadmap point 7, the USAGE page).
 
 from __future__ import annotations
 
-import json
 import logging
 from collections import defaultdict
 from datetime import datetime, timedelta
 from typing import Any, Dict, List
 
 from app.agent_engine.control import RunLimits, SpendLedger, current_period
+from app.api.run_views import workspace_runs_since
 from app.core.clock import utc_now
 from app.core.security import Principal
 
@@ -29,36 +29,18 @@ def _workspace_runs(workspace_id: str, since: datetime) -> List[Dict[str, Any]]:
     """
     Run snapshots of a workspace created since a date.
     """
-    from app.core.db import SessionLocal
-    from app.domain.models.runtime_state import AgentRun as DbAgentRun
-
-    runs: List[Dict[str, Any]] = []
-
-    with SessionLocal() as db:
-        rows = db.query(DbAgentRun).filter(DbAgentRun.created_at >= since).order_by(DbAgentRun.created_at.desc()).all()
-
-        for row in rows:
-            try:
-                snapshot = json.loads(row.input_data)
-            except (TypeError, ValueError):
-                continue
-
-            if snapshot.get("workspace_id") != workspace_id:
-                continue
-
-            runs.append(
-                {
-                    "run_id": row.id,
-                    "session_id": row.session_id,
-                    "status": str(row.status).lower(),
-                    "created_at": row.created_at.isoformat() if row.created_at else None,
-                    "usage": snapshot.get("usage") or {},
-                    # Which attempt the Critic accepted (1: the first answer).
-                    "attempts": int(snapshot.get("task_attempts") or 0),
-                }
-            )
-
-    return runs
+    return [
+        {
+            "run_id": row.id,
+            "session_id": row.session_id,
+            "status": str(row.status).lower(),
+            "created_at": row.created_at.isoformat() if row.created_at else None,
+            "usage": snapshot.get("usage") or {},
+            # Which attempt the Critic accepted (1: the first answer).
+            "attempts": int(snapshot.get("task_attempts") or 0),
+        }
+        for row, snapshot in workspace_runs_since(workspace_id, since)
+    ]
 
 
 def _failed_tool_calls(workspace_id: str, since: datetime) -> Dict[str, Any]:

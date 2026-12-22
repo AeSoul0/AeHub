@@ -27,7 +27,6 @@ import hashlib
 import io
 import logging
 import os
-import re
 import threading
 import time
 from dataclasses import dataclass, field
@@ -40,6 +39,11 @@ from app.core.guardrails import agent_folders, allowed_directories
 from app.core.runtime_config import config_value
 from app.core.stopping import check_stop
 from app.documents import ocr
+from app.documents.citations import SOURCE_PREFIX as SOURCE_PREFIX
+from app.documents.citations import citation as citation
+from app.documents.citations import find_citations as find_citations
+from app.documents.citations import parse_source as parse_source
+from app.documents.citations import source as _source
 from app.documents.office import OFFICE_SUFFIXES, docx_lines, pptx_slides, xlsx_sheets
 from app.domain.models.documents import DocumentFile
 from app.domain.models.memory import MemoryChunk
@@ -52,7 +56,7 @@ DOCUMENT_KIND = "document"
 # memory_chunks.principal_id of document chunks: documents belong to the
 # working folder, not to one user, and stay out of every user's recall.
 DOCUMENTS_PRINCIPAL = "_documents"
-SOURCE_PREFIX = "document:"
+
 
 SUPPORTED_SUFFIXES = frozenset({".txt", ".md", ".markdown", ".pdf"}) | OFFICE_SUFFIXES
 SKIPPED_DIRS = frozenset({"node_modules", "__pycache__", "venv"})
@@ -64,21 +68,12 @@ MAX_CHUNKS_PER_FILE = 400
 DEFAULT_MAX_FILE_MB = 5.0
 SEARCH_LIMIT = 5
 
-# Strict form of a citation, and a loose one that also catches malformed
-# citations (a missing or invalid location) so they count as wrong.
-_CITATION = re.compile(r"\[doc:\s*(?P<path>[^\]#\n]+?)\s*#\s*(?P<locator>L\d+-\d+|p\d+)\s*\]")
-_ANY_CITATION = re.compile(r"\[doc:[^\]\n]*\]")
-
 # One sync at a time per process: a search and a reindex from the API would
 # otherwise insert the same chunks twice.
 _SYNC_LOCK = threading.Lock()
 
 
 def max_file_bytes() -> int:
-    return _max_file_bytes()
-
-
-def _max_file_bytes() -> int:
     try:
         megabytes = float(config_value("AEHUB_DOCUMENTS_MAX_FILE_MB", str(DEFAULT_MAX_FILE_MB)) or DEFAULT_MAX_FILE_MB)
     except ValueError:
@@ -108,32 +103,7 @@ def document_folders() -> List[Path]:
     return folders
 
 
-# ==============================================================================
 # PURE HELPERS
-# ==============================================================================
-
-
-def citation(path: str, locator: str) -> str:
-    return f"[doc: {path}#{locator}]"
-
-
-def _source(path: str, locator: str) -> str:
-    return f"{SOURCE_PREFIX}{path}#{locator}"
-
-
-def parse_source(source: Optional[str]) -> Tuple[Optional[str], Optional[str]]:
-    """
-    (path, locator) of a document chunk source, (None, None) for anything else.
-    """
-    if not source or not source.startswith(SOURCE_PREFIX):
-        return None, None
-
-    path, separator, locator = source[len(SOURCE_PREFIX) :].rpartition("#")
-
-    if not separator:
-        return None, None
-
-    return path, locator
 
 
 def chunk_lines(
@@ -249,24 +219,6 @@ def extract_chunks(path: str, data: bytes) -> List[Tuple[str, str]]:
     return [(f"L{first}-{last}", chunk) for first, last, chunk in chunk_lines(text)]
 
 
-def find_citations(text: str) -> List[Tuple[str, Optional[str], Optional[str]]]:
-    """
-    Every [doc: ...] tag of a text as (tag, path, locator); path and locator
-    are None when the tag is malformed.
-    """
-    found: List[Tuple[str, Optional[str], Optional[str]]] = []
-
-    for match in _ANY_CITATION.finditer(text or ""):
-        strict = _CITATION.fullmatch(match.group(0))
-
-        if strict is None:
-            found.append((match.group(0), None, None))
-        else:
-            found.append((match.group(0), strict.group("path").strip(), strict.group("locator")))
-
-    return found
-
-
 def missing_citations(text: str, workspace_id: str, session_factory: Optional[Callable[[], Any]] = None) -> List[str]:
     """
     Citations of a text that point to no indexed location: malformed tags,
@@ -295,9 +247,7 @@ def missing_citations(text: str, workspace_id: str, session_factory: Optional[Ca
     return [tag for tag, path, locator in cited if not (path and locator and _source(path, locator) in existing)]
 
 
-# ==============================================================================
 # INDEX
-# ==============================================================================
 
 
 @dataclass(frozen=True)
@@ -464,7 +414,7 @@ class DocumentIndex:
         pieces: List[Tuple[str, str]] = []
         error: Optional[str] = None
         digest = ""
-        limit = _max_file_bytes()
+        limit = max_file_bytes()
 
         if stat.st_size > limit:
             error = f"larger than {limit // (1024 * 1024)} MB (AEHUB_DOCUMENTS_MAX_FILE_MB)"
@@ -717,7 +667,7 @@ class DocumentIndex:
         if Path(name).suffix.lower() not in SUPPORTED_SUFFIXES:
             raise ValueError("Only .txt, .md, .markdown, .pdf, .docx, .xlsx and .pptx files are indexed.")
 
-        if size > _max_file_bytes():
+        if size > max_file_bytes():
             raise ValueError("The file is larger than the document size limit.")
 
         if not self.root.is_dir():

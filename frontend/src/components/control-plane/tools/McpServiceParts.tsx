@@ -7,7 +7,7 @@
  */
 "use client";
 
-import React, { useState } from "react";
+import { useState } from "react";
 
 import styles from "@/components/control-plane/control.module.css";
 import forms from "@/components/control-plane/forms.module.css";

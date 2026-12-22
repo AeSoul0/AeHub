@@ -225,9 +225,7 @@ export function resumedByVoice(data: Record<string, unknown>): boolean {
     return data.input_channel === "voice";
 }
 
-// ==============================================================================
 // SENTENCE BY SENTENCE (N1, ADR-040)
-// ==============================================================================
 
 // A piece shorter than this joins the next one: fewer requests, natural pauses.
 const MIN_PIECE = 40;

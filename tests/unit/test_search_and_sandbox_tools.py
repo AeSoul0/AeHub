@@ -70,7 +70,4 @@ async def test_the_sandbox_answers_with_the_output_or_the_failure(monkeypatch, t
 
 def test_the_skills_offer_their_tools():
     assert web_search.WebSearchSkill().tools == [web_search.perform_web_search]
-    assert sandbox_skill.SandboxSkill().tools == [
-        sandbox_skill.execute_python_code,
-        sandbox_skill.execute_shell_script,
-    ]
+    assert sandbox_skill.SandboxSkill().tools == [sandbox_skill.execute_python_code, sandbox_skill.execute_shell_script]

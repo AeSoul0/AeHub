@@ -75,9 +75,7 @@ from app.core.settings_service import load_settings, log_configuration_issues
 from app.core.telemetry import setup_telemetry, shutdown_telemetry
 from app.skills.registry import skill_registry
 
-# ==============================================================================
 # APPLICATION CONFIGURATION
-# ==============================================================================
 
 
 load_dotenv()
@@ -104,9 +102,7 @@ if is_short_access_key(AEHUB_SECRET_KEY):
     )
 
 
-# ==============================================================================
 # DATABASE AND RUNTIME STARTUP
-# ==============================================================================
 
 
 logger = logging.getLogger(__name__)
@@ -274,9 +270,7 @@ async def translated_http_error(request: Request, exc: StarletteHTTPException) -
 setup_telemetry(app)
 
 
-# ==============================================================================
 # GLOBAL HTTP AUTHENTICATION
-# ==============================================================================
 
 
 # Requests per minute and per user. One page of the Control Plane makes
@@ -363,9 +357,7 @@ async def verify_api_key(request: Request, call_next: RequestResponseEndpoint) -
     return await call_next(request)
 
 
-# ==============================================================================
 # GLOBAL SECURITY MIDDLEWARE
-# ==============================================================================
 
 
 from app.core.security import allowed_origins  # noqa: E402 - imported with the middleware it configures
@@ -417,9 +409,7 @@ async def check_host_and_origin(request: Request, call_next: RequestResponseEndp
     return await call_next(request)
 
 
-# ==============================================================================
 # HEALTH CHECK
-# ==============================================================================
 
 
 class Health(Shape):
@@ -434,9 +424,7 @@ async def health_check() -> dict[str, str]:
     return {"status": "ok"}
 
 
-# ==============================================================================
 # FEATURE ROUTER REGISTRATION
-# ==============================================================================
 
 
 app.include_router(auth.router)
@@ -507,9 +495,7 @@ app.include_router(interface_api.router)
 app.include_router(manual_api.router)
 
 
-# ==============================================================================
 # STATIC FRONTEND (desktop app, ADR-020)
-# ==============================================================================
 
 
 # The exported frontend, served from the API's own origin: no CORS, and the
@@ -522,9 +508,7 @@ if _frontend_dir and os.path.isdir(_frontend_dir):
     app.mount("/", StaticFiles(directory=_frontend_dir, html=True), name="frontend")
 
 
-# ==============================================================================
 # LOCAL DEVELOPMENT ENTRYPOINT
-# ==============================================================================
 
 
 if __name__ == "__main__":

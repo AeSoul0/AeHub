@@ -34,13 +34,13 @@ import os
 import posixpath
 import re
 import time
-import uuid
 from dataclasses import dataclass, field
 from typing import Any, Dict, Iterable, List, Optional, Set, Tuple
 from urllib.parse import quote, urlsplit
 
 import httpx
 
+from app.core.install_progress import InstallProgress
 from app.core.runtime_config import config_value
 
 from .skill_md import SkillFormatError, parse_skill_md
@@ -180,9 +180,7 @@ def _origin(entry: Dict[str, Any]) -> str:
     return ""
 
 
-# ==============================================================================
 # READING GITHUB
-# ==============================================================================
 
 
 def _hosts() -> Set[str]:
@@ -288,9 +286,7 @@ async def _marketplace(http: httpx.AsyncClient, owner: str, name: str) -> Option
     return data
 
 
-# ==============================================================================
 # PLUGINS
-# ==============================================================================
 
 
 def _text(value: Any, limit: int) -> str:
@@ -511,45 +507,30 @@ async def plugin_sources(repo: str, name: str, transport: Optional[httpx.AsyncBa
     return [place.raw(path) for path in skill_paths(entry, place, paths, manifest)]
 
 
-# ==============================================================================
 # INSTALL
-# ==============================================================================
 
 
 @dataclass
-class Job:
+class Job(InstallProgress):
     repo: str
     plugin: str
-    id: str = field(default_factory=lambda: uuid.uuid4().hex)
-    state: str = "running"
     total: int = 0
-    done: int = 0
     bytes: int = 0
-    current: Optional[str] = None
     imported: List[str] = field(default_factory=list)
     unchanged: List[str] = field(default_factory=list)
     failed: List[Dict[str, str]] = field(default_factory=list)
-    error: Optional[str] = None
-    started_at: float = field(default_factory=time.time)
-    finished_at: Optional[float] = None
     task: Optional["asyncio.Task[None]"] = None
 
     def to_dict(self) -> Dict[str, Any]:
         return {
-            "id": self.id,
+            **super().to_dict(),
             "repo": self.repo,
             "plugin": self.plugin,
-            "state": self.state,
             "total": self.total,
-            "done": self.done,
             "bytes": self.bytes,
-            "current": self.current,
             "imported": list(self.imported),
             "unchanged": list(self.unchanged),
             "failed": list(self.failed),
-            "error": self.error,
-            "started_at": self.started_at,
-            "finished_at": self.finished_at,
         }
 
 
@@ -558,13 +539,6 @@ _job: Optional[Job] = None
 
 def current() -> Optional[Job]:
     return _job
-
-
-def _finish(job: Job, state: str, error: Optional[str] = None) -> None:
-    job.state = state
-    job.error = error
-    job.current = None
-    job.finished_at = time.time()
 
 
 async def _run(job: Job, importer: Any, transport: Optional[httpx.AsyncBaseTransport]) -> None:
@@ -593,19 +567,20 @@ async def _run(job: Job, importer: Any, transport: Optional[httpx.AsyncBaseTrans
                 job.done += 1
         # Everything is downloaded and checked: only now is anything kept.
         job.current = None
+        job.saving = True
         for parsed, _url, changed in await asyncio.to_thread(importer, ready):
             (job.imported if changed else job.unchanged).append(parsed.name)
         if job.failed:
             said = HubError(f"{len(job.failed)} of {job.total} skills could not be read.")
-            _finish(job, "partial" if ready else "failed", str(said))
+            job.finish("partial" if ready else "failed", str(said))
         else:
-            _finish(job, "done")
+            job.finish("done")
     except asyncio.CancelledError:
-        _finish(job, "cancelled")
+        job.finish("cancelled")
     except HubError as exc:
-        _finish(job, "failed", str(exc))
+        job.finish("failed", str(exc))
     except Exception as exc:  # noqa: BLE001 - shown on the page, the job ends
-        _finish(job, "failed", f"{type(exc).__name__}: {exc}"[:300])
+        job.finish("failed", f"{type(exc).__name__}: {exc}"[:300])
 
 
 def start(repo: str, plugin: str, importer: Any, transport: Optional[httpx.AsyncBaseTransport] = None) -> Job:
@@ -624,9 +599,8 @@ def start(repo: str, plugin: str, importer: Any, transport: Optional[httpx.Async
 
 def cancel() -> Optional[Job]:
     job = _job
-    if job is not None and job.state == "running" and job.task is not None:
+    if job is not None and job.task is not None and job.cancel():
         job.task.cancel()
-        _finish(job, "cancelled")
     return job
 
 

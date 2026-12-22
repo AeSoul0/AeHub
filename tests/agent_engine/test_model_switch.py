@@ -42,9 +42,7 @@ class Named:
         return {"content": self.label}
 
 
-# ==============================================================================
 # THE CHOICE
-# ==============================================================================
 
 
 def test_no_choice_leaves_the_chain_as_it_is():
@@ -84,9 +82,7 @@ async def test_the_chosen_model_answers_first_and_the_chain_follows_without_repe
     assert [label for label, _ in router.provider_for(Role.ARCHITECT).providers] == ["openai:gpt-5.5", "local:qwen3"]
 
 
-# ==============================================================================
 # THE CONTEXT HANDED OVER FITS THE NEW MODEL
-# ==============================================================================
 
 
 def test_the_budget_fits_a_chosen_model_with_a_smaller_window(monkeypatch):

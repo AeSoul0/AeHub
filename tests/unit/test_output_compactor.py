@@ -67,12 +67,15 @@ def test_numbers_and_data_rows_are_never_merged():
 
 
 def test_an_install_log_shrinks_and_keeps_its_result():
-    raw = "".join(
-        f"\x1b[1mCollecting package-{number}\x1b[0m\n  Downloading package_{number}.whl (1.2 MB)\n"
-        + "".join(f"\r     |{'█' * step}{' ' * (20 - step)}| {step * 5}%" for step in range(21))
-        + "\n"
-        for number in range(60)
-    ) + "ERROR: Could not find a version that satisfies the requirement missing-pkg\n"
+    raw = (
+        "".join(
+            f"\x1b[1mCollecting package-{number}\x1b[0m\n  Downloading package_{number}.whl (1.2 MB)\n"
+            + "".join(f"\r     |{'█' * step}{' ' * (20 - step)}| {step * 5}%" for step in range(21))
+            + "\n"
+            for number in range(60)
+        )
+        + "ERROR: Could not find a version that satisfies the requirement missing-pkg\n"
+    )
 
     out = compact_output(raw, max_chars=6_000)
 

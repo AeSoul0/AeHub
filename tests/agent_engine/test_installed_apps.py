@@ -142,7 +142,9 @@ def test_a_linux_app_is_launched_not_opened_as_a_file(tmp_path, monkeypatch):
     open_installed(InstalledApp("Spotify", str(entry)))
     assert started[-1] == ["/usr/bin/gio", "launch", str(entry)]
 
-    monkeypatch.setattr(apps_module.shutil, "which", lambda name: "/usr/bin/gtk-launch" if name == "gtk-launch" else None)
+    monkeypatch.setattr(
+        apps_module.shutil, "which", lambda name: "/usr/bin/gtk-launch" if name == "gtk-launch" else None
+    )
     open_installed(InstalledApp("Spotify", str(entry)))
     assert started[-1] == ["/usr/bin/gtk-launch", "spotify"]
 
@@ -161,9 +163,7 @@ def test_a_linux_app_is_launched_not_opened_as_a_file(tmp_path, monkeypatch):
     assert started[-1] == ["/usr/bin/gio", "launch", str(entry)]
 
 
-# ==============================================================================
 # THE MATCHER
-# ==============================================================================
 
 
 def test_installed_apps_are_tried_last_with_the_words_that_name_them():
@@ -192,33 +192,22 @@ def test_installed_apps_are_tried_last_with_the_words_that_name_them():
     assert match("accendi spotify", installed=installed_name) is None
 
 
-# ==============================================================================
 # END TO END: THE OWNER'S COMMAND AND THE MODEL'S TOOL
-# ==============================================================================
 
 
-def test_the_owners_command_opens_an_installed_app_and_the_model_cannot(
-    agent_infrastructure, tmp_path, monkeypatch, db_session_factory
-):
-    import asyncio
+def _desktop_engine(agent_infrastructure, tmp_path, monkeypatch, menus):
+    """Use a local application menu and record launches without opening a program."""
     from types import SimpleNamespace
     from unittest.mock import AsyncMock
 
-    from app.agents import orchestrator
     from app.agents.command import respond, speech
-    from app.core.security import Principal, RoleEnum
-    from app.domain.models.audit import AuditLog
-    from app.instant import apps as apps_module
-    from app.skills.apps_skill import AppsSkill, open_app
+    from app.skills.apps_skill import AppsSkill
 
-    owner = Principal(id="owner", role=RoleEnum.ADMIN, workspace_id="ws-installed")
     monkeypatch.setattr(apps_module, "in_container", lambda: False)
     monkeypatch.setattr(installed_apps, "in_container", lambda: False)
     monkeypatch.setattr("app.skills.apps_skill.in_container", lambda: False)
     monkeypatch.setattr("app.instant.runner.in_container", lambda: False)
-    menus = _menus(tmp_path)
     monkeypatch.setattr(installed_apps, "_linux_menus", lambda: menus)
-    monkeypatch.setattr(installed_apps, "_windows_menus", lambda: menus)
     monkeypatch.setattr(installed_apps.sys, "platform", "linux")
     monkeypatch.setattr(installed_apps, "index_path", lambda: tmp_path / "index" / installed_apps.INDEX_FILE)
     opened: List[str] = []
@@ -229,6 +218,23 @@ def test_the_owners_command_opens_an_installed_app_and_the_model_cannot(
     engine = AsyncMock(return_value=EngineResult("From the engine."))
     monkeypatch.setattr(respond, "get_agent_engine", AsyncMock(return_value=SimpleNamespace(execute=engine)))
     monkeypatch.setattr(speech, "speak", AsyncMock(return_value=("", "")))
+    return registry, engine, opened
+
+
+def test_the_owners_command_opens_an_installed_app_and_the_model_cannot(
+    agent_infrastructure, tmp_path, monkeypatch, db_session_factory
+):
+    import asyncio
+
+    from app.agents import orchestrator
+    from app.core.security import Principal, RoleEnum
+    from app.domain.models.audit import AuditLog
+    from app.skills.apps_skill import open_app
+
+    owner = Principal(id="owner", role=RoleEnum.ADMIN, workspace_id="ws-installed")
+    menus = _menus(tmp_path)
+    monkeypatch.setattr(installed_apps, "_windows_menus", lambda: menus)
+    registry, engine, opened = _desktop_engine(agent_infrastructure, tmp_path, monkeypatch, menus)
 
     reply = asyncio.run(orchestrator.generate_ai_response("apri la calcolatrice", "", "", owner.id, owner))
 
@@ -245,10 +251,10 @@ def test_the_owners_command_opens_an_installed_app_and_the_model_cannot(
     assert "not in the user's app list" in asyncio.run(open_app("calcolatrice"))
 
     # Not installed: the engine takes the sentence, as before.
-    assert asyncio.run(orchestrator.generate_ai_response("apri photoshop", "", "", owner.id, owner))[
-        "transcription"
-    ] == "From the engine."
-
+    assert (
+        asyncio.run(orchestrator.generate_ai_response("apri photoshop", "", "", owner.id, owner))["transcription"]
+        == "From the engine."
+    )
 
 
 def test_the_menus_of_this_very_system_are_read_quickly_and_whole(tmp_path):
@@ -280,29 +286,25 @@ def test_desktop_metadata_finds_alternative_clients_like_materialgram(tmp_path, 
         "Categories=Chat;Network;InstantMessaging;\n",
     )
     _desktop(
-        user,
-        "com.spotify.Client.desktop",
-        "Type=Application\nName=Spotify\nGenericName=Music Player\nExec=spotify\n",
+        user, "com.spotify.Client.desktop", "Type=Application\nName=Spotify\nGenericName=Music Player\nExec=spotify\n"
     )
     monkeypatch.setattr(installed_apps, "_linux_menus", lambda: [user])
     monkeypatch.setattr(installed_apps.sys, "platform", "linux")
     index = tmp_path / "index" / installed_apps.INDEX_FILE
 
     assert installed_apps.find("telegram", index).name == "materialgram"
-    command = match("open telegram", installed=lambda words: (installed_apps.find(words, index) or InstalledApp("", "")).name or None)
+    command = match(
+        "open telegram",
+        installed=lambda words: (installed_apps.find(words, index) or InstalledApp("", "")).name or None,
+    )
     assert command is not None and command.tool == "open_installed_app" and command.arguments == {"app": "materialgram"}
 
 
 def test_ambiguous_app_match_asks_and_opens_the_reply(agent_infrastructure, tmp_path, monkeypatch):
     import asyncio
-    from types import SimpleNamespace
-    from unittest.mock import AsyncMock
 
     from app.agents import orchestrator
-    from app.agents.command import respond, speech
     from app.core.security import Principal, RoleEnum
-    from app.instant import apps as apps_module
-    from app.skills.apps_skill import AppsSkill
 
     owner = Principal(id="owner-clarify", role=RoleEnum.ADMIN, workspace_id="ws-clarify")
     user = tmp_path / "user"
@@ -316,21 +318,7 @@ def test_ambiguous_app_match_asks_and_opens_the_reply(agent_infrastructure, tmp_
         "io.github.kotatogram.desktop",
         "Type=Application\nName=Kotatogram\nComment=Experimental Telegram Desktop\nKeywords=telegram;\n",
     )
-    monkeypatch.setattr(apps_module, "in_container", lambda: False)
-    monkeypatch.setattr(installed_apps, "in_container", lambda: False)
-    monkeypatch.setattr("app.skills.apps_skill.in_container", lambda: False)
-    monkeypatch.setattr("app.instant.runner.in_container", lambda: False)
-    monkeypatch.setattr(installed_apps, "_linux_menus", lambda: [user])
-    monkeypatch.setattr(installed_apps.sys, "platform", "linux")
-    monkeypatch.setattr(installed_apps, "index_path", lambda: tmp_path / "index" / installed_apps.INDEX_FILE)
-    opened: List[str] = []
-    monkeypatch.setattr(installed_apps, "open_installed", lambda app: opened.append(app.name))
-
-    registry = agent_infrastructure.use_skills(AppsSkill())
-    monkeypatch.setattr("app.skills.registry.skill_registry", registry)
-    engine = AsyncMock(return_value=EngineResult("From the engine."))
-    monkeypatch.setattr(respond, "get_agent_engine", AsyncMock(return_value=SimpleNamespace(execute=engine)))
-    monkeypatch.setattr(speech, "speak", AsyncMock(return_value=("", "")))
+    _, engine, opened = _desktop_engine(agent_infrastructure, tmp_path, monkeypatch, [user])
 
     ask = asyncio.run(orchestrator.generate_ai_response("apri telegram", "", "", owner.id, owner))
     assert ask["instant"]["tool"] == "clarify_installed_app"

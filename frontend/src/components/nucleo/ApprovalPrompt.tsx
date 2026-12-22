@@ -7,7 +7,6 @@
 "use client";
 
 import Link from "next/link";
-import React, { useEffect, useState } from "react";
 
 import {
     type ApprovalRequest,
@@ -19,6 +18,7 @@ import {
 import styles from "./nucleo.module.css";
 import runs from "./runs.module.css";
 import { catalog, useLanguage } from "@/lib/i18n";
+import { useClock } from "@/lib/useClock";
 
 const TEXT = catalog("ApprovalPrompt.TEXT", {
     en: {
@@ -67,12 +67,7 @@ export default function ApprovalPrompt({
     onDecide: (id: string, decision: Decision) => void;
 }) {
     const lang = useLanguage();
-    const [now, setNow] = useState(() => Date.now());
-
-    useEffect(() => {
-        const timer = setInterval(() => setNow(Date.now()), 1000);
-        return () => clearInterval(timer);
-    }, []);
+    const [now] = useClock(true);
 
     const item = pending[0];
     const t = TEXT[lang];

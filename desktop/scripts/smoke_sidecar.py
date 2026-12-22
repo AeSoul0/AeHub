@@ -27,7 +27,6 @@ import threading
 from pathlib import Path
 from urllib.parse import urlsplit
 
-
 RESOURCES = Path(__file__).resolve().parents[1] / "src-tauri" / "resources"
 
 
@@ -40,9 +39,11 @@ def _as_the_app_passes_it(path: Path) -> str:
     """
     text = str(path.resolve())
     return "\\\\?\\" + text if os.name == "nt" and not text.startswith("\\\\") else text
+
+
 STARTUP_SECONDS = 240
 
-FAKE_LAUNCHER = '''
+FAKE_LAUNCHER = """
 import json
 from pathlib import Path
 
@@ -69,7 +70,7 @@ def open_store():
 def ensure_login_key(store):
     if not store.get("AEHUB_SECRET_KEY"):
         store.set("AEHUB_SECRET_KEY", "smoke-login-key")
-'''
+"""
 
 
 def request(origin: str, path: str):
@@ -91,25 +92,21 @@ def main() -> int:
         launcher.write_text(FAKE_LAUNCHER, encoding="utf-8")
         log = temp_dir / "engine.log"
 
-        env = {
-            key: value
-            for key, value in os.environ.items()
-            if not key.startswith(("AEHUB_", "POSTGRES_", "REDIS_"))
-        }
-        env.update(
-            {
-                "AEHUB_LAUNCHER": str(launcher),
-                "AEHUB_ALLOWED_DIRS": str(temp_dir / "workspace"),
-            }
-        )
+        env = {key: value for key, value in os.environ.items() if not key.startswith(("AEHUB_", "POSTGRES_", "REDIS_"))}
+        env.update({"AEHUB_LAUNCHER": str(launcher), "AEHUB_ALLOWED_DIRS": str(temp_dir / "workspace")})
 
         with open(log, "w", encoding="utf-8") as stderr:
             engine = subprocess.Popen(  # nosec B603
                 [
-                    str(python), "-I", str(RESOURCES / "backend" / "desktop.py"),
-                    "--data-dir", str(temp_dir / "data"),
-                    "--pg-bin", _as_the_app_passes_it(RESOURCES / "postgres" / "bin"),
-                    "--frontend-dir", str(RESOURCES / "frontend"),
+                    str(python),
+                    "-I",
+                    str(RESOURCES / "backend" / "desktop.py"),
+                    "--data-dir",
+                    str(temp_dir / "data"),
+                    "--pg-bin",
+                    _as_the_app_passes_it(RESOURCES / "postgres" / "bin"),
+                    "--frontend-dir",
+                    str(RESOURCES / "frontend"),
                 ],
                 stdin=subprocess.PIPE,
                 stdout=subprocess.PIPE,

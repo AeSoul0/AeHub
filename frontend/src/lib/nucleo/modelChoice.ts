@@ -4,6 +4,8 @@
  * point 6): kept in the browser per conversation, sent with each command
  * ("provider:model", first in its role's chain), and the models it can be.
  */
+
+import { readLocal, writeLocal } from "@/lib/storage";
 import type { Schemas } from "@/lib/api/types";
 
 type SettingsView = Schemas["SettingsView"];
@@ -44,18 +46,9 @@ export function shortName(entry: string, entries: string[]): string {
 
 /** The model chosen for this conversation, "" for automatic (by role). */
 export function chosenModel(conversation: string): string {
-    try {
-        return localStorage.getItem(KEY + (conversation || "_")) ?? "";
-    } catch {
-        return "";
-    }
+    return readLocal(KEY + (conversation || "_")) ?? "";
 }
 
 export function saveChosenModel(conversation: string, model: string): void {
-    try {
-        if (model) localStorage.setItem(KEY + (conversation || "_"), model);
-        else localStorage.removeItem(KEY + (conversation || "_"));
-    } catch {
-        // Private mode: the choice lasts as long as the page.
-    }
+    writeLocal(KEY + (conversation || "_"), model || null);
 }

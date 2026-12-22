@@ -88,14 +88,18 @@ def no_menus(monkeypatch):
     monkeypatch.setattr(apps_module, "configured_apps", lambda: {})
 
 
-# ==============================================================================
 # FINDING THE PROCESSES
-# ==============================================================================
 
 
 @pytest.mark.parametrize(
     "name, expected",
-    [("Spotify.exe", "spotify"), ("gnome-shell", "gnomeshell"), ("Café.EXE", "cafe"), ("Visual Studio Code", "visualstudiocode"), ("x.AppImage", "x")],
+    [
+        ("Spotify.exe", "spotify"),
+        ("gnome-shell", "gnomeshell"),
+        ("Café.EXE", "cafe"),
+        ("Visual Studio Code", "visualstudiocode"),
+        ("x.AppImage", "x"),
+    ],
 )
 def test_names_are_compared_without_case_accents_or_extension(name, expected):
     assert processes.key(name) == expected
@@ -115,7 +119,9 @@ def test_the_program_names_of_an_app(monkeypatch, tmp_path):
     entry = tmp_path / "gimp.desktop"
     entry.write_text("[Desktop Entry]\nName=GIMP\nExec=/usr/bin/gimp-2.10 %U\n", encoding="utf-8")
     flatpak = tmp_path / "spotify.desktop"
-    flatpak.write_text("[Desktop Entry]\nName=Spotify\nExec=/usr/bin/flatpak run com.spotify.Client\n", encoding="utf-8")
+    flatpak.write_text(
+        "[Desktop Entry]\nName=Spotify\nExec=/usr/bin/flatpak run com.spotify.Client\n", encoding="utf-8"
+    )
     menu = {"gimp": InstalledApp("GIMP", str(entry)), "spotify": InstalledApp("Spotify", str(flatpak))}
     monkeypatch.setattr(installed_apps, "find", lambda name, path=None: menu.get(name.lower()))
     monkeypatch.setattr(apps_module, "configured_apps", lambda: {"musica": ["C:/Program Files/Spotify/Spotify.exe"]})
@@ -126,9 +132,7 @@ def test_the_program_names_of_an_app(monkeypatch, tmp_path):
     assert processes.names_for("nothing") == ("nothing", ["nothing"])
 
 
-# ==============================================================================
 # CLOSING
-# ==============================================================================
 
 
 def test_linux_closes_with_sigterm_and_kills_only_when_forced(running, monkeypatch):
@@ -173,7 +177,11 @@ def test_the_tools_ask_first_and_the_forced_one_is_high(monkeypatch):
     assert (tools["close_app"].risk_level.value, tools["close_app"].requires_approval) == ("medium", True)
     assert tools["force_close_app"].risk_level.value == "high"
     for name in ("close_app", "force_close_app"):
-        assert needs_approval(SimpleNamespace(requires_approval=tools[name].requires_approval, risk_level=tools[name].risk_level.value.upper()))
+        assert needs_approval(
+            SimpleNamespace(
+                requires_approval=tools[name].requires_approval, risk_level=tools[name].risk_level.value.upper()
+            )
+        )
     assert {tool.__name__ for tool in apps_skill.AppsSkill().tools} >= {"close_app", "force_close_app"}
     monkeypatch.setattr(apps_skill, "in_container", lambda: True)
     assert apps_skill.AppsSkill().get_tool_metadata() == {}
@@ -185,14 +193,18 @@ def test_a_tool_answers_when_the_app_is_not_open(running, no_menus, monkeypatch)
     assert asyncio.run(apps_skill.force_close_app("gimp-2.10")) == "Force-closed gimp-2.10 (1 processes)."
 
 
-# ==============================================================================
 # THE COMMAND: "chiudi Spotify", then "sì"
-# ==============================================================================
 
 
 @pytest.mark.parametrize(
     "sentence, app, language",
-    [("chiudi Spotify", "Spotify", "it"), ("Aurora, chiudi l'app Spotify per favore", "spotify", "it"), ("esci da gimp", "gimp", "it"), ("close Spotify", "Spotify", "en"), ("quit the app GIMP", "GIMP", "en")],
+    [
+        ("chiudi Spotify", "Spotify", "it"),
+        ("Aurora, chiudi l'app Spotify per favore", "spotify", "it"),
+        ("esci da gimp", "gimp", "it"),
+        ("close Spotify", "Spotify", "en"),
+        ("quit the app GIMP", "GIMP", "en"),
+    ],
 )
 def test_close_sentences_ask_to_confirm(sentence, app, language):
     command = match(sentence)
@@ -283,9 +295,7 @@ def test_what_is_not_running_goes_to_the_engine(gateway, running, monkeypatch):
     assert gateway == []
 
 
-# ==============================================================================
 # /chiudi
-# ==============================================================================
 
 
 def _slash(line: str) -> Any:

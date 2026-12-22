@@ -9,14 +9,13 @@ how those callables are executed and does not require a specific LLM framework.
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from enum import Enum
-from typing import Any, Callable, Dict, List, Optional
+from typing import Any, Callable, ClassVar, Dict, List, Optional, Sequence
 
 from pydantic import BaseModel, Field
 
-# ==============================================================================
 # SKILL METADATA
-# ==============================================================================
 
 
 class RiskLevel(str, Enum):
@@ -81,6 +80,20 @@ class ToolMetadata(BaseModel):
     index_entries: List[str] = Field(default_factory=list)
 
 
+def tool_map(*tools: ToolMetadata) -> Dict[str, ToolMetadata]:
+    """Use each tool's declared name as its registry key."""
+    return {tool.name: tool for tool in tools}
+
+
+def object_schema(properties: Dict[str, Any], required: Optional[List[str]] = None) -> Dict[str, Any]:
+    """Closed input object. An absent required list differs from an explicit empty one."""
+    schema: Dict[str, Any] = {"type": "object", "properties": properties}
+    if required is not None:
+        schema["required"] = required
+    schema["additionalProperties"] = False
+    return schema
+
+
 class SkillMetadata(BaseModel):
     """
     Describes an installed A.U.R.O.R.A. skill.
@@ -94,9 +107,46 @@ class SkillMetadata(BaseModel):
     author: str = "AeSoul"
 
 
-# ==============================================================================
+@dataclass(frozen=True)
+class ToolFactory:
+    """Shared input and output contracts for a family of text-returning tools."""
+
+    examples: Dict[str, List[str]]
+    permission: str
+    max_runtime: int
+    max_output: int
+    network_access: bool = False
+    filesystem_access: bool = False
+
+    def __call__(
+        self,
+        name: str,
+        description: str,
+        risk: RiskLevel,
+        properties: Dict[str, Any],
+        required: List[str],
+        **extra: Any,
+    ) -> ToolMetadata:
+        extra.setdefault("idempotent", False)
+        extra.setdefault("permissions_required", [self.permission])
+        if self.network_access:
+            extra.setdefault("network_access", True)
+        if self.filesystem_access:
+            extra.setdefault("filesystem_access", True)
+        return ToolMetadata(
+            name=name,
+            examples=self.examples[name],
+            description=description,
+            risk_level=risk,
+            max_runtime=self.max_runtime,
+            max_output=self.max_output,
+            input_schema=object_schema(properties, required),
+            output_schema={"type": "string"},
+            **extra,
+        )
+
+
 # BASE SKILL CONTRACT
-# ==============================================================================
 
 
 class BaseSkill:
@@ -135,3 +185,20 @@ class BaseSkill:
         SkillRegistry and AgentRuntime.
         """
         return {}
+
+
+class BuiltinSkill(BaseSkill):
+    """Skills with a fixed identity declare it once, independently of tool availability."""
+
+    _definition: ClassVar[SkillMetadata]
+    _fixed_tools: ClassVar[Sequence[Callable[..., Any]]] = ()
+
+    @property
+    def tools(self) -> List[Callable[..., Any]]:
+        """Return a fresh list. Skills with runtime availability checks override this property."""
+        return list(self._fixed_tools)
+
+    @property
+    def metadata(self) -> SkillMetadata:
+        # Keep mutations local to the caller, as with dynamically generated metadata.
+        return self._definition.model_copy()

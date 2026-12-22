@@ -30,6 +30,7 @@ from fastapi.responses import Response
 from pydantic import BaseModel, Field
 
 from app.agents.orchestrator import command_id_of, conversation_session
+from app.api.guards import http_errors
 from app.api.shapes import Shape
 from app.core.guardrails import GuardrailException, allowed_directories, validate_path
 from app.core.security import Principal, resolve_principal
@@ -77,10 +78,6 @@ def _session(principal: Principal, conversation_id: str) -> str:
     return conversation_session(principal.id, conversation_id)
 
 
-def _refused(exc: drafts.DraftError) -> HTTPException:
-    return HTTPException(status_code=exc.status, detail=str(exc))
-
-
 def _view(draft: drafts.Draft) -> Dict[str, Any]:
     return {"name": draft.name, "size": draft.size, "modified": draft.modified, "kind": draft.kind, "mime": draft.mime}
 
@@ -99,10 +96,8 @@ async def list_drafts(conversation_id: str, principal: Principal = Depends(resol
 @router.get("/{conversation_id}/drafts/{name}")
 async def get_draft(conversation_id: str, name: str, principal: Principal = Depends(resolve_principal)) -> Response:
     session = _session(principal, conversation_id)
-    try:
+    with http_errors(drafts.DraftError):
         body = await asyncio.to_thread(drafts.read, session, name)
-    except drafts.DraftError as exc:
-        raise _refused(exc) from exc
     kind, mime = drafts.kind_of(name)
     headers = {
         "X-Content-Type-Options": "nosniff",
@@ -138,9 +133,8 @@ async def save_draft(
     session = _session(principal, conversation_id)
     folder = _folder(request.folder)
     try:
-        saved = await asyncio.to_thread(drafts.save_to_computer, session, name, folder)
-    except drafts.DraftError as exc:
-        raise _refused(exc) from exc
+        with http_errors(drafts.DraftError):
+            saved = await asyncio.to_thread(drafts.save_to_computer, session, name, folder)
     except OSError as exc:
         detail = exc.strerror or str(exc)
         raise HTTPException(status_code=500, detail=f"The draft could not be saved: {detail}") from exc
@@ -152,10 +146,8 @@ async def delete_draft(
     conversation_id: str, name: str, principal: Principal = Depends(resolve_principal)
 ) -> Dict[str, str]:
     session = _session(principal, conversation_id)
-    try:
+    with http_errors(drafts.DraftError):
         await asyncio.to_thread(drafts.delete, session, name)
-    except drafts.DraftError as exc:
-        raise _refused(exc) from exc
     return {"removed": name}
 
 

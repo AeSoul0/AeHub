@@ -58,8 +58,6 @@ _SCRIPT = re.compile(r'src="/_next/(static/[^"]+\.js)"')
 _STYLE = re.compile(r'href="/_next/(static/[^"]+\.css)"')
 
 
-
-
 def bundle_report(next_dir: Path = NEXT) -> Dict[str, Dict[str, float]]:
     """Page -> gzip KB of the JavaScript and CSS it loads at once."""
     pages: Dict[str, Dict[str, float]] = {}
@@ -108,11 +106,16 @@ def lighthouse(url: str, page: str, slowdown: float = 4.0) -> Tuple[int, Dict[st
         output = Path(folder) / "report.json"
         subprocess.run(
             [
-                npx, "--yes", LIGHTHOUSE, url.rstrip("/") + page,
+                npx,
+                "--yes",
+                LIGHTHOUSE,
+                url.rstrip("/") + page,
                 "--only-categories=performance",
                 "--chrome-flags=--headless=new --no-sandbox",
                 f"--throttling.cpuSlowdownMultiplier={slowdown}",
-                "--output=json", f"--output-path={output}", "--quiet",
+                "--output=json",
+                f"--output-path={output}",
+                "--quiet",
             ],
             check=True,
             timeout=300,

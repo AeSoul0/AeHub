@@ -35,9 +35,7 @@ router = APIRouter(tags=["realtime"])
 logger = logging.getLogger(__name__)
 
 
-# ==============================================================================
 # SERVER-SENT EVENTS
-# ==============================================================================
 
 
 # A comment line every so often keeps proxies from closing an idle stream and

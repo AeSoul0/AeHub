@@ -32,15 +32,16 @@ from typing import Any, Dict, List, Literal, Optional
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
+from app.api.guards import require_admin
 from app.api.shapes import Shape
 from app.core.runtime_config import ATTACHMENT_SETTINGS, SettingGroup, SettingKind, Source
 from app.core.security import Principal, resolve_principal
 from app.core.settings_service import Severity
-from app.domain.models.identity import RoleEnum
 
 logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api/settings", tags=["settings"])
+_ADMIN_ONLY = "Only an admin can change settings."
 
 
 class SettingsUpdate(BaseModel):
@@ -227,11 +228,6 @@ class ProviderLimits(Shape):
     providers: List[ProviderLimit]
 
 
-def _require_admin(principal: Principal) -> None:
-    if principal.role != RoleEnum.ADMIN:
-        raise HTTPException(status_code=403, detail="Only an admin can change settings.")
-
-
 @router.get("", response_model=SettingsView)
 async def get_settings(principal: Principal = Depends(resolve_principal)) -> Dict[str, Any]:
     from app.core.db import SessionLocal
@@ -248,7 +244,7 @@ async def update_settings(update: SettingsUpdate, principal: Principal = Depends
     from app.core.db import SessionLocal
     from app.core.settings_service import SettingsValidationError, save_settings, settings_view, validate_changes
 
-    _require_admin(principal)
+    require_admin(principal, _ADMIN_ONLY)
 
     with SessionLocal() as db:
         try:
@@ -439,7 +435,7 @@ async def refresh_price_catalog(principal: Principal = Depends(resolve_principal
 
     from app.llm_config import price_catalog
 
-    _require_admin(principal)
+    require_admin(principal, _ADMIN_ONLY)
     return asdict(await asyncio.to_thread(price_catalog.refresh))
 
 
@@ -448,7 +444,7 @@ async def finish_onboarding(principal: Principal = Depends(resolve_principal)) -
     from app.core.db import SessionLocal
     from app.core.settings_service import SettingsValidationError, complete_onboarding, settings_view
 
-    _require_admin(principal)
+    require_admin(principal, _ADMIN_ONLY)
 
     with SessionLocal() as db:
         try:

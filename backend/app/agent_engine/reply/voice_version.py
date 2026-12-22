@@ -20,8 +20,9 @@ from __future__ import annotations
 
 import asyncio
 import logging
-import os
 from typing import Any, Optional
+
+from app.core.environment import positive_seconds
 
 logger = logging.getLogger(__name__)
 
@@ -46,14 +47,6 @@ DONE_PROMPT = (
     'starting with "{done}". No markdown. Do not add anything. Reply with the sentence only.'
 )
 DONE_WORD = {"it": "Fatto:", "en": "Done:"}
-
-
-def _seconds(variable: str, default: float) -> float:
-    try:
-        value = float(os.getenv(variable, ""))
-    except ValueError:
-        return default
-    return value if value > 0 else default
 
 
 async def _ask(system_prompt: str, prompt: str, timeout: float) -> Optional[str]:
@@ -89,7 +82,7 @@ async def voice_version(report: str, language: str) -> Optional[str]:
     spoken = await _ask(
         VOICE_PROMPT.format(language=_LANGUAGE.get(language, "English")),
         report[:MAX_REPORT_CHARS],
-        _seconds("AEHUB_VOICE_VERSION_TIMEOUT_SECONDS", VOICE_TIMEOUT_SECONDS),
+        positive_seconds("AEHUB_VOICE_VERSION_TIMEOUT_SECONDS", VOICE_TIMEOUT_SECONDS),
     )
     if spoken is None or len(spoken) > MAX_SPOKEN_CHARS:
         return None
@@ -102,7 +95,7 @@ async def done_line(fixed_line: str, language: str) -> str:
     line = await _ask(
         DONE_PROMPT.format(language=_LANGUAGE.get(language, "English"), done=word),
         fixed_line,
-        _seconds("AEHUB_DONE_LINE_TIMEOUT_SECONDS", DONE_TIMEOUT_SECONDS),
+        positive_seconds("AEHUB_DONE_LINE_TIMEOUT_SECONDS", DONE_TIMEOUT_SECONDS),
     )
     # A line that does not start as asked, or runs long, is not used.
     if line is None or not line.startswith(word) or len(line) > MAX_SPOKEN_CHARS // 2:

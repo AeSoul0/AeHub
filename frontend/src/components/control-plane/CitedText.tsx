@@ -47,7 +47,7 @@ export default function CitedText({ text, className }: { text: string; className
         } catch (err) {
             setOpen({
                 key,
-                error: errorText(err instanceof Error ? err.message : String(err), lang),
+                error: errorText(err, lang),
             });
         }
     };

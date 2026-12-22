@@ -2211,7 +2211,10 @@ export interface components {
              * @default full
              */
             delivery: string;
-            /** File */
+            /**
+             * File
+             * Format: binary
+             */
             file: string;
             /**
              * Mode
@@ -2236,14 +2239,20 @@ export interface components {
              * @default false
              */
             confirm: boolean;
-            /** File */
+            /**
+             * File
+             * Format: binary
+             */
             file: string;
             /** Passphrase */
             passphrase: string;
         };
         /** Body_upload_document_api_documents_upload_post */
         Body_upload_document_api_documents_upload_post: {
-            /** File */
+            /**
+             * File
+             * Format: binary
+             */
             file: string;
             /**
              * Replace

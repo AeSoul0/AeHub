@@ -37,10 +37,8 @@ import { useSettings } from "@/lib/api/settings";
 import { useLanguage, type Lang } from "@/lib/i18n";
 import { errorText } from "@/lib/nucleo/memory";
 import type { Schemas } from "@/lib/api/types";
-
-function message(err: unknown, lang: Lang): string {
-    return errorText(err instanceof Error ? err.message : String(err), lang);
-}
+import { settingValue } from "@/lib/settingFields";
+import { useDeferredLoad } from "@/lib/useDeferredLoad";
 
 function syncSummary(report: SyncReport, lang: Lang): string {
     const t = TEXT[lang];
@@ -76,18 +74,13 @@ export default function DocumentsPage() {
             setView(await getJson<DocumentsView>("/api/documents"));
             setError(null);
         } catch (err) {
-            setError(message(err, lang));
+            setError(errorText(err, lang));
         }
     }, [lang]);
 
-    useEffect(() => {
-        const first = setTimeout(refresh, 0);
-        return () => clearTimeout(first);
-    }, [refresh]);
+    useDeferredLoad(refresh);
 
-    const savedMb =
-        settings?.settings.find((field) => field.name === "AEHUB_DOCUMENTS_MAX_FILE_MB")?.value ??
-        "";
+    const savedMb = settingValue(settings?.settings, "AEHUB_DOCUMENTS_MAX_FILE_MB") ?? "";
     useEffect(() => {
         if (settings) {
             const reset = setTimeout(() => setMaxMb(savedMb || "5"), 0);
@@ -129,7 +122,7 @@ export default function DocumentsPage() {
             (event.target as HTMLFormElement).reset();
             await refresh();
         } catch (err) {
-            setUploadError(message(err, lang));
+            setUploadError(errorText(err, lang));
         } finally {
             setBusy(false);
         }
@@ -219,7 +212,7 @@ export default function DocumentsPage() {
                         <IndexProgress
                             disabled={busy}
                             onFinished={indexed}
-                            onError={(err) => setNote(message(err, lang))}
+                            onError={(err) => setNote(errorText(err, lang))}
                         />
                         <Field>
                             {t.maxSize}

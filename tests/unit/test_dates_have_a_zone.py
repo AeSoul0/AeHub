@@ -34,9 +34,5 @@ def test_no_date_without_zone():
 
 
 def test_every_date_column_is_utc():
-    found = [
-        str(path.relative_to(REPO))
-        for path, text in _python("backend/app/domain")
-        if PLAIN_COLUMN.search(text)
-    ]
+    found = [str(path.relative_to(REPO)) for path, text in _python("backend/app/domain") if PLAIN_COLUMN.search(text)]
     assert not found, f"A date column is UTCDateTime (app/core/clock.py): {found}"

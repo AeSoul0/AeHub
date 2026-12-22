@@ -15,23 +15,19 @@ const standalone = process.env.AEHUB_STANDALONE === "1";
 
 /** @type {import('next').NextConfig} */
 const nextConfig = {
-  reactStrictMode: true,
+    reactStrictMode: true,
 
-  ...(standalone && !staticExport && { output: "standalone" }),
+    ...(standalone && !staticExport && { output: "standalone" }),
 
-  ...(staticExport && {
-    output: "export",
-    trailingSlash: true,
-    images: { unoptimized: true },
-    env: { NEXT_PUBLIC_AEHUB_SAME_ORIGIN: "1" },
-  }),
+    ...(staticExport && {
+        output: "export",
+        trailingSlash: true,
+        images: { unoptimized: true },
+        env: { NEXT_PUBLIC_AEHUB_SAME_ORIGIN: "1" },
+    }),
 
-  // Allows mobile / external devices to access dev server
-  allowedDevOrigins: [
-    "192.168.1.216",
-    "192.168.1.25:2003",
-    "169.254.83.107:2003",
-  ],
+    // Allows mobile / external devices to access dev server
+    allowedDevOrigins: ["192.168.1.216", "192.168.1.25:2003", "169.254.83.107:2003"],
 };
 
 module.exports = nextConfig;

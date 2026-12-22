@@ -33,28 +33,15 @@ Chromium; skipped otherwise, unless AEHUB_BROWSER_SMOKE=1 asks for them.
 from __future__ import annotations
 
 import json
-import mimetypes
-import os
 import re
 from collections.abc import Iterator
-from pathlib import Path
 from typing import Any, Dict, List
 
 import pytest
+from desktop_browser import localized_context
+from desktop_export import LIMITS, interface_reply, serve_export
 
-ROOT = Path(__file__).resolve().parents[2]
-EXPORT = ROOT / "frontend" / "out"
 ORIGIN = "http://127.0.0.1:47131"
-REQUIRED = os.getenv("AEHUB_BROWSER_SMOKE") == "1"
-
-LIMITS = {
-    "max_run_cost": 2,
-    "max_run_seconds": 900,
-    "max_failed_tool_calls": 10,
-    "max_files_modified": 20,
-    "max_subagents": 3,
-    "monthly_budget": 30,
-}
 
 # The backend's event stream, played by the test: the page's EventSource
 # is this one, and window.__aehubEmit sends it an event.
@@ -104,39 +91,6 @@ def _silence() -> str:
 SILENCE = _silence()
 
 
-def _launch(playwright):
-    try:
-        return playwright.chromium.launch()
-    except Exception:
-        fixed = "/opt/pw-browsers/chromium"
-        if os.path.exists(fixed):
-            return playwright.chromium.launch(executable_path=fixed)
-        raise
-
-
-@pytest.fixture(scope="module")
-def browser() -> Iterator[Any]:
-    if not (EXPORT / "index.html").is_file():
-        if REQUIRED:
-            pytest.fail("The static export (frontend/out) is missing")
-        pytest.skip("The static export (frontend/out) is not built")
-    try:
-        from playwright.sync_api import sync_playwright
-    except ImportError:
-        if REQUIRED:
-            raise
-        pytest.skip("Playwright is not installed")
-    with sync_playwright() as playwright:
-        try:
-            chromium = _launch(playwright)
-        except Exception as error:
-            if REQUIRED:
-                raise
-            pytest.skip(f"Playwright's Chromium is not installed: {error}")
-        yield chromium
-        chromium.close()
-
-
 class App:
     """The Nucleo in a window, with the backend played by the test."""
 
@@ -146,10 +100,7 @@ class App:
         self.spoken: List[str] = []
         self.pending: Dict[str, Any] = {}
         self.errors: List[str] = []
-        self.context = browser.new_context(
-            locale="it-IT" if language == "it" else "en-US",
-            viewport={"width": size[0], "height": size[1]},
-        )
+        self.context = localized_context(browser, language, size, set_language=False)
         self.context.add_init_script(FAKE_STREAM)
         if voice is not None:
             # The voice switch as this window remembers it (ADR-087).
@@ -164,18 +115,9 @@ class App:
     # -- the backend ---------------------------------------------------------
 
     def _interface(self) -> Dict[str, Any]:
+        voice = "it_IT-paola-medium" if self.language == "it" else "en_US-amy-medium"
         return {
-            "language": self.language,
-            "languages": ["en", "it"],
-            "voice_language_warning": False,
-            "voice": {
-                "enabled": True,
-                "engine": "piper",
-                "name": "it_IT-paola-medium" if self.language == "it" else "en_US-amy-medium",
-                "language": self.language,
-                "barge_in": False,
-            },
-            "wake": {"word": "off", "label": "", "threshold": 0.5},
+            **interface_reply(self.language, voice=voice),
             # Two commands at once, as before the queue (roadmap point 5).
             "busy_messages": "parallel",
         }
@@ -185,14 +127,7 @@ class App:
         path = url.split("?", 1)[0]
         if path.startswith("/api/"):
             return self._api(route, path)
-        file = EXPORT / path.lstrip("/")
-        if path.endswith("/") or file.is_dir():
-            file = file / "index.html"
-        if not file.is_file():
-            html = file.with_suffix(".html")
-            file = html if html.is_file() else EXPORT / "index.html"
-        kind = mimetypes.guess_type(file.name)[0] or "application/octet-stream"
-        route.fulfill(status=200, content_type=kind, body=file.read_bytes())
+        return serve_export(route, path)
 
     def _api(self, route: Any, path: str) -> None:
         def json_reply(body: Any) -> None:
@@ -289,9 +224,7 @@ def _no_draft_text(window: App, *pieces: str) -> None:
         assert piece not in html, f"the draft {piece!r} is on the page"
 
 
-# ==============================================================================
 # SPOKEN: ONLY "REFINING"
-# ==============================================================================
 
 
 @pytest.mark.parametrize("language", ["it", "en"])
@@ -421,9 +354,7 @@ def test_refining_fits_the_smallest_window(app):
     assert box is not None and box["width"] > 0 and box["height"] > 0
 
 
-# ==============================================================================
 # WRITTEN: THE DRAFT AS BEFORE
-# ==============================================================================
 
 
 def test_written_still_shows_the_draft_and_its_state(app):
@@ -464,9 +395,7 @@ def test_the_switch_is_remembered_across_a_restart(app):
     window.page.get_by_test_id("answer-draft").get_by_text("Ecco la lista").wait_for()
 
 
-# ==============================================================================
 # LINKS: SHOWN, CLICKABLE, NEVER SAID
-# ==============================================================================
 
 LINK = "https://aehub.it/guida_utente#voce?x=1&y=2"
 
@@ -533,8 +462,7 @@ def test_another_scheme_is_never_a_link(app):
     window = app("it", voice="on")
     command = window.ask("prova")
     window.answer(
-        command,
-        {"transcription": "Non cliccare javascript:alert(1) né file:///C:/Windows.", "speak": "sentences"},
+        command, {"transcription": "Non cliccare javascript:alert(1) né file:///C:/Windows.", "speak": "sentences"}
     )
     window.page.get_by_text("Non cliccare", exact=False).first.wait_for()
     assert window.page.locator("ol a").count() == 0

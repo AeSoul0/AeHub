@@ -29,6 +29,7 @@ import {
 
 import common from "./control.module.css";
 import styles from "./shell.module.css";
+import { errorMessage } from "@/lib/errors";
 
 const TEXT = catalog("AuthGate.TEXT", {
     en: {
@@ -83,7 +84,7 @@ export function LoginForm({ onSignedIn }: { onSignedIn: () => void }) {
                 // The backend says how long the key is blocked (Z5, ADR-055).
                 setError(err.message.startsWith("HTTP ") ? t.tooMany : err.message);
             } else {
-                setError(err instanceof Error ? err.message : String(err));
+                setError(errorMessage(err));
             }
         } finally {
             setBusy(false);

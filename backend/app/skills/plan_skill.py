@@ -24,7 +24,7 @@ from app.agent_engine.delegation import current_delegation_scope
 from app.agent_engine.planning.plan_view import FINISHED, STATUSES, next_step, render
 from app.core.clock import utc_now
 
-from .base import BaseSkill, RiskLevel, SkillMetadata, ToolMetadata
+from .base import BaseSkill, BuiltinSkill, RiskLevel, SkillMetadata, ToolFactory, ToolMetadata, tool_map
 
 MAX_STEPS = 12
 MIN_STEPS = 2
@@ -97,50 +97,31 @@ async def plan_step(step: int, status: str, note: str = "") -> str:
 TOOLS: List[Callable[..., Any]] = [plan_steps, plan_step]
 
 
-class PlanSkill(BaseSkill):
-    @property
-    def metadata(self) -> SkillMetadata:
-        return SkillMetadata(
-            name="plan",
-            description="A plan in steps for the long tasks, saved with the run and shown in the Nucleo.",
-            version="1.0.0",
-        )
-
-    @property
-    def tools(self) -> List[Callable[..., Any]]:
-        return list(TOOLS)
+class PlanSkill(BuiltinSkill):
+    _definition = SkillMetadata(
+        name="plan",
+        description="A plan in steps for the long tasks, saved with the run and shown in the Nucleo.",
+        version="1.0.0",
+    )
+    _fixed_tools = TOOLS
 
     def get_tool_metadata(self) -> Dict[str, ToolMetadata]:
-        def meta(
-            name: str, description: str, properties: Dict[str, Any], required: List[str], examples: List[str]
-        ) -> ToolMetadata:
-            return ToolMetadata(
-                name=name,
-                examples=examples,
-                description=description,
-                risk_level=RiskLevel.LOW,
-                permissions_required=["tool:execute:safe"],
-                max_runtime=5,
-                max_output=3000,
-                # They change the plan: a cached answer would skip the change.
-                idempotent=False,
-                input_schema={
-                    "type": "object",
-                    "properties": properties,
-                    "required": required,
-                    "additionalProperties": False,
-                },
-                output_schema={"type": "string"},
-            )
-
-        return {
-            "plan_steps": meta(
+        # Both tools change the plan, so a cached answer would skip the change.
+        meta = ToolFactory(
+            {"plan_steps": ["piano", "passi", "plan", "steps"], "plan_step": ["passo fatto", "step done"]},
+            permission="tool:execute:safe",
+            max_runtime=5,
+            max_output=3000,
+        )
+        return tool_map(
+            meta(
                 "plan_steps",
                 (
                     "For a task that needs several steps (more than about three tool calls, or several "
                     "things to do), write its plan first: 2 to 12 short steps. Then do them in order and "
                     "mark each with plan_step. Not for a simple question."
                 ),
+                RiskLevel.LOW,
                 {
                     "steps": {
                         "type": "array",
@@ -150,20 +131,19 @@ class PlanSkill(BaseSkill):
                     }
                 },
                 ["steps"],
-                ["piano", "passi", "plan", "steps"],
             ),
-            "plan_step": meta(
+            meta(
                 "plan_step",
                 "Mark step N of the plan: doing when you start it, done (or failed, skipped) when it ends, with a short note of the result.",
+                RiskLevel.LOW,
                 {
                     "step": {"type": "integer", "minimum": 1, "maximum": MAX_STEPS},
                     "status": {"type": "string", "enum": list(STATUSES[1:])},
                     "note": {"type": "string", "maxLength": MAX_NOTE_CHARS},
                 },
                 ["step", "status"],
-                ["passo fatto", "step done"],
             ),
-        }
+        )
 
 
 def get_skill() -> BaseSkill:

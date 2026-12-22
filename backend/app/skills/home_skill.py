@@ -25,7 +25,7 @@ from app.home.devices import DeviceConfigError, find, light_message, lock_messag
 from app.home.mqtt import PUBLISH_TIMEOUT_SECONDS, publish
 from app.home.store import load_devices, record_command
 
-from .base import BaseSkill, RiskLevel, SkillMetadata, ToolMetadata
+from .base import BaseSkill, BuiltinSkill, RiskLevel, SkillMetadata, ToolFactory, ToolMetadata, tool_map
 
 logger = logging.getLogger(__name__)
 
@@ -103,14 +103,10 @@ async def home_unlock(device: str) -> str:
     return f"{lock.name}: unlocked."
 
 
-class HomeSkill(BaseSkill):
-    @property
-    def metadata(self) -> SkillMetadata:
-        return SkillMetadata(
-            name="home",
-            description="Controls the user's declared home devices (lights, locks) over MQTT.",
-            version="1.0.0",
-        )
+class HomeSkill(BuiltinSkill):
+    _definition = SkillMetadata(
+        name="home", description="Controls the user's declared home devices (lights, locks) over MQTT.", version="1.0.0"
+    )
 
     @staticmethod
     def configured() -> bool:
@@ -132,38 +128,23 @@ class HomeSkill(BaseSkill):
         if not self.configured():
             return {}
 
-        def meta(
-            name: str, description: str, risk: RiskLevel, properties: Dict[str, Any], required: List[str], **extra: Any
-        ) -> ToolMetadata:
-            return ToolMetadata(
-                name=name,
-                examples=EXAMPLES[name],
-                description=description,
-                risk_level=risk,
-                permissions_required=["network:access"],
-                network_access=True,
-                max_runtime=PUBLISH_TIMEOUT_SECONDS + 10,
-                max_output=2000,
-                idempotent=False,
-                input_schema={
-                    "type": "object",
-                    "properties": properties,
-                    "required": required,
-                    "additionalProperties": False,
-                },
-                output_schema={"type": "string"},
-                **extra,
-            )
+        meta = ToolFactory(
+            EXAMPLES,
+            permission="network:access",
+            max_runtime=PUBLISH_TIMEOUT_SECONDS + 10,
+            max_output=2000,
+            network_access=True,
+        )
 
-        return {
-            "home_list_devices": meta(
+        return tool_map(
+            meta(
                 "home_list_devices",
                 "List the user's home devices (lights, locks) with their ids.",
                 RiskLevel.LOW,
                 {},
                 [],
             ),
-            "home_set_light": meta(
+            meta(
                 "home_set_light",
                 "Turn a home light on or off (luce, lampada), optional brightness 0-100.",
                 RiskLevel.LOW,
@@ -174,14 +155,14 @@ class HomeSkill(BaseSkill):
                 },
                 ["device", "on"],
             ),
-            "home_lock": meta(
+            meta(
                 "home_lock",
                 "Lock a door of the home (chiudi a chiave la porta).",
                 RiskLevel.LOW,
                 {"device": _DEVICE_ID},
                 ["device"],
             ),
-            "home_unlock": meta(
+            meta(
                 "home_unlock",
                 "Unlock a door of the home (apri la porta, serratura). Needs the owner's approval.",
                 RiskLevel.HIGH,
@@ -189,7 +170,7 @@ class HomeSkill(BaseSkill):
                 ["device"],
                 requires_approval=True,
             ),
-        }
+        )
 
 
 def get_skill() -> BaseSkill:

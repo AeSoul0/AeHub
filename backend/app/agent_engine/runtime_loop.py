@@ -1,31 +1,29 @@
 """
 @file backend/app/agent_engine/runtime_loop.py
-@description The pieces of a run's loop that the runtime and its mixins
-share (ADR-081): the loop state, the end of a run, the turn limit, the
-quick path of simple answers and the state of the draft.
+@description Turn limits, the quick path for simple answers and draft state (ADR-081).
 """
 
 from __future__ import annotations
 
-import dataclasses
 import logging
-from typing import Any, Dict, Optional
+from typing import Any, Dict
 
 from app.agent_engine.classes import READ_ONLY_TOOLS, SIMPLE_ROLES
 from app.agent_engine.resources import ResourceManager  # noqa: F401 - patched as runtime.ResourceManager by tests and evals
 from app.agent_engine.routing import Role
+
+# Keep the original imports available to callers of runtime_loop.
+from app.agent_engine.runtime_execution import _Ended as _Ended
+from app.agent_engine.runtime_execution import _RunLoop as _RunLoop
 from app.agent_engine.runtime_limits import (
     _usd,  # noqa: F401 - re-exported, imported from here before Q1
     live_active_seconds,  # noqa: F401 - re-exported, imported from here before Q1
     live_usage,  # noqa: F401 - re-exported (api/runs.py)
 )
-from app.contracts.models import AgentRun
 
 logger = logging.getLogger(__name__)
 
-# ==============================================================================
 # EXECUTION DEFAULTS
-# ==============================================================================
 
 DEFAULT_MAX_ATTEMPTS = 3
 DEFAULT_MAX_TURNS = 10
@@ -96,29 +94,3 @@ async def _mark_draft(state: str) -> None:
     draft = current_draft()
     if draft is not None:
         await draft.set_state(state)
-
-
-@dataclasses.dataclass
-class _RunLoop:
-    """
-    What changes while one run executes, shared by the parts of
-    `_execute_task`: the persisted run, its task and worker context, the
-    attempt and turn, the Critic's last feedback, and the current attempt's
-    answer.
-    """
-
-    agent_run: AgentRun
-    task: Dict[str, Any]
-    worker_context: Dict[str, Any] = dataclasses.field(default_factory=dict)
-    current_attempt: int = 1
-    turn: int = 0
-    last_feedback: Optional[str] = None
-    worker_completed: bool = False
-    worker_result: Any = None
-
-
-@dataclasses.dataclass
-class _Ended:
-    """A part of the run ended it: `_execute_task` returns `value`."""
-
-    value: Any

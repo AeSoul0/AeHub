@@ -21,9 +21,7 @@ from app.contracts.models import AgentRun, AgentRunStatus
 from app.core.db import SessionLocal
 from app.domain.models.runtime_state import AgentRun as DbAgentRun
 
-# ==============================================================================
 # SERIALIZATION HELPERS
-# ==============================================================================
 
 
 def _serialize_run(run: AgentRun) -> str:
@@ -112,9 +110,7 @@ def _validate_execution_binding(
         raise PermissionError("Persisted run workspace does not match the execution workspace.")
 
 
-# ==============================================================================
 # DURABLE STATE MANAGER
-# ==============================================================================
 
 
 class AgentStateManager:

@@ -11,8 +11,7 @@ never be reached.
 import asyncio
 import importlib.util
 import os
-import threading
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from http.server import BaseHTTPRequestHandler
 
 import pytest
 
@@ -54,25 +53,16 @@ class _Recorder(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
 
-def _serve(host: str, handler: type) -> ThreadingHTTPServer:
-    server = ThreadingHTTPServer((host, 0), handler)
-    threading.Thread(target=server.serve_forever, daemon=True).start()
-    return server
-
-
 @pytest.fixture
-def sites(monkeypatch):
+def sites(monkeypatch, serve_http):
     public_handler = type("Public", (_Recorder,), {"hits": []})
     private_handler = type("Private", (_Recorder,), {"hits": []})
-    private = _serve("127.0.0.2", private_handler)
+    private = serve_http("127.0.0.2", private_handler)
     public_handler.private_port = private.server_address[1]
-    public = _serve("127.0.0.1", public_handler)
+    public = serve_http("127.0.0.1", public_handler)
     # Only 127.0.0.1 counts as public for this test.
     monkeypatch.setattr(SSRFProtector, "is_safe_ip", staticmethod(lambda ip: ip == "127.0.0.1"))
-    yield f"http://127.0.0.1:{public.server_address[1]}", public_handler, private_handler
-    for server in (public, private):
-        server.shutdown()
-        server.server_close()
+    return f"http://127.0.0.1:{public.server_address[1]}", public_handler, private_handler
 
 
 def test_private_addresses_are_refused_and_local_schemes_allowed(monkeypatch):

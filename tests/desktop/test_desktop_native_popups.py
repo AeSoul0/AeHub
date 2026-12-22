@@ -21,19 +21,16 @@ browser part (AEHUB_BROWSER_SMOKE=1 makes them required).
 from __future__ import annotations
 
 import json
-import mimetypes
-import os
 import re
-from collections.abc import Iterator
 from pathlib import Path
 from typing import Any, Dict, List
 
 import pytest
+from desktop_browser import localized_context
+from desktop_export import interface_reply, serve_export
 
 ROOT = Path(__file__).resolve().parents[2]
-EXPORT = ROOT / "frontend" / "out"
 ORIGIN = "http://127.0.0.1:47135"
-REQUIRED = os.getenv("AEHUB_BROWSER_SMOKE") == "1"
 
 NATIVE = re.compile(r"\b(?:window\.)?(?:alert|confirm|prompt)\s*\(|\bbeforeunload\b|\bshowModalDialog\b")
 COMMENT = re.compile(r"^\s*(//|\*|/\*|#)")
@@ -55,9 +52,7 @@ def test_no_native_popup_in_the_code():
     assert offenders == []
 
 
-# ==============================================================================
 # THE APP IN CHROMIUM
-# ==============================================================================
 
 
 def _tool(name: str, risk: str) -> Dict[str, Any]:
@@ -116,39 +111,6 @@ def _tools_view(risk: Dict[str, str]) -> Dict[str, Any]:
     }
 
 
-def _launch(playwright: Any) -> Any:
-    try:
-        return playwright.chromium.launch()
-    except Exception:
-        fixed = "/opt/pw-browsers/chromium"
-        if os.path.exists(fixed):
-            return playwright.chromium.launch(executable_path=fixed)
-        raise
-
-
-@pytest.fixture(scope="module")
-def browser() -> Iterator[Any]:
-    if not (EXPORT / "index.html").is_file():
-        if REQUIRED:
-            pytest.fail("The static export (frontend/out) is missing")
-        pytest.skip("The static export (frontend/out) is not built")
-    try:
-        from playwright.sync_api import sync_playwright
-    except ImportError:
-        if REQUIRED:
-            raise
-        pytest.skip("Playwright is not installed")
-    with sync_playwright() as playwright:
-        try:
-            chromium = _launch(playwright)
-        except Exception as error:
-            if REQUIRED:
-                raise
-            pytest.skip(f"Playwright's Chromium is not installed: {error}")
-        yield chromium
-        chromium.close()
-
-
 class ToolsPage:
     """The Tools page in a window; the backend, played by the test, keeps the risk setting."""
 
@@ -158,13 +120,7 @@ class ToolsPage:
         self.saved: List[Dict[str, Any]] = []
         self.native: List[str] = []
         self.errors: List[str] = []
-        self.context = browser.new_context(
-            locale="it-IT" if language == "it" else "en-US",
-            viewport={"width": size[0], "height": size[1]},
-        )
-        self.context.add_init_script(
-            f"try {{ localStorage.setItem('aehub.language', {json.dumps(language)}); }} catch (e) {{}}"
-        )
+        self.context = localized_context(browser, language, size)
         self.context.route(f"{ORIGIN}/**", self._serve)
         self.page = self.context.new_page()
         self.page.on("pageerror", lambda error: self.errors.append(str(error)))
@@ -192,16 +148,7 @@ class ToolsPage:
             self.risk = dict(item.split("=", 1) for item in value.split(",") if "=" in item)
             return self._json(route, {})
         if path == "/api/interface":
-            return self._json(
-                route,
-                {
-                    "language": self.language,
-                    "languages": ["en", "it"],
-                    "voice_language_warning": False,
-                    "voice": {"enabled": False, "engine": "piper", "name": "", "language": self.language, "barge_in": False},
-                    "wake": {"word": "off", "label": "", "threshold": 0.5},
-                },
-            )
+            return self._json(route, interface_reply(self.language))
         if path == "/api/settings":
             return self._json(route, {"onboarding": {"completed": True}})
         if path == "/api/tools/mcp/services":
@@ -233,14 +180,7 @@ class ToolsPage:
             return self._json(route, {"days": 30, "items": []})
         if path.startswith("/api/"):
             return self._json(route, [])
-        file = EXPORT / path.lstrip("/")
-        if path.endswith("/") or file.is_dir():
-            file = file / "index.html"
-        if not file.is_file():
-            html = file.with_suffix(".html")
-            file = html if html.is_file() else EXPORT / "index.html"
-        kind = mimetypes.guess_type(file.name)[0] or "application/octet-stream"
-        return route.fulfill(status=200, content_type=kind, body=file.read_bytes())
+        return serve_export(route, path)
 
     def close(self) -> None:
         self.context.close()

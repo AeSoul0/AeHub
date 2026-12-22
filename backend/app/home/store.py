@@ -18,9 +18,9 @@ from __future__ import annotations
 import json
 import logging
 import threading
-from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
 
+from app.core.clock import utc_timestamp
 from app.home.devices import MAX_DEVICES, Device, DeviceConfigError, file_devices, parse_devices
 
 logger = logging.getLogger(__name__)
@@ -140,20 +140,14 @@ def refresh_home_tools() -> None:
         skill_registry.refresh_skill("home")
 
 
-# ==============================================================================
 # WHAT ÆHUB LAST DID
-# ==============================================================================
 
 _activity: Dict[str, Dict[str, Any]] = {}
 _lock = threading.Lock()
 
 
-def _now() -> str:
-    return datetime.now(timezone.utc).isoformat(timespec="seconds")
-
-
 def record_command(device_id: str, state: str, brightness: Optional[int] = None, by: str = "agent") -> None:
-    entry: Dict[str, Any] = {"state": state, "at": _now(), "by": by}
+    entry: Dict[str, Any] = {"state": state, "at": utc_timestamp(), "by": by}
     if brightness is not None:
         entry["brightness"] = brightness
     with _lock:
@@ -165,7 +159,7 @@ def record_command(device_id: str, state: str, brightness: Optional[int] = None,
 def record_reading(device_id: str, reading: Dict[str, Any]) -> None:
     with _lock:
         current = dict(_activity.get(device_id, {}))
-        current["reading"] = {**reading, "at": _now()}
+        current["reading"] = {**reading, "at": utc_timestamp()}
         _activity[device_id] = current
 
 

@@ -24,12 +24,12 @@ runs a tool or reaches a model.
 
 from __future__ import annotations
 
-import json
 from typing import Any, Dict, List, Literal, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 
 from app.agents.orchestrator import CONVERSATION_SEPARATOR, command_id_of
+from app.api.run_views import run_result, worker_context
 from app.api.shapes import Shape
 from app.core.security import Principal, resolve_principal
 
@@ -62,11 +62,7 @@ def _answer(row: Any) -> str:
     """What the user read as the answer: the text, or one line for a run that did not end with one."""
     from app.agents.orchestrator import _stopped_note
 
-    raw = row.result
-    try:
-        value: Any = json.loads(raw) if raw is not None else None
-    except (TypeError, ValueError):
-        value = raw
+    value = run_result(row)
     if isinstance(value, str):
         return _cut(value, ANSWER_CHARS)
     note = _stopped_note(value)
@@ -106,7 +102,7 @@ def _turns(principal: Principal, only: Optional[str] = None) -> Dict[str, List[D
             db.query(DbAgentRun)
             .filter(DbAgentRun.principal_id == principal.id, sessions)
             .order_by(DbAgentRun.created_at.asc())
-            .all()
+            .yield_per(100)
         )
         for row in rows:
             conversation = _conversation_of(str(row.session_id or ""), principal.id)
@@ -117,7 +113,8 @@ def _turns(principal: Principal, only: Optional[str] = None) -> Dict[str, List[D
                 continue
             if snapshot.get("parent_run_id"):
                 continue
-            task = ((snapshot.get("current_state") or {}).get("worker_context") or {}).get("task")
+            worker = worker_context(snapshot)
+            task = worker.get("task")
             if isinstance(task, dict):
                 channel = task.get("input_channel") or "text"
                 task = task.get("description")
@@ -126,7 +123,6 @@ def _turns(principal: Principal, only: Optional[str] = None) -> Dict[str, List[D
             if not isinstance(task, str) or not task.strip():
                 continue
             # What the user heard (Z2b); the full answer is in the run's history.
-            worker = (snapshot.get("current_state") or {}).get("worker_context") or {}
             spoken = worker.get("spoken")
             # The model that wrote the answer (roadmap point 6), when known.
             model = worker.get("worker_model")

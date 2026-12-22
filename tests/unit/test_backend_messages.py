@@ -80,7 +80,18 @@ PLAIN_ERROR_MODULES = (
 NOT_SHOWN = ("skills/registry.py",)
 # Where a run's stop reason, a tool's error or the failure of a command is
 # written: `reason=`, `error=`, or {"error": ...} / {"detail": ...} in an event.
-REASON_MODULES = ("agent_engine/", "contracts/", "core/guardrails.py", "llm_config/", "runtime/", "api/runs.py", "api/approvals.py", "api/home.py", "agents/orchestrator.py", "agents/command/")
+REASON_MODULES = (
+    "agent_engine/",
+    "contracts/",
+    "core/guardrails.py",
+    "llm_config/",
+    "runtime/",
+    "api/runs.py",
+    "api/approvals.py",
+    "api/home.py",
+    "agents/orchestrator.py",
+    "agents/command/",
+)
 REASON_NAMES = {"reason", "error"}
 # A value in a message: an f-string field becomes its expression between these.
 VALUE = "\x00"
@@ -94,7 +105,9 @@ def _template(node: ast.AST) -> List[str]:
     if isinstance(node, ast.JoinedStr):
         parts = []
         for value in node.values:
-            parts.append(value.value if isinstance(value, ast.Constant) else f"{VALUE}{ast.unparse(value.value)}{VALUE}")
+            parts.append(
+                value.value if isinstance(value, ast.Constant) else f"{VALUE}{ast.unparse(value.value)}{VALUE}"
+            )
         return ["".join(parts)]
     if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Add):
         left, right = _template(node.left), _template(node.right)
@@ -130,6 +143,13 @@ def user_messages() -> Iterator[Tuple[str, str]]:
         if relative.startswith("desktop/"):
             continue
         tree = ast.parse(path.read_text(encoding="utf-8"))
+        constants = {
+            target.id: stmt.value
+            for stmt in tree.body
+            if isinstance(stmt, ast.Assign)
+            for target in stmt.targets
+            if isinstance(target, ast.Name) and target.id.isupper()
+        }
         for node in ast.walk(tree):
             if isinstance(node, ast.FunctionDef) and node.name == "_check_value":
                 for inner in ast.walk(node):
@@ -145,7 +165,9 @@ def user_messages() -> Iterator[Tuple[str, str]]:
                         yield f"{relative}:{node.lineno}", text
                 if isinstance(node, ast.arguments):
                     named = node.args[len(node.args) - len(node.defaults) :]
-                    for argument, default in zip(named + node.kwonlyargs, node.defaults + node.kw_defaults, strict=True):
+                    for argument, default in zip(
+                        named + node.kwonlyargs, node.defaults + node.kw_defaults, strict=True
+                    ):
                         if argument.arg in REASON_NAMES and default is not None:
                             for text in _template(default):
                                 yield f"{relative}:{default.lineno}", text
@@ -162,6 +184,14 @@ def user_messages() -> Iterator[Tuple[str, str]]:
             if name == "HTTPException":
                 for keyword in node.keywords:
                     if keyword.arg == "detail":
+                        found += _template(keyword.value)
+            elif name == "require_admin" and len(node.args) == 2:
+                detail = node.args[1]
+                found += _template(constants.get(detail.id, detail) if isinstance(detail, ast.Name) else detail)
+            elif name == "sign_in" and relative.startswith("api/"):
+                # The CLI login routes pass the 403 and 404 details to plan_login.
+                for keyword in node.keywords:
+                    if keyword.arg in {"forbidden", "missing"}:
                         found += _template(keyword.value)
             elif name == "JSONResponse":
                 # The errors the middleware answers with, before any route.
@@ -206,13 +236,16 @@ def _shown(template: str) -> str:
     return _FIELD.sub("{…}", template)
 
 
-# ==============================================================================
 # EVERY MESSAGE HAS ITS ITALIAN VERSION
-# ==============================================================================
 
 
 def test_the_scan_finds_the_messages():
     found = {_shown(text) for _, text in user_messages()}
+    assert "Only an admin can change settings." in found
+    assert "Only the owner can see the trash." in found
+    assert "Only the owner can sign Claude Code in." in found
+    assert "The Antigravity CLI is not installed." in found
+    assert "Vibe is not installed." in found
     assert "Skill not found." in found
     assert "The voice failed: {…}" in found
     assert "Enter a number between 0 and 1." in found
@@ -232,11 +265,7 @@ def test_every_message_has_its_italian_version():
 
 def test_the_catalog_has_no_message_the_backend_no_longer_writes():
     found = [_example(template)[0] for _, template in user_messages()]
-    unused = [
-        english
-        for english in ITALIAN
-        if not any(messages.matches(english, text) for text in found)
-    ]
+    unused = [english for english in ITALIAN if not any(messages.matches(english, text) for text in found)]
     assert not unused, "Not written by the backend any more:\n" + "\n".join(unused)
 
 
@@ -245,9 +274,7 @@ def test_both_versions_have_the_same_values():
         assert sorted(messages.fields(english)) == sorted(messages.fields(italian)), english
 
 
-# ==============================================================================
 # THE TRANSLATION
-# ==============================================================================
 
 
 def test_english_stays_english():
@@ -256,10 +283,7 @@ def test_english_stays_english():
 
 def test_a_message_and_its_values():
     assert translate("Skill not found.", "it") == "Skill non trovata."
-    assert (
-        translate("Stopped by the global kill switch (owner).", "it")
-        == "Fermata da FERMA TUTTO (owner)."
-    )
+    assert translate("Stopped by the global kill switch (owner).", "it") == "Fermata da FERMA TUTTO (owner)."
     # A value that is itself a message is translated too.
     assert (
         translate("The voice failed: ELEVENLABS_API_KEY is not set.", "it")
@@ -288,9 +312,7 @@ def test_the_language_of_the_interface_is_the_default(monkeypatch):
     assert translate("Skill not found.") == "Skill non trovata."
 
 
-# ==============================================================================
 # WHERE THE MESSAGES LEAVE
-# ==============================================================================
 
 
 @pytest.fixture
@@ -345,9 +367,19 @@ def test_the_error_of_a_tool_call_is_read_in_the_chosen_language(italian):
     from app.api.audit import audit_entry
 
     row = SimpleNamespace(
-        id=1, timestamp=None, session_id="s", run_id="r", tool_call_id="c", principal_id="p",
-        tool_name="home_set_light", risk="high", decision="DENY", success=False, duration=0.0,
-        error="Tool approval was denied.", execution_result=None,
+        id=1,
+        timestamp=None,
+        session_id="s",
+        run_id="r",
+        tool_call_id="c",
+        principal_id="p",
+        tool_name="home_set_light",
+        risk="high",
+        decision="DENY",
+        success=False,
+        duration=0.0,
+        error="Tool approval was denied.",
+        execution_result=None,
     )
     assert audit_entry(row)["error"] == "L'approvazione dello strumento è stata negata."
 

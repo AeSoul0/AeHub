@@ -17,7 +17,6 @@ from typing import Any, List
 
 import pytest
 
-from app.agent_engine.reply import streaming
 from app.agent_engine.reply.spoken import readable_aloud, spoken_answer
 from app.agent_engine.reply.streaming import FINAL, DraftStream
 from app.agents.command.speech import clean_text_for_speech
@@ -82,16 +81,9 @@ async def test_the_speech_engine_never_receives_an_address(monkeypatch):
 
 
 @pytest.fixture
-def published(monkeypatch) -> List[tuple]:
-    events: List[tuple] = []
-
-    async def publish(session_id: str, event_type: str, data: Any, workspace_id: str = "") -> None:
-        events.append((event_type, data))
-
-    monkeypatch.setattr("app.core.event_bus.event_bus.publish", publish)
-    monkeypatch.setattr(streaming, "DRAFT_INTERVAL", 0.0)
+def published(monkeypatch, draft_events) -> List[tuple]:
     monkeypatch.setattr("app.agent_engine.reply.spoken.reply_by_voice", lambda: True)
-    return events
+    return draft_events
 
 
 async def test_the_live_voice_skips_the_links(published):

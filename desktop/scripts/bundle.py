@@ -55,8 +55,16 @@ def bundle_python(out: Path) -> Path:
         target = out / "python-packages"
         subprocess.run(  # nosec B603 - runs the build interpreter only
             [
-                sys.executable, "-I", "-m", "pip", "install", "--disable-pip-version-check",
-                "--target", str(target), "-r", str(ROOT / "backend" / "requirements-desktop.txt"),
+                sys.executable,
+                "-I",
+                "-m",
+                "pip",
+                "install",
+                "--disable-pip-version-check",
+                "--target",
+                str(target),
+                "-r",
+                str(ROOT / "backend" / "requirements-desktop.txt"),
                 "keyring==25.7.0",
             ],
             check=True,
@@ -78,10 +86,13 @@ def bundle_python(out: Path) -> Path:
     subprocess.run([*run, "ensurepip", "--upgrade"], check=True)  # nosec B603
     subprocess.run(  # nosec B603
         [
-            *run, "pip", "install",
+            *run,
+            "pip",
+            "install",
             "--no-warn-script-location",
             "--disable-pip-version-check",
-            "-r", str(ROOT / "backend" / "requirements-desktop.txt"),
+            "-r",
+            str(ROOT / "backend" / "requirements-desktop.txt"),
         ],
         check=True,
     )

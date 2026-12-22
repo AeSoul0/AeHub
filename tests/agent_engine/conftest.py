@@ -16,11 +16,14 @@ from __future__ import annotations
 
 import json
 from contextlib import ExitStack
+from pathlib import Path
 from types import SimpleNamespace
 from typing import Any, Dict, List, Optional, Tuple
 from unittest.mock import AsyncMock, patch
 
 import pytest
+from agent_test_data import ScriptedEndpoint
+from db_test_data import memory_database
 from openai import AsyncOpenAI
 from openai.types.responses import (
     Response,
@@ -30,14 +33,10 @@ from openai.types.responses import (
     ResponseUsage,
 )
 from openai.types.responses.response_usage import InputTokensDetails, OutputTokensDetails
-from sqlalchemy import create_engine
-from sqlalchemy.orm import sessionmaker
-from sqlalchemy.pool import StaticPool
 
 from app.agent_engine.adapters.pydantic_ai_adapter import PydanticAIAdapter
 from app.domain.models.audit import ApprovalRecord, AuditChainLink, AuditLog
 from app.domain.models.documents import DocumentFile
-from app.domain.models.identity import Base
 from app.domain.models.memory import MemoryChunk
 from app.domain.models.notification import Notification, NotificationReceipt
 from app.domain.models.runtime_state import AgentRun as DbAgentRun
@@ -46,27 +45,15 @@ from app.domain.models.settings import AppSetting
 from app.domain.models.skills import ImportedSkill
 from app.skills.registry import SkillRegistry
 
-# ==============================================================================
 # FAKE MODEL
-# ==============================================================================
 
 
-class FakeResponses:
-    """
-    Fake `client.responses` endpoint returning scripted responses.
-    """
-
+class FakeResponses(ScriptedEndpoint):
     def __init__(self, scripted: List[Any]) -> None:
-        self.scripted = list(scripted)
-        self.requests: List[Dict[str, Any]] = []
+        super().__init__(scripted, exhausted=lambda: AssertionError("Unexpected extra model call."))
 
     async def create(self, **request: Any) -> Any:
-        self.requests.append(request)
-
-        if not self.scripted:
-            raise AssertionError("Unexpected extra model call.")
-
-        return as_response(self.scripted.pop(0))
+        return as_response(await super().create(**request))
 
 
 FAKE_BASE_URL = "http://openai.invalid/v1"
@@ -87,10 +74,7 @@ def as_response(scripted: Any) -> Any:
         if getattr(item, "type", None) == "function_call":
             output.append(
                 ResponseFunctionToolCall(
-                    type="function_call",
-                    call_id=item.call_id,
-                    name=item.name,
-                    arguments=item.arguments,
+                    type="function_call", call_id=item.call_id, name=item.name, arguments=item.arguments
                 )
             )
 
@@ -165,21 +149,11 @@ def _response(response_id: str, output: List[Any], usage: Optional[Tuple[int, in
 
 
 def _function_call(
-    call_id: str,
-    name: str,
-    arguments: Dict[str, Any],
-    usage: Optional[Tuple[int, int]] = None,
+    call_id: str, name: str, arguments: Dict[str, Any], usage: Optional[Tuple[int, int]] = None
 ) -> Response:
     return _response(
         f"resp_{call_id}",
-        [
-            ResponseFunctionToolCall(
-                type="function_call",
-                call_id=call_id,
-                name=name,
-                arguments=json.dumps(arguments),
-            )
-        ],
+        [ResponseFunctionToolCall(type="function_call", call_id=call_id, name=name, arguments=json.dumps(arguments))],
         usage,
     )
 
@@ -205,6 +179,21 @@ def _accept(usage: Optional[Tuple[int, int]] = None) -> Any:
 
 
 @pytest.fixture
+def draft_events(monkeypatch) -> List[tuple]:
+    """Record every draft event without waiting for the normal streaming interval."""
+    from app.agent_engine.reply import streaming
+
+    events: List[tuple] = []
+
+    async def publish(session_id: str, event_type: str, data: Any, workspace_id: str = "") -> None:
+        events.append((event_type, data))
+
+    monkeypatch.setattr("app.core.event_bus.event_bus.publish", publish)
+    monkeypatch.setattr(streaming, "DRAFT_INTERVAL", 0.0)
+    return events
+
+
+@pytest.fixture
 def fake_model() -> SimpleNamespace:
     """
     Builders for a real PydanticAIAdapter backed by scripted responses.
@@ -219,9 +208,82 @@ def fake_model() -> SimpleNamespace:
     )
 
 
-# ==============================================================================
+# Only suites that opt in get these overrides. Other tests exercise the real
+# resource profile and the memory defaults from tests/conftest.py.
+@pytest.fixture
+def enough_memory(monkeypatch):
+    from app.agent_engine import runtime
+    from app.agent_engine.resources import PROFILES, TaskClass
+
+    monkeypatch.setattr(
+        runtime.ResourceManager, "allocate", classmethod(lambda cls, description: PROFILES[TaskClass.STANDARD])
+    )
+
+
+@pytest.fixture
+def clean_registry():
+    from app.agent_engine.control import run_registry
+
+    yield
+    run_registry.resume()
+    for live in run_registry.active():
+        run_registry.unregister(live.run_id)
+
+
+@pytest.fixture
+def memory_on(monkeypatch):
+    monkeypatch.setenv("AEHUB_MEMORY_ENABLED", "1")
+    monkeypatch.setenv("AEHUB_EMBEDDER", "hash")
+
+
+@pytest.fixture
+def empty_settings():
+    from app.core.runtime_config import replace_stored
+
+    replace_stored({})
+    yield
+    replace_stored({})
+
+
+@pytest.fixture
+def clean_home_settings(empty_settings):
+    from app.home.store import forget
+
+    forget()
+    yield
+    forget()
+
+
+@pytest.fixture
+def folder(tmp_path, monkeypatch) -> Path:
+    root = tmp_path / "workspace"
+    root.mkdir()
+    monkeypatch.setenv("AEHUB_ALLOWED_DIRS", str(root))
+    return root
+
+
+@pytest.fixture
+def no_shortcuts(monkeypatch):
+    from app.agents.command import respond
+
+    monkeypatch.setattr(respond, "_decision_reply", AsyncMock(return_value=None))
+    monkeypatch.setattr(respond, "_instant_reply", AsyncMock(return_value=None))
+
+
+@pytest.fixture
+def registry():
+    """A fresh registry with the `mcp` skill, and a clean skill after."""
+    from app.core.runtime_config import replace_stored
+    from app.skills import mcp_bridge
+
+    registry = SkillRegistry()
+    registry.register_skill(mcp_bridge.get_skill())
+    yield registry
+    mcp_bridge.get_skill().load([], {})
+    replace_stored({})
+
+
 # INFRASTRUCTURE
-# ==============================================================================
 
 
 @pytest.fixture
@@ -229,34 +291,20 @@ def db_session_factory():
     """
     In-memory database holding run, audit, approval and memory tables.
     """
-    engine = create_engine(
-        "sqlite://",
-        connect_args={"check_same_thread": False},
-        poolclass=StaticPool,
-    )
-
-    Base.metadata.create_all(
-        engine,
-        tables=[
-            DbAgentRun.__table__,
-            AuditLog.__table__,
-            AuditChainLink.__table__,
-            MonthlySpend.__table__,
-            ApprovalRecord.__table__,
-            MemoryChunk.__table__,
-            Notification.__table__,
-            NotificationReceipt.__table__,
-            AppSetting.__table__,
-            DocumentFile.__table__,
-            ImportedSkill.__table__,
-        ],
-    )
-
-    return sessionmaker(
-        autocommit=False,
-        autoflush=False,
-        bind=engine,
-    )
+    with memory_database(
+        DbAgentRun,
+        AuditLog,
+        AuditChainLink,
+        MonthlySpend,
+        ApprovalRecord,
+        MemoryChunk,
+        Notification,
+        NotificationReceipt,
+        AppSetting,
+        DocumentFile,
+        ImportedSkill,
+    ) as factory:
+        yield factory
 
 
 @pytest.fixture
@@ -286,17 +334,9 @@ def agent_infrastructure(db_session_factory, tmp_path):
             stack.enter_context(patch(target, db_session_factory))
 
         stack.enter_context(
-            patch(
-                "app.agent_engine.events.FLIGHT_RECORDER_FILE",
-                str(tmp_path / "flight_recorder.jsonl"),
-            )
+            patch("app.agent_engine.events.FLIGHT_RECORDER_FILE", str(tmp_path / "flight_recorder.jsonl"))
         )
-        stack.enter_context(
-            patch(
-                "app.core.event_bus.event_bus.publish",
-                AsyncMock(side_effect=publish),
-            )
-        )
+        stack.enter_context(patch("app.core.event_bus.event_bus.publish", AsyncMock(side_effect=publish)))
 
         def use_skills(*skills: Any) -> SkillRegistry:
             registry = SkillRegistry()
@@ -304,13 +344,7 @@ def agent_infrastructure(db_session_factory, tmp_path):
                 registry.register_skill(skill)
             # The loop picks the run's tools, the tools part resolves them (Q1).
             for module in ("runtime_start", "runtime_tools"):
-                stack.enter_context(
-                    patch(f"app.agent_engine.{module}.skill_registry", registry)
-                )
+                stack.enter_context(patch(f"app.agent_engine.{module}.skill_registry", registry))
             return registry
 
-        yield SimpleNamespace(
-            use_skills=use_skills,
-            published=published,
-            workspace_published=workspace_published,
-        )
+        yield SimpleNamespace(use_skills=use_skills, published=published, workspace_published=workspace_published)

@@ -7,7 +7,7 @@
  */
 "use client";
 
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect } from "react";
 
 import styles from "@/components/control-plane/control.module.css";
 import { TEXT } from "@/components/control-plane/documents/documentsText";
@@ -16,6 +16,7 @@ import { deleteJson, getJson, postJson } from "@/lib/api/client";
 import type { SyncReport } from "@/lib/api/memory";
 import type { Schemas } from "@/lib/api/types";
 import { useLanguage } from "@/lib/i18n";
+import { useJobProgress, useLatest, usePolling } from "@/lib/usePolling";
 
 type Progress = Schemas["IndexProgress"];
 
@@ -31,49 +32,31 @@ export default function IndexProgress({
     onError: (err: unknown) => void;
 }) {
     const t = TEXT[useLanguage()];
-    const [progress, setProgress] = useState<Progress | null>(null);
-    const finished = useRef(onFinished);
-    const failed = useRef(onError);
-    useEffect(() => {
-        finished.current = onFinished;
-        failed.current = onError;
-    }, [onFinished, onError]);
-
+    const {
+        job: progress,
+        begin,
+        follow,
+        restore,
+    } = useJobProgress<Progress>((next) => onFinished(next.report ?? null, next.state));
+    const failed = useLatest(onError);
     const running = progress?.state === "running";
-
-    const follow = useCallback((next: Progress, watching: boolean) => {
-        setProgress(next);
-        if (watching && next.state !== "running") {
-            finished.current(next.report ?? null, next.state);
-        }
-    }, []);
 
     // A job started earlier (another tab, the agent) shows when the page opens.
     useEffect(() => {
         let gone = false;
         getJson<Progress>("/api/documents/index")
-            .then((next) => !gone && setProgress(next))
+            .then((next) => !gone && restore(next))
             .catch(() => undefined);
         return () => {
             gone = true;
         };
-    }, []);
+    }, [restore]);
 
-    useEffect(() => {
-        if (!running) {
-            return;
-        }
-        const timer = setInterval(() => {
-            getJson<Progress>("/api/documents/index")
-                .then((next) => follow(next, true))
-                .catch((err) => failed.current(err));
-        }, POLL_MS);
-        return () => clearInterval(timer);
-    }, [running, follow]);
+    usePolling(running, POLL_MS, () => getJson<Progress>("/api/documents/index"), follow, onError);
 
     const start = async () => {
         try {
-            follow(await postJson<Progress>("/api/documents/index", {}), true);
+            begin(await postJson<Progress>("/api/documents/index", {}));
         } catch (err) {
             failed.current(err);
         }
@@ -81,7 +64,7 @@ export default function IndexProgress({
 
     const stop = async () => {
         try {
-            setProgress(await deleteJson<Progress>("/api/documents/index"));
+            follow(await deleteJson<Progress>("/api/documents/index"));
         } catch (err) {
             failed.current(err);
         }

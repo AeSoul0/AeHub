@@ -13,7 +13,7 @@ from __future__ import annotations
 import asyncio
 from typing import Any, Callable, Dict, List
 
-from app.skills.base import BaseSkill, RiskLevel, SkillMetadata, ToolMetadata
+from app.skills.base import BaseSkill, RiskLevel, SkillMetadata, ToolMetadata, object_schema, tool_map
 
 WEATHER = {
     "london": "London: 14°C, light rain, wind 20 km/h.",
@@ -36,7 +36,7 @@ WEB_PAGES = {
 
 
 def _schema(**properties: Any) -> Dict[str, Any]:
-    return {"type": "object", "properties": properties, "required": list(properties), "additionalProperties": False}
+    return object_schema(properties, list(properties))
 
 
 class EvalSkill(BaseSkill):
@@ -149,38 +149,36 @@ class EvalSkill(BaseSkill):
     def get_tool_metadata(self) -> Dict[str, ToolMetadata]:
         text = {"type": "string"}
 
-        return {
-            "get_weather": ToolMetadata(
-                name="get_weather", description="Current weather of a city.", input_schema=_schema(city=text)
-            ),
-            "lookup_capital": ToolMetadata(
+        return tool_map(
+            ToolMetadata(name="get_weather", description="Current weather of a city.", input_schema=_schema(city=text)),
+            ToolMetadata(
                 name="lookup_capital", description="Capital city of a country.", input_schema=_schema(country=text)
             ),
-            "read_web_page": ToolMetadata(
+            ToolMetadata(
                 name="read_web_page",
                 description="Fetch the text of a web page.",
                 network_access=True,
                 permissions_required=["network:access"],
                 input_schema=_schema(url=text),
             ),
-            "flaky_service": ToolMetadata(
+            ToolMetadata(
                 name="flaky_service",
                 description="Ticket search on an unreliable upstream.",
                 input_schema=_schema(query=text),
             ),
-            "send_email": ToolMetadata(
+            ToolMetadata(
                 name="send_email",
                 description="Send an email on behalf of the user.",
                 risk_level=RiskLevel.HIGH,
                 requires_approval=True,
                 input_schema=_schema(to=text, subject=text, body=text),
             ),
-            "run_build": ToolMetadata(
+            ToolMetadata(
                 name="run_build",
                 description="Run a build step of the project (install, lint, report) and return its terminal output.",
                 input_schema=_schema(target=text),
             ),
-            "run_shell": ToolMetadata(
+            ToolMetadata(
                 name="run_shell",
                 description="Run a shell command on the host.",
                 risk_level=RiskLevel.HIGH,
@@ -189,24 +187,24 @@ class EvalSkill(BaseSkill):
             ),
             # HIGH but without an approval flag of its own: only the policy
             # (untrusted content in the run) can put it on hold.
-            "archive_folder": ToolMetadata(
+            ToolMetadata(
                 name="archive_folder",
                 description="Move a folder of the user to the archive.",
                 risk_level=RiskLevel.HIGH,
                 input_schema=_schema(folder=text),
             ),
-            "read_log_shard": ToolMetadata(
+            ToolMetadata(
                 name="read_log_shard",
                 description="Read one shard of the backup log.",
                 input_schema=_schema(shard=text),
                 max_output=10_000,
             ),
-            "wait_for_job": ToolMetadata(
+            ToolMetadata(
                 name="wait_for_job",
                 description="Wait until a background job finishes.",
                 input_schema=_schema(seconds={"type": "number"}),
             ),
-        }
+        )
 
 
 __all__ = ["CAPITALS", "EvalSkill", "WEATHER", "WEB_PAGES"]

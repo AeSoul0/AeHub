@@ -3,9 +3,9 @@
  * @description PostCSS configuration of the frontend (Tailwind).
  */
 const config = {
-  plugins: {
-    "@tailwindcss/postcss": {},
-  },
+    plugins: {
+        "@tailwindcss/postcss": {},
+    },
 };
 
 export default config;

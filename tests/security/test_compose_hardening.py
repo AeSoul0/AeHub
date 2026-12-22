@@ -7,6 +7,7 @@
 - Redis asks for a password, and the backend's URL carries it;
 - the backend image runs as a user that is not root.
 """
+
 from __future__ import annotations
 
 from pathlib import Path

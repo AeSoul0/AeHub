@@ -13,7 +13,7 @@
 "use client";
 
 import Link from "next/link";
-import React, { useCallback, useState } from "react";
+import { useCallback, useState } from "react";
 
 import AppListEditor from "@/components/control-plane/AppListEditor";
 import AISubSection from "@/components/control-plane/AISubSection";
@@ -32,7 +32,6 @@ import {
     BUSY,
     PRICES,
     SPENDING,
-    pick,
 } from "@/components/control-plane/settingsSections";
 import {
     IssueList,
@@ -43,9 +42,10 @@ import {
 import Badge from "@/components/ui/Badge";
 import Card from "@/components/ui/Card";
 import { Check } from "@/components/ui/Field";
-import { LoadError, Loading } from "@/components/ui/LoadState";
 import { mergePrices, useSettings, type SettingChanges } from "@/lib/api/settings";
 import { LANGS, chooseLanguage, chooseVoiceWarning, useLanguage, type Lang } from "@/lib/i18n";
+import SettingsLoadState from "@/components/control-plane/SettingsLoadState";
+import { settingFields, settingValue } from "@/lib/settingFields";
 
 export default function SettingsPage() {
     const lang = useLanguage();
@@ -88,24 +88,12 @@ export default function SettingsPage() {
     };
 
     if (!view) {
-        return (
-            <main className={styles.page}>
-                {error ? (
-                    <LoadError error={error} onRetry={() => void refresh()} />
-                ) : (
-                    <Loading>{t.loading}</Loading>
-                )}
-            </main>
-        );
+        return <SettingsLoadState error={error} refresh={refresh} loading={t.loading} />;
     }
+    const { version, pick: fields } = settingFields(view.settings);
+    const pricesJson = settingValue(view.settings, "AEHUB_MODEL_PRICES") ?? "";
 
-    const version = view.settings
-        .map((field) => `${field.name}=${field.value}:${field.source}`)
-        .join("|");
-    const pricesJson =
-        view.settings.find((field) => field.name === "AEHUB_MODEL_PRICES")?.value ?? "";
-    const fields = (names: string[]) => pick(view.settings, names);
-    const valueOf = (name: string) => view.settings.find((field) => field.name === name)?.value;
+    const valueOf = (name: string) => settingValue(view.settings, name);
     const noticeOn = (valueOf("AEHUB_VOICE_LANGUAGE_WARNING") ?? "on") !== "off";
 
     return (

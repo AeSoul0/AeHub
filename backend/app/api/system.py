@@ -24,6 +24,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 
+from app.api.guards import require_admin
 from app.api.system_shapes import (
     EvalState,
     Logs,
@@ -38,24 +39,19 @@ from app.api.system_shapes import (
 from app.core.clock import utc_now
 from app.core.log_buffer import recent_logs
 from app.core.security import Principal, resolve_principal
-from app.domain.models.identity import RoleEnum
 from app.system import access_key, evals, recorder, status
 
 router = APIRouter(prefix="/api/system", tags=["system"])
+_ADMIN_ONLY = "Only the owner can see the system."
 
 SESSION_COOKIE = "aehub_session_token"
-
-
-def _require_admin(principal: Principal) -> None:
-    if principal.role != RoleEnum.ADMIN:
-        raise HTTPException(status_code=403, detail="Only the owner can see the system.")
 
 
 @router.get("", response_model=SystemView)
 async def system_status(principal: Principal = Depends(resolve_principal)) -> Dict[str, Any]:
     import asyncio
 
-    _require_admin(principal)
+    require_admin(principal, _ADMIN_ONLY)
 
     database = await asyncio.to_thread(status.database_status)
     memory = await asyncio.to_thread(status.memory_status)
@@ -79,7 +75,7 @@ async def command_timings(principal: Principal = Depends(resolve_principal)) -> 
     """
     from app.agent_engine.timings import stats
 
-    _require_admin(principal)
+    require_admin(principal, _ADMIN_ONLY)
     return stats()
 
 
@@ -91,7 +87,7 @@ async def voice_timing(sample: VoiceSample, principal: Principal = Depends(resol
     """
     from app.agent_engine.timings import record_voice
 
-    _require_admin(principal)
+    require_admin(principal, _ADMIN_ONLY)
     record_voice(sample.seconds)
     return {"kept": True}
 
@@ -104,7 +100,7 @@ async def check_updates(principal: Principal = Depends(resolve_principal)) -> Di
     """
     from app.desktop.shell import tell_shell
 
-    _require_admin(principal)
+    require_admin(principal, _ADMIN_ONLY)
     found = await status.check_updates()
     if found["newer"] is True:
         tell_shell("offer_update")
@@ -136,7 +132,7 @@ async def search_events(
 ) -> Dict[str, Any]:
     import asyncio
 
-    _require_admin(principal)
+    require_admin(principal, _ADMIN_ONLY)
     query = _query(principal, q, event_type, run_id, since, until)
     return await asyncio.to_thread(recorder.search, query, limit)
 
@@ -150,7 +146,7 @@ async def export_events(
     until: Optional[str] = Query(default=None, max_length=40),
     principal: Principal = Depends(resolve_principal),
 ) -> StreamingResponse:
-    _require_admin(principal)
+    require_admin(principal, _ADMIN_ONLY)
     query = _query(principal, q, event_type, run_id, since, until)
     name = f"aehub-flight-recorder-{utc_now().strftime('%Y%m%d-%H%M%S')}.jsonl"
 
@@ -163,13 +159,13 @@ async def export_events(
 
 @router.get("/evals", response_model=EvalState)
 async def eval_status(principal: Principal = Depends(resolve_principal)) -> Dict[str, Any]:
-    _require_admin(principal)
+    require_admin(principal, _ADMIN_ONLY)
     return evals.current()
 
 
 @router.post("/evals", status_code=202, response_model=EvalState)
 async def start_evals(principal: Principal = Depends(resolve_principal)) -> Dict[str, Any]:
-    _require_admin(principal)
+    require_admin(principal, _ADMIN_ONLY)
 
     try:
         return await evals.start(principal.id)
@@ -189,7 +185,7 @@ async def rotate_access_key(
     The new key is in this answer only: it is not stored anywhere the API
     can show it again.
     """
-    _require_admin(principal)
+    require_admin(principal, _ADMIN_ONLY)
     if principal.device_id is not None:
         raise HTTPException(status_code=403, detail="Sign in with the owner's access key to rotate it.")
 
@@ -230,5 +226,5 @@ async def backend_logs(
     limit: int = Query(default=200, ge=1, le=300),
     principal: Principal = Depends(resolve_principal),
 ) -> Dict[str, Any]:
-    _require_admin(principal)
+    require_admin(principal, _ADMIN_ONLY)
     return {"logs": recent_logs(limit, level)}

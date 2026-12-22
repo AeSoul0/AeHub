@@ -19,7 +19,7 @@
  */
 "use client";
 
-import React, { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 
 import styles from "@/components/control-plane/control.module.css";
 import GoogleCard from "@/components/control-plane/GoogleCard";
@@ -32,13 +32,14 @@ import ToolIndex, { type Selection } from "@/components/control-plane/tools/Tool
 import { message, TEXT } from "@/components/control-plane/tools/toolsText";
 import TrashCard from "@/components/control-plane/TrashCard";
 import Badge from "@/components/ui/Badge";
-import { LoadError, Loading } from "@/components/ui/LoadState";
+
 import { deleteJson, getJson, postJson } from "@/lib/api/client";
 import type { Schemas } from "@/lib/api/types";
 import { useSettings, type SettingChanges } from "@/lib/api/settings";
 import { agentFolders, foldersValue, serversValue, type ToolsView } from "@/lib/api/tools";
 import { useText } from "@/lib/i18n";
 import { useSignInReturn } from "@/lib/signInReturn";
+import SettingsLoadState from "@/components/control-plane/SettingsLoadState";
 
 export default function ToolsPage() {
     const t = useText(TEXT);
@@ -105,21 +106,14 @@ export default function ToolsPage() {
         }
     };
 
-    if (error) {
+    if (error || !view || !selection) {
         return (
-            <main className={styles.page}>
-                <LoadError error={error} onRetry={() => void refresh()}>
-                    {t.unavailable}
-                </LoadError>
-            </main>
-        );
-    }
-
-    if (!view || !selection) {
-        return (
-            <main className={styles.page}>
-                <Loading>{t.loading}</Loading>
-            </main>
+            <SettingsLoadState
+                error={error}
+                refresh={refresh}
+                loading={t.loading}
+                unavailable={t.unavailable}
+            />
         );
     }
 

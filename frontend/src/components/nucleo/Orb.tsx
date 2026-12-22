@@ -13,7 +13,7 @@
  */
 "use client";
 
-import React, { useEffect, useRef } from "react";
+import { useEffect, useRef } from "react";
 
 import {
     lattice,
@@ -21,13 +21,13 @@ import {
     MODES,
     N,
     type Params,
-    rgb,
     type Satellite,
     type Spark,
     wrap,
     syncMoons,
 } from "@/components/nucleo/orbScene";
 import { type Moon, type OrbMode } from "@/lib/nucleo/engine";
+import { rgb, sceneContext } from "./canvas";
 
 export interface OrbProps {
     mode: OrbMode;
@@ -47,16 +47,9 @@ export default function Orb({ mode, moons, level, spark }: OrbProps) {
     });
 
     useEffect(() => {
-        const canvas = canvasRef.current;
-        const ctx = canvas?.getContext("2d");
-        if (!canvas || !ctx) {
-            return;
-        }
-
-        const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-        const css = getComputedStyle(document.documentElement);
-        const token = (name: string, fallback: string) =>
-            css.getPropertyValue(name).trim() || fallback;
+        const scene = sceneContext(canvasRef.current);
+        if (!scene) return;
+        const { canvas, ctx, reduce, token, resize: resizeCanvas } = scene;
         const COLORS = [
             token("--ink", "#dce6ff"),
             token("--ice", "#8fb8ff"),
@@ -74,12 +67,9 @@ export default function Orb({ mode, moons, level, spark }: OrbProps) {
         let height = 0;
         const resize = () => {
             const rect = canvas.getBoundingClientRect();
-            const dpr = Math.min(2, window.devicePixelRatio || 1);
             width = rect.width;
             height = rect.height;
-            canvas.width = Math.max(1, Math.round(width * dpr));
-            canvas.height = Math.max(1, Math.round(height * dpr));
-            ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+            resizeCanvas(width, height, 1);
         };
         const observer = new ResizeObserver(resize);
         observer.observe(canvas);

@@ -30,8 +30,8 @@ import {
 } from "@/lib/api/upload";
 import { attachmentName, isDiskAttachment, type CommandAttachment } from "@/lib/nucleo/attachments";
 import {
-    commandEnded,
     commandInterrupted,
+    finishCommand,
     keepLine,
     keepReply,
     liveCommands,
@@ -66,25 +66,20 @@ interface Options {
     speakText: (reply: string) => Promise<void>;
 }
 
-const without = <T>(current: Record<string, T>, id: string) =>
-    Object.fromEntries(Object.entries(current).filter(([key]) => key !== id));
+function without<T>(current: Record<string, T>, id: string) {
+    if (!Object.hasOwn(current, id)) return current;
+    const rest = { ...current };
+    delete rest[id];
+    return rest;
+}
 
-export function useCommands(options: Options) {
-    const { say, conversation, model, agent, voiceOn, playAudio, speakText } = options;
-    const setProposal = agent?.setProposal;
-    const t = useText(TEXT);
-    // Commands sent and not answered yet: more can be sent meanwhile.
+/** Command state belongs to this page. The live command IDs survive navigation. */
+function useCommandProgress() {
     const [inFlight, setInFlight] = useState(() => liveCommands.size);
-    // The answer of each command while the model writes it (N1), by command id.
     const [drafts, setDrafts] = useState<Record<string, string>>({});
-    // The state of each draft (ADR-079).
     const [draftStates, setDraftStates] = useState<Record<string, DraftState>>({});
-    // What each command looks like when it arrives, and how long such commands took (Z1-B).
     const [announced, setAnnounced] = useState<Record<string, Announced>>({});
-    // The uploads on their way, by command: what has gone of what there is.
     const [uploads, setUploads] = useState<Record<string, UploadProgress>>({});
-    // Whether this page is on screen: a reply that comes after it was left
-    // goes to the memory, for when you come back.
     const mounted = useRef(false);
 
     useEffect(() => {
@@ -92,9 +87,7 @@ export function useCommands(options: Options) {
         return () => {
             mounted.current = false;
             // Their requests answer to a page that is gone: the ends come as events.
-            for (const command of liveCommands.values()) {
-                command.adrift = true;
-            }
+            for (const command of liveCommands.values()) command.adrift = true;
         };
     }, []);
 
@@ -109,47 +102,6 @@ export function useCommands(options: Options) {
                 setAnnounced((current) => without(current, id));
             }),
         []
-    );
-
-    /** A command answered (or failed): false when its end was already shown. */
-    const finish = useCallback((id: string) => {
-        if (!liveCommands.delete(id)) {
-            return false;
-        }
-        commandEnded(id);
-        return true;
-    }, []);
-
-    const handleReply = useCallback(
-        async (reply: Reply) => {
-            if (reply.stopped) {
-                say("system", reply.stopped);
-                commandInterrupted();
-                return;
-            }
-            setProposal?.(reply.agent_proposal ?? null);
-            if (reply.transcription) {
-                const note = reply.instant ? `${t.instant} · ${reply.instant.ms} ms` : undefined;
-                say(
-                    "aehub",
-                    reply.transcription,
-                    undefined,
-                    note,
-                    reply.full_in_run && reply.run_id ? reply.run_id : undefined,
-                    reply.written ?? undefined
-                );
-            }
-            if (reply.written) {
-                // Written only (ADR-087): nothing to say.
-            } else if (reply.spoken_live) {
-                // Already said sentence by sentence while it was written (ADR-079).
-            } else if (reply.speak === "sentences" && reply.transcription) {
-                await speakText(reply.transcription);
-            } else if (reply.audio_base64) {
-                await playAudio(reply.audio_base64);
-            }
-        },
-        [say, setProposal, playAudio, speakText, t.instant]
     );
 
     /** What a command looks like when it arrives (answer.class). */
@@ -184,6 +136,109 @@ export function useCommands(options: Options) {
         return id;
     };
 
+    /** POST the form, with its progress when its files are large. */
+    const upload = async (id: string, path: string, form: FormData): Promise<Response> => {
+        const total = uploadBytes(form);
+        if (total < UPLOAD_PROGRESS_BYTES || typeof XMLHttpRequest === "undefined") {
+            return fetchApi(path, { method: "POST", body: form });
+        }
+        setUploads((now) => ({ ...now, [id]: { loaded: 0, total } }));
+        try {
+            return await postWithProgress(path, form, (progress) => {
+                if (mounted.current) setUploads((now) => ({ ...now, [id]: progress }));
+            });
+        } finally {
+            if (mounted.current) setUploads((now) => without(now, id));
+        }
+    };
+
+    const going = Object.values(uploads);
+    const progress = {
+        sending: inFlight > 0,
+        upload: going.length
+            ? going.reduce((sum, one) => ({
+                  loaded: sum.loaded + one.loaded,
+                  total: sum.total + one.total,
+              }))
+            : null,
+        drafts,
+        draft,
+        draftStates,
+        draftState,
+        announced,
+        announce,
+    };
+    return { progress, mounted, startCommand, upload };
+}
+
+function useCommandReply({ say, agent, playAudio, speakText }: Options) {
+    const setProposal = agent?.setProposal;
+    const t = useText(TEXT);
+    return useCallback(
+        async (reply: Reply) => {
+            if (reply.stopped) {
+                say("system", reply.stopped);
+                commandInterrupted();
+                return;
+            }
+            setProposal?.(reply.agent_proposal ?? null);
+            if (reply.transcription) {
+                const note = reply.instant ? `${t.instant} · ${reply.instant.ms} ms` : undefined;
+                say(
+                    "aehub",
+                    reply.transcription,
+                    undefined,
+                    note,
+                    reply.full_in_run && reply.run_id ? reply.run_id : undefined,
+                    reply.written ?? undefined
+                );
+            }
+            // Written replies stay silent. Streaming may already have played the audio.
+            if (reply.written || reply.spoken_live) return;
+            if (reply.speak === "sentences" && reply.transcription) {
+                await speakText(reply.transcription);
+            } else if (reply.audio_base64) {
+                await playAudio(reply.audio_base64);
+            }
+        },
+        [say, setProposal, playAudio, speakText, t.instant]
+    );
+}
+
+export function useCommands(options: Options) {
+    const { say, conversation, model, agent, voiceOn } = options;
+    const t = useText(TEXT);
+    const { progress, mounted, startCommand, upload } = useCommandProgress();
+    const handleReply = useCommandReply(options);
+
+    const systemLine = useCallback(
+        (line: string) => {
+            if (mounted.current) say("system", line);
+            else keepLine({ who: "system", text: line });
+        },
+        [mounted, say]
+    );
+
+    // After a restart all commands have stopped. Otherwise only requests lost
+    // on the network need closing when the stream reconnects.
+    const streamBack = useCallback(
+        (restarted: boolean) => {
+            if (restarted) commandInterrupted();
+            for (const [id, command] of [...liveCommands]) {
+                if ((restarted || command.lost) && finishCommand(id)) {
+                    systemLine(restarted ? t.restarted : t.connectionBack);
+                }
+            }
+        },
+        [systemLine, t.restarted, t.connectionBack]
+    );
+
+    const failed = (id: string, line: string) => {
+        if (!finishCommand(id)) return;
+        commandInterrupted();
+        systemLine(line);
+    };
+
     /** The command goes on without its request: its answer.final (or answer.failed) ends it. */
     const adrift = (id: string, line: string) => {
         const command = liveCommands.get(id);
@@ -193,75 +248,14 @@ export function useCommands(options: Options) {
         }
     };
 
-    /** A gateway cut the request (GitHub's port forwarding, after about a minute): wait for the events. */
-    const cutByProxy = (id: string, response: Response) => {
-        if (response.status !== 502 && response.status !== 504) return false;
-        adrift(id, t.stillWorking);
-        return true;
-    };
-
-    /** The reply of a command, here or, when the page was left, in the memory. */
-    const deliver = async (id: string, reply: Reply, heard?: string) => {
-        if (!finish(id)) {
-            return;
-        }
-        if (!mounted.current) {
-            keepReply(reply, heard);
-            return;
-        }
-        if (heard) {
-            say("me", heard, "voice");
-        }
-        await handleReply(reply);
-    };
-
-    /** The request failed on the network: the stream says, when it is back, whether ÆHub restarted. */
-    const lostOnTheWay = (id: string, error: unknown) => {
+    const requestError = (id: string, error: unknown, label: string) => {
         const command = liveCommands.get(id);
-        if (!(error instanceof TypeError) || !command) {
-            return false;
-        }
-        command.lost = true;
-        adrift(id, t.connectionLost);
-        return true;
-    };
-
-    /**
-     * The event stream is back (Z4). After a restart of ÆHub every command
-     * waiting stopped with it; on the same start, those whose request was
-     * lost on the network will not bring their end, which is in the history.
-     */
-    const streamBack = useCallback(
-        (restarted: boolean) => {
-            if (restarted) commandInterrupted();
-            for (const [id, command] of [...liveCommands]) {
-                if (!restarted && !command.lost) {
-                    continue;
-                }
-                if (!finish(id)) {
-                    continue;
-                }
-                const line = restarted ? t.restarted : t.connectionBack;
-                if (mounted.current) {
-                    say("system", line);
-                } else {
-                    keepLine({ who: "system", text: line });
-                }
-            }
-        },
-        [finish, say, t.restarted, t.connectionBack]
-    );
-
-    const failed = (id: string, line: string) => {
-        if (!finish(id)) {
+        if (error instanceof TypeError && command) {
+            command.lost = true;
+            adrift(id, t.connectionLost);
             return;
         }
-        commandInterrupted();
-        if (mounted.current) {
-            say("system", line);
-        } else {
-            keepLine({ who: "system", text: line });
-        }
+        failed(id, `${label} ${errorOf(error)}`);
     };
 
     /** The form of a command, on its conversation. */
@@ -276,38 +270,34 @@ export function useCommands(options: Options) {
         return form;
     };
 
-    /** POST the form, with its progress when its files are large. */
-    const upload = async (id: string, path: string, form: FormData): Promise<Response> => {
-        const total = uploadBytes(form);
-        if (total < UPLOAD_PROGRESS_BYTES || typeof XMLHttpRequest === "undefined") {
-            return fetchApi(path, { method: "POST", body: form });
-        }
-        setUploads((now) => ({ ...now, [id]: { loaded: 0, total } }));
-        try {
-            return await postWithProgress(path, form, (progress) => {
-                if (mounted.current) setUploads((now) => ({ ...now, [id]: progress }));
-            });
-        } finally {
-            if (mounted.current) {
-                setUploads((now) => {
-                    const rest = { ...now };
-                    delete rest[id];
-                    return rest;
-                });
-            }
-        }
-    };
-
-    /** POST the form; null when a proxy cut the request. */
+    /** A gateway timeout leaves the command running. Its reply will come through the stream. */
     const post = async (id: string, path: string, form: FormData): Promise<Reply | null> => {
         const response = await upload(id, path, form);
-        if (cutByProxy(id, response)) {
+        if (response.status === 502 || response.status === 504) {
+            adrift(id, t.stillWorking);
             return null;
         }
-        if (!response.ok) {
-            throw new Error(await detailOf(response));
-        }
+        if (!response.ok) throw new Error(await detailOf(response));
         return response.json();
+    };
+
+    const deliver = async (id: string, reply: Reply | null, channel: "text" | "voice") => {
+        if (!reply) return;
+        const heard = channel === "voice" ? (reply.heard ?? undefined) : undefined;
+        if (channel === "voice" && !heard) return failed(id, t.nothingHeard);
+        if (reply.working) {
+            if (heard) {
+                say("me", heard, "voice");
+                const command = liveCommands.get(id);
+                if (command) command.heardShown = true;
+            }
+            return adrift(id, t.longTask);
+        }
+
+        if (!finishCommand(id)) return;
+        if (!mounted.current) return keepReply(reply, heard);
+        if (heard) say("me", heard, "voice");
+        await handleReply(reply);
     };
 
     const send = async (command: string, attachments: CommandAttachment[] = []) => {
@@ -327,16 +317,9 @@ export function useCommands(options: Options) {
         }
         try {
             const reply = await post(id, "/api/orchestrator/ask", form);
-            if (!reply) return;
-            if (reply.working) {
-                adrift(id, t.longTask);
-                return;
-            }
-            await deliver(id, reply);
+            await deliver(id, reply, "text");
         } catch (error) {
-            if (!lostOnTheWay(id, error)) {
-                failed(id, `${t.commandFailed} ${errorOf(error)}`);
-            }
+            requestError(id, error, t.commandFailed);
         }
     };
 
@@ -348,49 +331,11 @@ export function useCommands(options: Options) {
             const form = commandForm(id);
             form.append("file", audio, "voice.webm");
             const reply = await post(id, "/api/orchestrator/listen", form);
-            if (!reply) {
-                return;
-            }
-            if (!reply.heard) {
-                failed(id, t.nothingHeard);
-                return;
-            }
-            if (reply.working) {
-                say("me", reply.heard, "voice");
-                const command = liveCommands.get(id);
-                if (command) {
-                    command.heardShown = true;
-                }
-                adrift(id, t.longTask);
-                return;
-            }
-            await deliver(id, reply, reply.heard);
+            await deliver(id, reply, "voice");
         } catch (error) {
-            if (!lostOnTheWay(id, error)) {
-                failed(id, `${t.voiceFailed} ${errorOf(error)}`);
-            }
+            requestError(id, error, t.voiceFailed);
         }
     };
 
-    const going = Object.values(uploads);
-    return {
-        sending: inFlight > 0,
-        upload: going.length
-            ? going.reduce((sum, one) => ({
-                  loaded: sum.loaded + one.loaded,
-                  total: sum.total + one.total,
-              }))
-            : null,
-        drafts,
-        draftStates,
-        draftState,
-        announced,
-        finish,
-        streamBack,
-        handleReply,
-        announce,
-        draft,
-        send,
-        sendVoice,
-    };
+    return { ...progress, finish: finishCommand, streamBack, handleReply, send, sendVoice };
 }

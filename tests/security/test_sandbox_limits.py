@@ -6,6 +6,7 @@ as root, and removes its container after a timeout or an overflow.
 `_run_process` is driven with a local Python process (no Docker needed), so
 these tests run everywhere; the container flags are checked on the command.
 """
+
 from __future__ import annotations
 
 import asyncio
@@ -58,7 +59,9 @@ async def test_stderr_is_capped_too(removed):
 @pytest.mark.anyio
 async def test_a_timeout_kills_the_process_and_removes_the_container(removed):
     manager = EphemeralSandboxManager()
-    outcome = await manager._run_process([sys.executable, "-c", "import time; time.sleep(30)"], timeout=1, container="c3")
+    outcome = await manager._run_process(
+        [sys.executable, "-c", "import time; time.sleep(30)"], timeout=1, container="c3"
+    )
     assert outcome.timed_out
     assert removed == ["c3"]
     assert manager._result(outcome).exit_code == 124
@@ -107,7 +110,9 @@ def test_containers_left_by_a_crash_are_removed_and_only_those(monkeypatch):
 
     # Nothing left, or no Docker at all: nothing is removed and nothing fails.
     calls.clear()
-    monkeypatch.setattr(sandbox_module.subprocess, "run", lambda args, **kw: type("Done", (), {"returncode": 0, "stdout": ""})())
+    monkeypatch.setattr(
+        sandbox_module.subprocess, "run", lambda args, **kw: type("Done", (), {"returncode": 0, "stdout": ""})()
+    )
     assert EphemeralSandboxManager.remove_leftovers() == 0
 
     def no_docker(args, **kwargs):

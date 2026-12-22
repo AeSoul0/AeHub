@@ -8,20 +8,17 @@ files still to split only shrinking.
 
 from __future__ import annotations
 
-import importlib.util
 from pathlib import Path
 
 import pytest
+from script_loader import ROOT, load_script
 
-SCRIPT = Path(__file__).resolve().parents[2] / "scripts" / "check_file_sizes.py"
+SCRIPT = ROOT / "scripts" / "check_file_sizes.py"
 
 
 @pytest.fixture
 def check():
-    spec = importlib.util.spec_from_file_location("check_file_sizes", SCRIPT)
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
+    return load_script(SCRIPT)
 
 
 def _write(root: Path, relative: str, lines: int) -> None:

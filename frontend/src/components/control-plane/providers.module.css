@@ -21,6 +21,13 @@
     border: 1px solid var(--line);
     border-radius: 10px;
 }
+.line {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 4px 10px;
+}
 .details progress {
     appearance: none;
     width: 100%;

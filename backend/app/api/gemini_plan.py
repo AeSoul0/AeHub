@@ -8,29 +8,19 @@ GET  /api/models/gemini-plan         installed or not, its version, with a
                                      windows, the last refusal, and how to
                                      sign in (`refresh=true` asks the program
                                      again)
-POST /api/models/gemini-plan/login   open a terminal on this computer with an
-                                     interactive `agy` session (owner only)
-
-ÆHub never signs in for the owner and never reads the credentials: the
-sign-in is Google's own, cached by the program when the owner signs in
-inside its interactive session. The login command opens a terminal only when
-this API runs on the owner's computer (the browser reaches it on 127.0.0.1);
-elsewhere, or when no terminal is found, the page shows the command to type.
+POST /api/models/gemini-plan/login   start provider-owned sign-in (agy login)
 """
 
 from __future__ import annotations
 
 import logging
-import os
-import subprocess
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, Request
 
-from app.api.claude_code import LOOPBACK_HOSTS, terminal_command
+from app.api.plan_login import PlanLimit, PlanLogin, PlanStatus, plan_status, sign_in
 from app.api.shapes import Shape
 from app.core.security import Principal, resolve_principal
-from app.domain.models.identity import RoleEnum
 from app.llm_config import gemini_plan
 
 logger = logging.getLogger(__name__)
@@ -52,25 +42,16 @@ class GeminiPlanWindow(Shape):
     resets_in_seconds: Optional[float]
 
 
-class GeminiPlanLimit(Shape):
-    kind: str
-    code: str
-    at: float
+class GeminiPlanLimit(PlanLimit):
+    pass
 
 
-class GeminiPlanStatus(Shape):
-    check: GeminiPlanCheck
-    windows: List[GeminiPlanWindow]
-    windows_at: Optional[float]
-    limit: Optional[GeminiPlanLimit]
-    usage_page: str
-    install_page: str
-    login_command: str
+class GeminiPlanStatus(PlanStatus[GeminiPlanCheck, GeminiPlanWindow, GeminiPlanLimit]):
+    pass
 
 
-class GeminiPlanLogin(Shape):
-    opened: bool
-    command: str
+class GeminiPlanLogin(PlanLogin):
+    pass
 
 
 @router.get("", response_model=GeminiPlanStatus)
@@ -78,38 +59,21 @@ async def gemini_plan_status(
     refresh: bool = False, principal: Principal = Depends(resolve_principal)
 ) -> Dict[str, Any]:
     del principal
-    check = await gemini_plan.check(refresh=refresh)
-    return {**gemini_plan.status(), "check": check, "login_command": gemini_plan.login_command()}
+    return await plan_status(gemini_plan, refresh)
 
 
 @router.post("/login", response_model=GeminiPlanLogin)
 async def gemini_plan_login(request: Request, principal: Principal = Depends(resolve_principal)) -> Dict[str, Any]:
-    if principal.role != RoleEnum.ADMIN:
-        raise HTTPException(status_code=403, detail="Only the owner can sign the Gemini plan in.")
-    path = gemini_plan.cli_path()
-    if path is None:
-        raise HTTPException(status_code=404, detail="The Antigravity CLI is not installed.")
-    command = gemini_plan.login_command()
-    # A terminal opens on the computer this API runs on: only when it is the owner's.
-    host = (request.url.hostname or "").lower()
-    terminal = terminal_command([path]) if host in LOOPBACK_HOSTS else None
-    if terminal is None:
-        return {"opened": False, "command": command}
-    try:
-        subprocess.Popen(  # noqa: S603 - a fixed program list, no shell
-            terminal,
-            stdin=subprocess.DEVNULL,
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-            env=gemini_plan.environment(),
-            start_new_session=os.name != "nt",
-        )
-    except OSError as exc:
-        logger.warning("No terminal opened for the Gemini plan's sign-in: %s", type(exc).__name__)
-        return {"opened": False, "command": command}
-    # The next status asks the program again.
-    gemini_plan.forget_status()
-    return {"opened": True, "command": command}
+    return await sign_in(
+        request,
+        principal,
+        gemini_plan,
+        arguments=gemini_plan.LOGIN_COMMAND,
+        label="the Gemini plan",
+        forbidden="Only the owner can sign the Gemini plan in.",
+        missing="The Antigravity CLI is not installed.",
+        logger=logger,
+    )
 
 
 __all__ = ["router"]

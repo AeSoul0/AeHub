@@ -14,7 +14,7 @@
  */
 "use client";
 
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useState } from "react";
 
 import styles from "@/components/control-plane/control.module.css";
 import MemorySettings from "@/components/control-plane/memory/MemorySettings";
@@ -33,13 +33,10 @@ import {
     type MemoryView,
     type TrustFilter,
 } from "@/lib/api/memory";
-import { useLanguage, type Lang } from "@/lib/i18n";
+import { useLanguage } from "@/lib/i18n";
 import { KIND_TEXT, USER_KINDS, errorText } from "@/lib/nucleo/memory";
 import type { Schemas } from "@/lib/api/types";
-
-function message(err: unknown, lang: Lang): string {
-    return errorText(err instanceof Error ? err.message : String(err), lang);
-}
+import { useDeferredLoad } from "@/lib/useDeferredLoad";
 
 export default function MemoryPage() {
     const lang = useLanguage();
@@ -69,14 +66,11 @@ export default function MemoryPage() {
             setData(await getJson<MemoryView>("/api/memory", { params }));
             setError(null);
         } catch (err) {
-            setError(message(err, lang));
+            setError(errorText(err, lang));
         }
     }, [kind, trust, search, lang]);
 
-    useEffect(() => {
-        const first = setTimeout(refresh, 0);
-        return () => clearTimeout(first);
-    }, [refresh]);
+    useDeferredLoad(refresh);
 
     const act = async (work: () => Promise<string>) => {
         setBusy(true);
@@ -86,7 +80,7 @@ export default function MemoryPage() {
             await refresh();
             return true;
         } catch (err) {
-            setNote(message(err, lang));
+            setNote(errorText(err, lang));
             return false;
         } finally {
             setBusy(false);

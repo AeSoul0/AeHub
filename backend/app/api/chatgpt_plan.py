@@ -22,8 +22,6 @@ tokens never are.
 from __future__ import annotations
 
 import asyncio
-import html
-import json
 import logging
 from typing import Any, Dict, List, Optional
 
@@ -31,29 +29,29 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 from pydantic import BaseModel, Field
 
-from app.api.callback_url import desktop_done
+from app.api.callback_url import LOOPBACK_HOSTS, return_origin, sign_in_error, sign_in_result
+from app.api.connection_audit import audit_connection
+from app.api.guards import require_admin
+from app.api.plan_login import PlanLimit
 from app.api.shapes import Shape
-from app.core.security import Principal, is_origin_allowed, resolve_principal
-from app.domain.models.identity import RoleEnum
+from app.core.security import Principal, resolve_principal
 from app.llm_config import chatgpt_plan
 
 logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api/models/chatgpt", tags=["settings"])
+_ADMIN_ONLY = "Only the owner can connect the ChatGPT plan."
 callback_router = APIRouter(tags=["settings"])
 
 RETURN_PATH = "/control-plane/settings"
-LOOPBACK_HOSTS = {"127.0.0.1", "localhost", "::1", "[::1]"}
 
 
 class ChatGPTConnectRequest(BaseModel):
     origin: str = Field(default="", max_length=300)
 
 
-class ChatGPTLimit(Shape):
-    kind: str
-    code: str
-    at: float
+class ChatGPTLimit(PlanLimit):
+    pass
 
 
 class ChatGPTUsageWindow(Shape):
@@ -83,27 +81,8 @@ class ChatGPTDisconnected(Shape):
     revoked: bool
 
 
-def _owner(principal: Principal) -> None:
-    if principal.role != RoleEnum.ADMIN:
-        raise HTTPException(status_code=403, detail="Only the owner can connect the ChatGPT plan.")
-
-
 def _audit(owner_id: str, workspace_id: str, action: str, detail: Dict[str, Any]) -> None:
-    from app.core.db import SessionLocal
-    from app.runtime.audit_chain import append_audit_record
-
-    with SessionLocal() as db:
-        append_audit_record(
-            db,
-            session_id="control-plane",
-            principal_id=owner_id or "owner",
-            workspace_id=workspace_id,
-            tool_name=f"chatgpt_plan.{action}",
-            risk="medium",
-            decision="ALLOW",
-            success=True,
-            execution_result=json.dumps(detail, sort_keys=True),
-        )
+    audit_connection(owner_id, workspace_id, f"chatgpt_plan.{action}", detail)
 
 
 @router.get("", response_model=ChatGPTPlan)
@@ -116,13 +95,9 @@ async def chatgpt_plan_status(principal: Principal = Depends(resolve_principal))
 async def chatgpt_connect(
     body: ChatGPTConnectRequest, request: Request, principal: Principal = Depends(resolve_principal)
 ) -> Dict[str, Any]:
-    _owner(principal)
+    require_admin(principal, _ADMIN_ONLY)
     # After the sign-in the browser goes back only to one of our pages (ADR-064).
-    origin = (request.headers.get("origin") or body.origin or "").rstrip("/")
-    if not origin.startswith(("http://", "https://")):
-        raise HTTPException(status_code=422, detail="The page's origin is missing.")
-    if not is_origin_allowed(origin):
-        raise HTTPException(status_code=403, detail="That page is not an origin of ÆHub (AEHUB_ALLOWED_ORIGINS).")
+    origin = return_origin(request, body.origin)
 
     # OpenAI sends the browser back to 127.0.0.1 on this API's own port.
     host = (request.url.hostname or "").lower()
@@ -141,27 +116,12 @@ async def chatgpt_connect(
 
 @router.delete("", response_model=ChatGPTDisconnected)
 async def chatgpt_disconnect(principal: Principal = Depends(resolve_principal)) -> Dict[str, Any]:
-    _owner(principal)
+    require_admin(principal, _ADMIN_ONLY)
     if not chatgpt_plan.signed_in():
         raise HTTPException(status_code=404, detail="The ChatGPT plan is not connected.")
     revoked = await chatgpt_plan.sign_out()
     await asyncio.to_thread(_audit, principal.id, principal.workspace_id, "disconnect", {"revoked": revoked})
     return {"disconnected": True, "revoked": revoked}
-
-
-def _page(message: str) -> HTMLResponse:
-    text = html.escape(message)
-    return HTMLResponse(
-        "<!doctype html><meta charset='utf-8'><title>ÆHub · ChatGPT</title>"
-        "<body style='background:#030714;color:#dce6ff;font-family:system-ui;padding:40px'>"
-        f"<p>{text}</p><p>Go back to ÆHub → Settings. · Torna su ÆHub → IMPOSTAZIONI.</p></body>",
-        status_code=400,
-    )
-
-
-def _back(return_to: str, outcome: str) -> RedirectResponse:
-    separator = "&" if "?" in return_to else "?"
-    return RedirectResponse(f"{return_to}{separator}chatgpt={outcome}", status_code=303)
 
 
 @callback_router.get(chatgpt_plan.CALLBACK_PATH, response_model=None, include_in_schema=False)
@@ -173,17 +133,17 @@ async def chatgpt_callback(
 ) -> HTMLResponse | RedirectResponse:
     attempt = chatgpt_plan.flow_of(state)
     if attempt is None:
-        return _page("This ChatGPT sign-in has expired or was already used.")
+        return sign_in_error("ChatGPT", "This ChatGPT sign-in has expired or was already used.")
     if error or not code:
         chatgpt_plan.refuse(state)
-        return desktop_done("ChatGPT", False) or _back(attempt.return_to, "refused")
+        return sign_in_result("ChatGPT", attempt.return_to, "refused")
     try:
         used = await chatgpt_plan.finish(state, code, client_id or None)
     except chatgpt_plan.SignInFailed as exc:
-        return _page(f"The ChatGPT sign-in did not complete: {exc}")
+        return sign_in_error("ChatGPT", f"The ChatGPT sign-in did not complete: {exc}")
     plan_usage = bool(chatgpt_plan.status()["plan_usage"])
     await asyncio.to_thread(_audit, used.owner_id, used.workspace_id, "connect", {"plan_usage": plan_usage})
-    return desktop_done("ChatGPT", True) or _back(used.return_to, "connected" if plan_usage else "no_plan_usage")
+    return sign_in_result("ChatGPT", used.return_to, "connected" if plan_usage else "no_plan_usage")
 
 
 __all__ = ["callback_router", "router"]

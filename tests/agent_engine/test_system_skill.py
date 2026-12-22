@@ -57,9 +57,19 @@ def isolated_reminders(db_session_factory, monkeypatch):
         ("set a timer for 90 seconds", "set_timer", {"minutes": 1.5}, "en"),
         ("Aurora, avvia un pomodoro", "start_pomodoro", {"language": "it"}, "it"),
         ("start a pomodoro timer please", "start_pomodoro", {"language": "en"}, "en"),
-        ("Ricordami tra 10 minuti di chiamare Marco", "set_reminder", {"text": "chiamare Marco", "minutes": 10.0}, "it"),
+        (
+            "Ricordami tra 10 minuti di chiamare Marco",
+            "set_reminder",
+            {"text": "chiamare Marco", "minutes": 10.0},
+            "it",
+        ),
         ("ricordami fra mezz'ora di uscire", "set_reminder", {"text": "uscire", "minutes": 30.0}, "it"),
-        ("ricordami alle 18:30 di comprare il pane e il latte", "set_reminder", {"text": "comprare il pane e il latte", "at": "18:30"}, "it"),
+        (
+            "ricordami alle 18:30 di comprare il pane e il latte",
+            "set_reminder",
+            {"text": "comprare il pane e il latte", "at": "18:30"},
+            "it",
+        ),
         ("remind me at 7 to water the plants", "set_reminder", {"text": "water the plants", "at": "07:00"}, "en"),
         ("alza un po' il volume", "media_control", {"action": "volume_up"}, "it"),
         ("metti il volume più alto", "media_control", {"action": "volume_up"}, "it"),
@@ -104,7 +114,11 @@ def _record(monkeypatch, platform: str) -> List[List[str]]:
 
     monkeypatch.setattr(system_skill.subprocess, "run", run)
     monkeypatch.setattr(system_skill.sys, "platform", platform)
-    monkeypatch.setattr(system_skill.shutil, "which", lambda name: f"/usr/bin/{name}" if name in ("pactl", "playerctl", "loginctl", "grim") else None)
+    monkeypatch.setattr(
+        system_skill.shutil,
+        "which",
+        lambda name: f"/usr/bin/{name}" if name in ("pactl", "playerctl", "loginctl", "grim") else None,
+    )
     return calls
 
 
@@ -140,7 +154,12 @@ def test_each_system_runs_its_own_fixed_commands(monkeypatch, tmp_path):
 
 def test_in_a_container_only_timers_and_reminders(monkeypatch):
     monkeypatch.setattr(system_skill, "in_container", lambda: True)
-    assert sorted(SystemSkill().get_tool_metadata()) == ["list_reminders", "set_reminder", "set_timer", "start_pomodoro"]
+    assert sorted(SystemSkill().get_tool_metadata()) == [
+        "list_reminders",
+        "set_reminder",
+        "set_timer",
+        "start_pomodoro",
+    ]
     monkeypatch.setattr(system_skill, "in_container", lambda: False)
     tools = SystemSkill().get_tool_metadata()
     assert {name: meta.risk_level.value for name, meta in tools.items()} == {

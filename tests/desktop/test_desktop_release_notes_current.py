@@ -6,22 +6,14 @@ and the update dialog on Windows and Linux shows them whole and as plain text.
 
 from __future__ import annotations
 
-import importlib.util
 import json
 import re
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[2]
+from script_loader import ROOT, release_manifest
+
 CONF = ROOT / "desktop" / "src-tauri" / "tauri.conf.json"
 RELEASES = ROOT / "docs" / "releases"
-MANIFEST = ROOT / "desktop" / "scripts" / "release_manifest.py"
-
-
-def _manifest():
-    spec = importlib.util.spec_from_file_location("release_manifest", MANIFEST)
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
 
 
 def _version() -> str:
@@ -56,7 +48,7 @@ def test_the_notes_read_the_same_on_windows_and_linux():
     text = raw.decode("utf-8")
     # A Windows checkout may turn LF into CRLF (core.autocrlf): the notes stay the same.
     assert text.splitlines()[0] == f"# ÆHub {_version()}"
-    module = _manifest()
+    module = release_manifest()
     lf = text.replace("\r\n", "\n")
     assert module.plain_notes(text) == module.plain_notes(lf)
     assert module.plain_notes(lf.replace("\n", "\r\n")) == module.plain_notes(lf)
@@ -64,7 +56,7 @@ def test_the_notes_read_the_same_on_windows_and_linux():
 
 
 def test_the_dialog_shows_every_point_as_plain_text():
-    module = _manifest()
+    module = release_manifest()
     notes = module.plain_notes(_notes().read_text(encoding="utf-8"))
     points = notes.splitlines()
     assert points, "no bullet points: the dialog would show the bare title"
@@ -92,7 +84,7 @@ def test_the_manifest_of_this_version_carries_its_notes(tmp_path):
     (linux / f"AEHub_{version}_amd64.deb").touch()
     (linux / f"AEHub_{version}_amd64.deb.sig").write_text("dWJ1bnR1", encoding="utf-8")
 
-    manifest = _manifest().manifest(f"v{version}", windows, linux, notes=_notes())
+    manifest = release_manifest().manifest(f"v{version}", windows, linux, notes=_notes())
 
     assert manifest["version"] == version
     assert set(manifest["platforms"]) == {"windows-x86_64", "linux-x86_64-rpm", "linux-x86_64-deb"}

@@ -93,7 +93,10 @@ def test_save_list_replace_and_limits(home, monkeypatch):
     _, replaced = drafts.save(CHAT, "report.md", b"# Two")
     assert replaced is True
     drafts.save(CHAT, "chart.png", b"\x89PNG....")
-    assert [(draft.name, draft.kind) for draft in drafts.list_drafts(CHAT)] == [("chart.png", "image"), ("report.md", "text")]
+    assert [(draft.name, draft.kind) for draft in drafts.list_drafts(CHAT)] == [
+        ("chart.png", "image"),
+        ("report.md", "text"),
+    ]
     assert drafts.read(CHAT, "report.md") == b"# Two"
     # The folder is a hash: no principal or conversation id on the disk.
     assert "owner" not in str(drafts.folder_of(CHAT)) and drafts.folder_of(CHAT).parent == home.root / "data" / "drafts"
@@ -218,15 +221,37 @@ def test_tools_through_the_gateway_keep_drafts_per_conversation(home, agent_infr
     registry = agent_infrastructure.use_skills(FilesSkill())
     monkeypatch.setattr("app.skills.registry.skill_registry", registry)
 
-    made = run(run_tool(OWNER, "create_draft", {"name": "plan.md", "content": "# Plan"}, session_id=CHAT, run_id="r1", call_id="c1"))
+    made = run(
+        run_tool(
+            OWNER, "create_draft", {"name": "plan.md", "content": "# Plan"}, session_id=CHAT, run_id="r1", call_id="c1"
+        )
+    )
     assert made.success is True, made.error
     assert drafts.read(CHAT, "plan.md") == b"# Plan"
     assert drafts.list_drafts("owner") == []
 
     # save_draft's folder is a path: outside the allowed folders, refused before it runs.
-    refused = run(run_tool(OWNER, "save_draft", {"name": "plan.md", "folder": str(home.root)}, session_id=CHAT, run_id="r2", call_id="c2"))
+    refused = run(
+        run_tool(
+            OWNER,
+            "save_draft",
+            {"name": "plan.md", "folder": str(home.root)},
+            session_id=CHAT,
+            run_id="r2",
+            call_id="c2",
+        )
+    )
     assert refused.success is False and "outside" in (refused.error or "")
-    kept = run(run_tool(OWNER, "save_draft", {"name": "plan.md", "folder": str(home.work)}, session_id=CHAT, run_id="r3", call_id="c3"))
+    kept = run(
+        run_tool(
+            OWNER,
+            "save_draft",
+            {"name": "plan.md", "folder": str(home.work)},
+            session_id=CHAT,
+            run_id="r3",
+            call_id="c3",
+        )
+    )
     assert kept.success is True and (home.work / "plan.md").read_text() == "# Plan"
 
 
@@ -264,7 +289,11 @@ def test_routes_list_preview_save_and_delete(home):
     api = client()
 
     listed = api.get("/api/conversations/c-1234abcd/drafts").json()
-    assert {draft["name"]: draft["kind"] for draft in listed["drafts"]} == {"page.html": "text", "chart.png": "image", "report.pdf": "file"}
+    assert {draft["name"]: draft["kind"] for draft in listed["drafts"]} == {
+        "page.html": "text",
+        "chart.png": "image",
+        "report.pdf": "file",
+    }
     assert listed["downloads"] == str(home.downloads) and listed["folders"] == [str(home.work.resolve())]
 
     page = api.get("/api/conversations/c-1234abcd/drafts/page.html")
@@ -293,7 +322,9 @@ def test_routes_reach_only_the_callers_drafts(home):
     drafts.save("owner", "own-session.txt", b"own")
     assert client(OTHER).get("/api/conversations/c-1234abcd/drafts").json()["drafts"] == []
     assert client(OTHER).get("/api/conversations/c-1234abcd/drafts/mine.txt").status_code == 404
-    assert [draft["name"] for draft in client().get("/api/conversations/_/drafts").json()["drafts"]] == ["own-session.txt"]
+    assert [draft["name"] for draft in client().get("/api/conversations/_/drafts").json()["drafts"]] == [
+        "own-session.txt"
+    ]
     assert client().get("/api/conversations/not%20an%20id/drafts").status_code == 404
     assert client().get("/api/conversations/c-1234abcd/drafts/..%2Fmine.txt").status_code == 404
 
@@ -301,7 +332,11 @@ def test_routes_reach_only_the_callers_drafts(home):
 def test_the_model_is_told_where_python_files_go(monkeypatch):
     from app.skills.sandbox_skill import SandboxSkill
 
-    monkeypatch.setattr(SandboxSkill, "tools", property(lambda self: [__import__("app.skills.sandbox_skill", fromlist=["x"]).execute_python_code]))
+    monkeypatch.setattr(
+        SandboxSkill,
+        "tools",
+        property(lambda self: [__import__("app.skills.sandbox_skill", fromlist=["x"]).execute_python_code]),
+    )
     described = SandboxSkill().get_tool_metadata()["execute_python_code"].description
     assert "/tmp/out" in described and "drafts" in described
 

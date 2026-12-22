@@ -5,7 +5,6 @@
  * Manage usage, the usage windows when OpenAI sends them, Disconnect.
  */
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import ChatGPTPlanCard, { type ChatGPTPlan } from "@/components/control-plane/ChatGPTPlanCard";
@@ -47,9 +46,8 @@ describe("ChatGPT plan", () => {
     it("continues with ChatGPT on OpenAI's page", async () => {
         const assign = at("http://localhost:3000/control-plane/settings");
         const fetchMock = stubFetch({
-            "GET /api/models/chatgpt": () => ({ status: 200, body: plan() }),
+            "GET /api/models/chatgpt": () => ({ body: plan() }),
             "POST /api/models/chatgpt/connect": () => ({
-                status: 200,
                 body: { url: "https://auth.openai.com/api/accounts/authorize?x=1" },
             }),
         });
@@ -74,7 +72,6 @@ describe("ChatGPT plan", () => {
         const onChange = vi.fn();
         stubFetch({
             "GET /api/models/chatgpt": () => ({
-                status: 200,
                 body: plan({
                     connected: true,
                     plan_usage: true,
@@ -116,7 +113,7 @@ describe("ChatGPT plan", () => {
         ).toBeInTheDocument();
         expect(screen.getByRole("alert")).toHaveTextContent(/Plan limit reached at .*next model/);
         const manage = screen.getAllByRole("link", { name: "Manage usage" })[0];
-        expect(manage).toHaveAttribute("href", "https://chatgpt.com/settings/usage");
+        expect(manage).toHaveAttribute("href", "/control-plane/usage#provider-limits");
         expect(screen.getByRole("progressbar", { name: "5 hours: 100% used" })).toBeInTheDocument();
         expect(screen.getByRole("progressbar", { name: "Week: 42% used" })).toBeInTheDocument();
     });
@@ -125,10 +122,10 @@ describe("ChatGPT plan", () => {
         at("http://localhost:3000/control-plane/settings");
         let status = plan({ connected: true, plan_usage: false });
         stubFetch({
-            "GET /api/models/chatgpt": () => ({ status: 200, body: status }),
+            "GET /api/models/chatgpt": () => ({ body: status }),
             "DELETE /api/models/chatgpt": () => {
                 status = plan();
-                return { status: 200, body: { disconnected: true, revoked: false } };
+                return { body: { disconnected: true, revoked: false } };
             },
         });
 

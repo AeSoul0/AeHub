@@ -4,7 +4,6 @@
  * (GET /api/runs/{id}/events, F2): when each step happened from the start,
  * and the run's cost so far.
  */
-import React from "react";
 
 import Card from "@/components/ui/Card";
 import { catalog, useLanguage } from "@/lib/i18n";

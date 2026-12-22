@@ -81,6 +81,10 @@ def _language(language: Optional[str]) -> str:
         return "en"
 
 
+def _fill_fields(template: str, values: Dict[str, str]) -> str:
+    return _FIELD.sub(lambda field: values.get(field.group(1), field.group(0)), template)
+
+
 def _translate(text: str, depth: int) -> str:
     exact, templates = _catalog()
     stripped = text.strip()
@@ -93,7 +97,7 @@ def _translate(text: str, depth: int) -> str:
         if match is None:
             continue
         values = {name: _translate(value, depth + 1) for name, value in match.groupdict().items()}
-        return text.replace(stripped, _FIELD.sub(lambda field: values.get(field.group(1), field.group(0)), italian))  # noqa: B023 - consumed in the same iteration, never deferred
+        return text.replace(stripped, _fill_fields(italian, values))
     return text
 
 

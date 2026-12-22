@@ -84,9 +84,7 @@ async def run(code: str, timeout: int = 10) -> sandbox.SandboxResult:
     return await sandbox.sandbox_manager.execute_python(code, timeout=timeout)
 
 
-# ==============================================================================
 # WHICH TOOLS THE MODEL IS OFFERED
-# ==============================================================================
 
 
 def test_without_docker_only_python_is_offered_and_says_standard_library(monkeypatch):
@@ -147,9 +145,7 @@ async def test_docker_stopped_sends_python_to_webassembly(monkeypatch, wasi):
     }
 
 
-# ==============================================================================
 # THE REAL RUNTIME
-# ==============================================================================
 
 
 async def test_output_exit_code_and_the_tool_answer(wasi):
@@ -208,9 +204,7 @@ async def test_the_compiled_module_is_kept_for_the_next_call(wasi):
     assert time.monotonic() - started < 20
 
 
-# ==============================================================================
 # WHAT THE CODE CANNOT DO
-# ==============================================================================
 
 
 async def test_a_file_of_this_computer_cannot_be_read(wasi, tmp_path):
@@ -328,9 +322,7 @@ async def test_a_data_folder_with_spaces_and_accents(monkeypatch, real_runtime, 
     assert result.exit_code == 0 and result.stdout.strip() == "ok"
 
 
-# ==============================================================================
 # THE DOWNLOAD
-# ==============================================================================
 
 
 def _zip(entries: dict[str, bytes], links: tuple[str, ...] = ()) -> bytes:
@@ -340,7 +332,7 @@ def _zip(entries: dict[str, bytes], links: tuple[str, ...] = ()) -> bytes:
             bundle.writestr(name, data)
         for name in links:
             info = zipfile.ZipInfo(name)
-            info.external_attr = (0o120777 << 16)
+            info.external_attr = 0o120777 << 16
             bundle.writestr(info, "/etc/passwd")
     return buffer.getvalue()
 
@@ -469,9 +461,18 @@ def test_the_sandbox_service_image_still_imports_with_only_its_two_files(tmp_pat
         shutil.copy2(workers / name, target / name)
 
     probe = subprocess.run(
-        [sys.executable, "-I", "-c", "import sys; sys.path.insert(0, sys.argv[1]); import app.workers.sandbox_service; "
-         "from app.workers import sandbox; print(sandbox._wasi_enabled())", str(tmp_path)],
-        capture_output=True, text=True, timeout=60, check=False,
+        [
+            sys.executable,
+            "-I",
+            "-c",
+            "import sys; sys.path.insert(0, sys.argv[1]); import app.workers.sandbox_service; "
+            "from app.workers import sandbox; print(sandbox._wasi_enabled())",
+            str(tmp_path),
+        ],
+        capture_output=True,
+        text=True,
+        timeout=60,
+        check=False,
     )
 
     assert probe.returncode == 0, probe.stderr

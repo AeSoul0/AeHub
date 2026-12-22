@@ -86,7 +86,9 @@ class FakeImage(dict):
 
 
 def test_raw_pictures_become_pnm_files():
-    gray = FakeImage(bytes(range(6)), **{"/Width": 3, "/Height": 2, "/BitsPerComponent": 8, "/ColorSpace": "/DeviceGray"})
+    gray = FakeImage(
+        bytes(range(6)), **{"/Width": 3, "/Height": 2, "/BitsPerComponent": 8, "/ColorSpace": "/DeviceGray"}
+    )
     assert ocr._pnm(gray) == b"P5 3 2 255\n" + bytes(range(6))
 
     rgb = FakeImage(b"\x01" * 6, **{"/Width": 1, "/Height": 2, "/BitsPerComponent": 8, "/ColorSpace": "/DeviceRGB"})
@@ -116,9 +118,11 @@ def test_a_failing_tesseract_gives_no_text(monkeypatch):
     monkeypatch.setattr(
         subprocess,
         "run",
-        lambda args, **kwargs: SimpleNamespace(returncode=1, stdout=b"", stderr=b"bad image")
-        if "stdin" in args
-        else SimpleNamespace(stdout="List of languages:\neng\nita\nosd\n"),
+        lambda args, **kwargs: (
+            SimpleNamespace(returncode=1, stdout=b"", stderr=b"bad image")
+            if "stdin" in args
+            else SimpleNamespace(stdout="List of languages:\neng\nita\nosd\n")
+        ),
     )
     assert ocr.languages("/x/tesseract") == "ita+eng"
     assert ocr.read_picture("/x/tesseract", b"picture") == ""

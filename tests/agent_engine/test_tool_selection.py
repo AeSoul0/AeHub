@@ -19,6 +19,7 @@ from types import SimpleNamespace
 from typing import Any, Dict, List
 
 import pytest
+from agent_test_data import tool_names, tool_schema
 
 from app.agent_engine import tool_selection
 from app.agent_engine.application import AgentEngine
@@ -35,11 +36,6 @@ from app.core.security import (
 )
 from app.skills.base import BaseSkill, RiskLevel, SkillMetadata, ToolMetadata
 from app.skills.registry import SkillRegistry
-
-
-def _schema(**properties: Dict[str, Any]) -> Dict[str, Any]:
-    return {"type": "object", "properties": properties, "required": list(properties), "additionalProperties": False}
-
 
 CATALOG = {
     "get_weather": ("Current weather of a city.", ["meteo", "tempo che fa", "weather"], RiskLevel.LOW),
@@ -85,7 +81,7 @@ class CatalogSkill(BaseSkill):
                 description=description,
                 examples=examples,
                 risk_level=risk,
-                input_schema=_schema(value={"type": "string"}),
+                input_schema=tool_schema(value={"type": "string"}),
             )
             for name, (description, examples, risk) in CATALOG.items()
         }
@@ -104,9 +100,7 @@ def _registry(skill: BaseSkill) -> SkillRegistry:
     return registry
 
 
-# ==============================================================================
 # INDEX
-# ==============================================================================
 
 
 def test_terms_are_stems_without_stopwords():
@@ -172,9 +166,7 @@ def test_task_cannot_inject_fts_syntax(tmp_path):
     assert index.search('weather" OR name:* NEAR(x) "', 6) == ["get_weather"]
 
 
-# ==============================================================================
 # POLICY
-# ==============================================================================
 
 
 def test_policy_refuses_a_tool_that_was_not_picked():
@@ -205,13 +197,7 @@ def test_policy_refuses_a_tool_that_was_not_picked():
     assert decide(None)[0] == "ALLOW"
 
 
-# ==============================================================================
 # END TO END
-# ==============================================================================
-
-
-def _tool_names(request: Dict[str, Any]) -> List[str]:
-    return sorted(tool["name"] for tool in request.get("tools") or [])
 
 
 async def test_injected_call_to_a_tool_not_picked_never_runs(agent_infrastructure, selection_on, fake_model):
@@ -225,9 +211,7 @@ async def test_injected_call_to_a_tool_not_picked_never_runs(agent_infrastructur
         ]
     )
     engine = AgentEngine(
-        model_provider=worker,
-        checker_provider=fake_model.checker([fake_model.accept()]),
-        runtime=AgentRuntime(),
+        model_provider=worker, checker_provider=fake_model.checker([fake_model.accept()]), runtime=AgentRuntime()
     )
     admin = Principal(id="owner", role=RoleEnum.ADMIN, workspace_id="w")
 
@@ -238,7 +222,7 @@ async def test_injected_call_to_a_tool_not_picked_never_runs(agent_infrastructur
     # Every request showed the model only the picked tool, also after it
     # read the page that names run_shell.
     requests = worker._client.responses.requests
-    assert requests and all(_tool_names(request) == ["read_web_page"] for request in requests)
+    assert requests and all(tool_names(request) == ["read_web_page"] for request in requests)
     refused = json.dumps(requests[-1]["input"], default=str)
     assert "not among the tools picked" in refused
 
@@ -249,7 +233,11 @@ async def test_pick_survives_a_retry(agent_infrastructure, selection_on, fake_mo
     worker = fake_model.adapter([fake_model.text("Sunny."), fake_model.text("Sunny, 20 degrees.")])
     checker = fake_model.checker(
         [
-            fake_model.text(json.dumps({"decision": "RETRY", "issues": [], "retry_instruction": "Add the temperature and email it."})),
+            fake_model.text(
+                json.dumps(
+                    {"decision": "RETRY", "issues": [], "retry_instruction": "Add the temperature and email it."}
+                )
+            ),
             fake_model.accept(),
         ]
     )
@@ -261,7 +249,7 @@ async def test_pick_survives_a_retry(agent_infrastructure, selection_on, fake_mo
     # The checker's feedback mentions email: the pick is still the task's.
     requests = worker._client.responses.requests
     assert len(requests) == 2
-    assert all(_tool_names(request) == ["get_weather"] for request in requests)
+    assert all(tool_names(request) == ["get_weather"] for request in requests)
 
 
 def test_hybrid_tool_selection_finds_synonyms_when_lexical_misses(selection_on, monkeypatch):

@@ -6,9 +6,8 @@
  */
 "use client";
 
-import React from "react";
-
 import styles from "@/components/control-plane/control.module.css";
+import { MeterRow } from "@/components/control-plane/RunMeters";
 import runsStyles from "@/components/control-plane/runs.module.css";
 import { TEXT } from "@/components/control-plane/runs/runsText";
 import Card from "@/components/ui/Card";
@@ -32,16 +31,14 @@ export default function RunsBudget({ stats, live }: { stats: RunStats; live: Liv
             </h2>
             <Card>
                 <ul className={runsStyles.meters}>
-                    <li data-level={spentRatio >= 1 ? "over" : spentRatio >= 0.8 ? "warn" : "ok"}>
-                        <span>{t.spent}</span>
-                        <span className={runsStyles.bar} aria-hidden="true">
-                            <i style={{ width: `${spentRatio * 100}%` }} />
-                        </span>
-                        <span className={runsStyles.meterText}>
-                            {budget.month_spent === null ? "-" : usd(budget.month_spent)} /{" "}
-                            {usd(budget.monthly_budget)}
-                        </span>
-                    </li>
+                    <MeterRow
+                        label={t.spent}
+                        width={`${spentRatio * 100}%`}
+                        level={spentRatio >= 1 ? "over" : spentRatio >= 0.8 ? "warn" : "ok"}
+                    >
+                        {budget.month_spent === null ? "-" : usd(budget.month_spent)} /{" "}
+                        {usd(budget.monthly_budget)}
+                    </MeterRow>
                 </ul>
                 <p className={styles.muted}>
                     {t.perRun(usd(budget.max_run_cost))}

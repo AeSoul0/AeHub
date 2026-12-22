@@ -12,9 +12,7 @@ export const WAKE_LABELS: Record<string, string> = {
     aurora_gen2: "Aurora Gen 2",
 };
 
-export function message(err: unknown): string {
-    return err instanceof Error ? err.message : String(err);
-}
+export { errorMessage as message } from "@/lib/errors";
 
 export const TEXT = catalog("voiceText.TEXT", {
     en: {

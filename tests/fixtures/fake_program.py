@@ -8,6 +8,7 @@ FAKE_PROGRAM_LOG names the JSON-lines file to append to; FAKE_PROGRAM_MODE
 is "ok" (default), "fail" (an error on stderr, exit 3) or "hang". A
 PowerShell screenshot script makes it write a PNG where the script saves.
 """
+
 import json
 import os
 import re

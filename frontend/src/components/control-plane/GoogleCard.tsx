@@ -10,8 +10,9 @@
  */
 "use client";
 
-import React, { useCallback, useEffect, useState } from "react";
+import { useCallback, useState } from "react";
 
+import AccountButtons from "./AccountButtons";
 import styles from "@/components/control-plane/control.module.css";
 import forms from "@/components/control-plane/forms.module.css";
 import Button from "@/components/ui/Button";
@@ -19,7 +20,7 @@ import Card from "@/components/ui/Card";
 import { deleteJson, getJson, postJson } from "@/lib/api/client";
 import { catalog, useLanguage } from "@/lib/i18n";
 import type { Schemas } from "@/lib/api/types";
-import { useSignInReturn } from "@/lib/signInReturn";
+import { useAccountActions } from "@/lib/signInReturn";
 
 export type GoogleStatus = Schemas["GoogleStatus"];
 
@@ -103,92 +104,46 @@ const TEXT = catalog("GoogleCard.TEXT", {
     },
 });
 
-function errorText(error: unknown): string {
-    return error instanceof Error ? error.message : String(error);
-}
-
 export default function GoogleCard() {
     const lang = useLanguage();
     const t = TEXT[lang];
     const [status, setStatus] = useState<GoogleStatus | null>(null);
     // The token to save, kept on screen after the status that brought it.
     const [toSave, setToSave] = useState<string | null>(null);
-    const [note, setNote] = useState("");
-    const [busy, setBusy] = useState(false);
-    const [confirm, setConfirm] = useState(false);
     const [copied, setCopied] = useState("");
 
-    const load = useCallback(async () => {
-        try {
+    const actions = useAccountActions({
+        provider: "google",
+        failed: t.failed,
+        load: useCallback(async () => {
             const next = await getJson<GoogleStatus>("/api/google");
             setStatus(next);
             if (next.token_to_save) {
                 setToSave(next.token_to_save);
             }
-        } catch (error) {
-            setNote(`${TEXT[lang].failed} ${errorText(error)}`);
-        }
-    }, [lang]);
-
-    const signInLeft = useSignInReturn(
-        useCallback(() => {
-            setBusy(false);
-            void load();
-        }, [load])
-    );
-
-    useEffect(() => {
-        const first = setTimeout(() => {
-            // Back from Google: ?google=connected | refused | missing-…
-            const back = new URLSearchParams(window.location.search).get("google") ?? "";
-            if (back) {
+        }, []),
+        onReturn: useCallback(
+            (back: string) => {
                 const key = back.startsWith("missing")
                     ? "missing"
                     : back === "connected"
                       ? "connected"
                       : "refused";
-                setNote(TEXT[lang].back[key]);
-                const url = new URL(window.location.href);
-                url.searchParams.delete("google");
-                window.history.replaceState(null, "", url.toString());
-            }
-            void load();
-        }, 0);
-        return () => clearTimeout(first);
-    }, [load, lang]);
-
-    const connect = async () => {
-        setBusy(true);
-        try {
-            const { url } = await postJson<Schemas["GoogleSignIn"]>("/api/google/connect", {
-                origin: window.location.origin,
-            });
-            signInLeft();
-            window.location.assign(url);
-        } catch (error) {
-            setNote(`${t.failed} ${errorText(error)}`);
-            setBusy(false);
-        }
-    };
-
-    const disconnect = async () => {
-        if (!confirm) {
-            setConfirm(true);
-            return;
-        }
-        setBusy(true);
-        try {
+                return t.back[key];
+            },
+            [t]
+        ),
+        signIn: (origin) => postJson<Schemas["GoogleSignIn"]>("/api/google/connect", { origin }),
+        signOut: async () => {
             const done = await deleteJson<Schemas["GoogleDisconnected"]>("/api/google");
-            setNote(done.remove_secret ? t.removeSecret(done.remove_secret) : t.disconnected);
+            const message = done.remove_secret
+                ? t.removeSecret(done.remove_secret)
+                : t.disconnected;
             setToSave(null);
-        } catch (error) {
-            setNote(`${t.failed} ${errorText(error)}`);
-        } finally {
-            setBusy(false);
-            setConfirm(false);
-            void load();
-        }
-    };
+            return message;
+        },
+    });
+    const { note, busy, connect } = actions;
 
     const copy = async (what: string, value: string) => {
         try {
@@ -229,7 +184,7 @@ export default function GoogleCard() {
             )}
             {status?.client_configured && !status.connected && (
                 <div className={styles.row}>
-                    <Button variant="go" disabled={busy} onClick={() => void connect()}>
+                    <Button variant="go" disabled={busy} onClick={connect}>
                         {t.connect}
                     </Button>
                     <span className={styles.help}>
@@ -248,16 +203,7 @@ export default function GoogleCard() {
                             {status.problem}
                         </p>
                     )}
-                    <div className={styles.row}>
-                        {status.problem && (
-                            <Button variant="go" disabled={busy} onClick={() => void connect()}>
-                                {t.reconnect}
-                            </Button>
-                        )}
-                        <Button disabled={busy} onClick={() => void disconnect()}>
-                            {confirm ? t.confirm : t.disconnect}
-                        </Button>
-                    </div>
+                    <AccountButtons actions={actions} text={t} reconnect={!!status.problem} />
                     <p className={styles.help}>{t.testing}</p>
                 </div>
             )}

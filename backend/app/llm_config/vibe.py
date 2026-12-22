@@ -7,11 +7,8 @@ sign-in.
 
 - **The program**: the `vibe` the owner installed (AEHUB_VIBE_PATH, else the
   one on PATH or in an installer's folder). ÆHub ships no copy.
-- **The sign-in**: `vibe --setup`, run by the owner in a terminal (SETTINGS
-  can open one with the command). Vibe keeps its key where it keeps it (its
-  own configuration, or the environment variable its configuration names,
-  MISTRAL_API_KEY by default); ÆHub only reads whether a key seems to be
-  there, never its value.
+- **The sign-in**: the installed vibe-acp companion opens the browser and
+  reports account status. Older versions can still run vibe --setup.
 - **The requests**: each model turn of a run is one `vibe -p` in
   programmatic mode with no tool (adapters/vibe.py). A Mistral key on a Pro
   plan uses the plan's included API allowance (ADR-100).
@@ -23,13 +20,13 @@ sign-in.
 
 from __future__ import annotations
 
-import asyncio
 import os
-import shutil
-import threading
-import time
-from dataclasses import dataclass
 from typing import Any, Dict, List, Optional, Tuple
+
+from app.llm_config import cli, vibe_auth
+from app.llm_config.cli import STATUS_CACHE_SECONDS as STATUS_CACHE_SECONDS
+from app.llm_config.cli import STATUS_SECONDS as STATUS_SECONDS
+from app.llm_config.cli import PlanState, find_program
 
 PROVIDER = "vibe"
 PATH_SETTING = "AEHUB_VIBE_PATH"
@@ -39,8 +36,6 @@ LOGIN_COMMAND = "--setup"
 # The default variable Vibe reads its key from (its configuration may name
 # another one; this is only what "seems signed in" means for SETTINGS).
 KEY_VARIABLE = "MISTRAL_API_KEY"
-STATUS_SECONDS = 15.0
-STATUS_CACHE_SECONDS = 30.0
 
 
 class NotAvailable(RuntimeError):
@@ -66,19 +61,7 @@ def cli_path() -> Optional[str]:
     installers' folders. The path is read from the environment only, never
     from SETTINGS, so no saved setting can name a program to run.
     """
-    configured = (os.environ.get(PATH_SETTING) or "").strip()
-    if configured:
-        return configured if os.path.isfile(configured) else None
-    found = shutil.which("vibe")
-    if found:
-        return found
-    names = ("vibe.exe", "vibe.cmd") if os.name == "nt" else ("vibe",)
-    for folder in install_dirs():
-        for name in names:
-            candidate = os.path.join(folder, name)
-            if os.path.isfile(candidate) and (os.name == "nt" or os.access(candidate, os.X_OK)):
-                return candidate
-    return None
+    return find_program(PATH_SETTING, "vibe", install_dirs)
 
 
 def environment() -> Dict[str, str]:
@@ -102,33 +85,19 @@ def configured_key() -> bool:
     return os.path.isfile(os.path.join(home, ".vibe", "config.toml"))
 
 
-@dataclass
-class _State:
-    checked: float = 0.0
-    status: Optional[Dict[str, Any]] = None
-    limit: Optional[Dict[str, Any]] = None
+_state = PlanState()
+cached_status = _state.cached_status
+forget_status = _state.forget_status
+note_success = _state.note_success
+reset_for_tests = _state.reset_for_tests
+note_failure = _state.note_failure
 
 
-_state = _State()
-_lock = threading.Lock()
-
-
-async def _run(path: str, *args: str) -> tuple[int, str]:
-    process = await asyncio.create_subprocess_exec(
-        path,
-        *args,
-        stdin=asyncio.subprocess.DEVNULL,
-        stdout=asyncio.subprocess.PIPE,
-        stderr=asyncio.subprocess.DEVNULL,
-        env=environment(),
-    )
-    try:
-        out, _ = await asyncio.wait_for(process.communicate(), STATUS_SECONDS)
-    except asyncio.TimeoutError:
-        process.kill()
-        await process.wait()
-        raise
-    return process.returncode or 0, out.decode("utf-8", "replace")
+async def _read_sign_in(path: str, status: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+    companion = vibe_auth.companion(path)
+    signed_in = await vibe_auth.account(companion) if companion else None
+    status["signed_in"] = configured_key() if signed_in is None else signed_in
+    return None
 
 
 async def check(refresh: bool = False) -> Dict[str, Any]:
@@ -137,98 +106,27 @@ async def check(refresh: bool = False) -> Dict[str, Any]:
     answer with, as far as can be known without reading one. Cached
     STATUS_CACHE_SECONDS.
     """
-    with _lock:
-        if not refresh and _state.status is not None and time.monotonic() - _state.checked < STATUS_CACHE_SECONDS:
-            return dict(_state.status)
-
-    path = cli_path()
-    status: Dict[str, Any] = {"installed": False, "version": None, "signed_in": False, "error": None}
-    if path is not None:
-        try:
-            code, version = await _run(path, "--version")
-            status["installed"] = code == 0
-            status["version"] = version.strip().split(" ")[0][:40] or None
-            status["signed_in"] = status["installed"] and configured_key()
-        except (OSError, ValueError, asyncio.TimeoutError) as exc:
-            status["error"] = type(exc).__name__
-    with _lock:
-        _state.status, _state.checked = status, time.monotonic()
-    return dict(status)
-
-
-def cached_status() -> Optional[Dict[str, Any]]:
-    with _lock:
-        return dict(_state.status) if _state.status is not None else None
-
-
-def forget_status() -> None:
-    with _lock:
-        _state.status = None
+    return await _state.check(refresh, cli_path, environment, _read_sign_in)
 
 
 def config_issue(roles: List[str]) -> Optional[Tuple[str, str, Dict[str, str]]]:
-    """
-    Vibe missing, or known to have no key (ADR-101), as the configuration
-    check's (code, message, values). Whether a key is there comes from the
-    last check: a check runs a program, so the configuration check never
-    waits for one, and an unknown sign-in is no problem.
-    """
-    used_by = ", ".join(roles)
-    if cli_path() is None:
-        return (
-            "vibe_missing",
-            f"Vibe is used by {used_by}, but the vibe program is not found: install it "
-            f"({INSTALL_PAGE}) or set {PATH_SETTING}.",
-            {"roles": used_by},
-        )
-    status = cached_status()
-    if status is not None and status["installed"] and not status["signed_in"]:
-        return (
-            "vibe_signed_out",
-            f"Vibe is used by {used_by}, but it has no key to answer with: SETTINGS → Models → Vibe.",
-            {"roles": used_by},
-        )
-    return None
-
-
-def note_failure(kind: str, code: str) -> None:
-    """A turn refused: the plan's limit, no key, or an error of Vibe."""
-    with _lock:
-        _state.limit = {"kind": kind, "code": code[:80], "at": time.time()}
-        if kind in ("signed_out", "not_installed"):
-            _state.status = None
-
-
-def note_success() -> None:
-    with _lock:
-        _state.limit = None
+    return cli.config_issue(
+        roles,
+        PROVIDER,
+        "Vibe",
+        cli_path(),
+        cached_status,
+        missing=f"the vibe program is not found: install it ({INSTALL_PAGE}) or set {PATH_SETTING}.",
+        signed_out="Vibe is signed out: SETTINGS → Models → Vibe.",
+    )
 
 
 def status() -> Dict[str, Any]:
-    """What SETTINGS shows of the plan: the last check and the last refusal."""
-    with _lock:
-        checked = dict(_state.status) if _state.status is not None else None
-        limit = dict(_state.limit) if _state.limit else None
-    return {
-        "check": checked,
-        "windows": [],
-        "windows_at": None,
-        "limit": limit,
-        "usage_page": USAGE_PAGE,
-        "install_page": INSTALL_PAGE,
-    }
+    return _state.snapshot(USAGE_PAGE, INSTALL_PAGE)
 
 
 def login_command() -> str:
-    """The command that signs Vibe in, as the owner types it in a terminal."""
-    path = cli_path() or "vibe"
-    quoted = f'"{path}"' if " " in path else path
-    return f"{quoted} {LOGIN_COMMAND}"
-
-
-def reset_for_tests() -> None:
-    with _lock:
-        _state.status, _state.checked, _state.limit = None, 0.0, None
+    return cli.command(cli_path() or "vibe", LOGIN_COMMAND)
 
 
 __all__ = [

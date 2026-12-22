@@ -22,6 +22,12 @@ DEFAULT_MAX_BUDGET = 10.0
 DEFAULT_CURRENCY = "USD"
 
 
+def _new_budget(principal_id: str) -> Budget:
+    return Budget(
+        principal_id=principal_id, max_budget=DEFAULT_MAX_BUDGET, consumed_budget=0.0, currency=DEFAULT_CURRENCY
+    )
+
+
 class BudgetManager:
     """
     Manage persistent principal-level execution budgets.
@@ -38,12 +44,7 @@ class BudgetManager:
             record = db.query(Budget).filter(Budget.principal_id == principal_id).first()
 
             if record is None:
-                record = Budget(
-                    principal_id=principal_id,
-                    max_budget=DEFAULT_MAX_BUDGET,
-                    consumed_budget=0.0,
-                    currency=DEFAULT_CURRENCY,
-                )
+                record = _new_budget(principal_id)
                 db.add(record)
                 db.commit()
                 db.refresh(record)
@@ -89,12 +90,7 @@ class BudgetManager:
             record = db.query(Budget).filter(Budget.principal_id == principal_id).with_for_update().first()
 
             if record is None:
-                record = Budget(
-                    principal_id=principal_id,
-                    max_budget=DEFAULT_MAX_BUDGET,
-                    consumed_budget=0.0,
-                    currency=DEFAULT_CURRENCY,
-                )
+                record = _new_budget(principal_id)
                 db.add(record)
                 db.flush()
 
