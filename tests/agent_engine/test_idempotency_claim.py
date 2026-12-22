@@ -117,3 +117,39 @@ async def test_cancellation_releases_the_claim_and_propagates(invocation):
     with pytest.raises(asyncio.CancelledError):
         await ToolGateway.execute(invocation, executor)
     assert IdempotencyManager.claim(ToolGateway._idempotency_key(invocation)) == (CLAIMED, None)
+
+
+async def test_cancellation_during_intent_write_releases_the_claim(invocation, monkeypatch):
+    writing = asyncio.Event()
+
+    async def audit(**kwargs):
+        assert kwargs["decision"] == "EXECUTING"
+        writing.set()
+        await asyncio.Event().wait()
+
+    async def executor(**kwargs):
+        pytest.fail("The tool cannot run before intent is persisted")
+
+    monkeypatch.setattr(ToolGateway, "_log_audit_async", audit)
+    task = asyncio.create_task(ToolGateway.execute(invocation, executor))
+    await asyncio.wait_for(writing.wait(), timeout=5)
+    task.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await task
+    assert IdempotencyManager.claim(ToolGateway._idempotency_key(invocation)) == (CLAIMED, None)
+
+
+async def test_budget_storage_error_releases_the_claim(invocation, monkeypatch):
+    invocation.spec.max_cost = 1.0
+    monkeypatch.setattr("app.runtime.tool_gateway.BudgetManager.check_budget", lambda *_: True)
+
+    def unavailable(*args):
+        raise RuntimeError("budget storage unavailable")
+
+    async def executor(**kwargs):
+        pytest.fail("The tool cannot run without a reservation")
+
+    monkeypatch.setattr("app.runtime.tool_gateway.BudgetManager.consume", unavailable)
+    with pytest.raises(RuntimeError, match="budget storage unavailable"):
+        await ToolGateway.execute(invocation, executor)
+    assert IdempotencyManager.claim(ToolGateway._idempotency_key(invocation)) == (CLAIMED, None)

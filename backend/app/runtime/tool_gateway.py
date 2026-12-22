@@ -343,19 +343,24 @@ class ToolGateway:
     @staticmethod
     async def _reserve(invocation: ToolInvocation, idem_key: Optional[str]) -> Optional[ToolResult]:
         """Persist intent before debiting the budget. Either failure releases the claim."""
-        intent_audit_id = await ToolGateway._log_audit_async(
-            invocation=invocation, success=False, error=None, decision="EXECUTING"
-        )
-
-        if not intent_audit_id:
-            ToolGateway._release(idem_key)
-            return ToolResult(
-                success=False, output=None, error="Audit log unavailable: tool execution blocked.", audit_id=None
+        reserved = False
+        try:
+            intent_audit_id = await ToolGateway._log_audit_async(
+                invocation=invocation, success=False, error=None, decision="EXECUTING"
             )
+            if not intent_audit_id:
+                return ToolResult(
+                    success=False, output=None, error="Audit log unavailable: tool execution blocked.", audit_id=None
+                )
 
-        cost = invocation.spec.max_cost
-        if cost > 0 and not BudgetManager.consume(invocation.principal.id, cost):
-            ToolGateway._release(idem_key)
+            cost = invocation.spec.max_cost
+            reserved = cost <= 0 or BudgetManager.consume(invocation.principal.id, cost)
+        finally:
+            # Until reservation succeeds, even cancellation during the audit must free the claim.
+            if not reserved:
+                ToolGateway._release(idem_key)
+
+        if not reserved:
             return await ToolGateway._audit_and_fail(invocation, "Budget became unavailable before execution.")
         return None
 
