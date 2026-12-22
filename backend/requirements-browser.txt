@@ -5,4 +5,4 @@
 # package and the Chromium it installs are left out. The same exact pin as
 # requirements-desktop.txt (tests/unit/test_playwright_pin.py).
 # ==============================================================================
-playwright==1.65.2
+playwright==1.65.3

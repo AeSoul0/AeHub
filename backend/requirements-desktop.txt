@@ -6,7 +6,7 @@
 # desktop app still starts with AEHUB_EMBEDDER=hash (ADR-020 point 9).
 # Keep the shared lines in step with requirements.txt.
 
-fastapi==0.165.0
+fastapi==0.165.2
 uvicorn>=0.23.2
 # Pydantic AI 2 needs pydantic 2.12 or newer (P1, ADR-032).
 pydantic==2.14.4
@@ -14,7 +14,7 @@ pydantic-settings>=2.0.3
 
 # The model layer (P1, ADR-032): one request per turn, no tool runs here.
 # Pinned, with only the extras of the providers ÆHub offers.
-pydantic-ai-slim[openai,groq,anthropic,google,mistral]==2.77.0
+pydantic-ai-slim[openai,groq,anthropic,google,mistral]==2.79.0
 # Used inside Pydantic AI; the adapter builds the client with key and address.
 openai>=3.50,<4
 httpx>=0.25.0
@@ -37,7 +37,7 @@ wasmtime==51.0.0
 paho-mqtt>=2.2.0
 
 duckduckgo-search>=3.9.3
-playwright==1.65.2
+playwright==1.65.3
 beautifulsoup4>=4.12.2
 mcp>=2.3.0
 
