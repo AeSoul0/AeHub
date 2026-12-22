@@ -50,14 +50,14 @@ export function usePolling<T>(
 export function useJobProgress<T extends { state: string }>(onFinished: (job: T) => void) {
     const [job, setJob] = useState<T | null>(null);
     const finished = useLatest(onFinished);
-    const ended = useRef(false);
+    const [attempt, setAttempt] = useState(0);
+    const active = useRef(0);
 
-    const follow = useCallback(
+    const apply = useCallback(
         (next: T) => {
-            if (ended.current) return;
             setJob(next);
             if (next.state !== "running") {
-                ended.current = true;
+                active.current++;
                 finished.current(next);
             }
         },
@@ -66,15 +66,24 @@ export function useJobProgress<T extends { state: string }>(onFinished: (job: T)
 
     const begin = useCallback(
         (next: T) => {
-            ended.current = false;
-            follow(next);
+            setAttempt(++active.current);
+            apply(next);
         },
-        [follow]
+        [apply]
+    );
+
+    // Each pending DELETE keeps its own callback, even after a retry.
+    const follow = useCallback(
+        (next: T) => {
+            if (attempt === active.current) apply(next);
+        },
+        [apply, attempt]
     );
 
     // An initial GET may finish after the user has already started another job.
     const restore = useCallback((initial: T) => {
-        if (initial.state === "running" && !ended.current) setJob((current) => current ?? initial);
+        if (initial.state === "running" && active.current === 0)
+            setJob((current) => current ?? initial);
     }, []);
 
     return { job, begin, follow, restore, dismiss: () => setJob(null) };

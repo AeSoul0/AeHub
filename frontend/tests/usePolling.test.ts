@@ -76,3 +76,15 @@ it("keeps a late initial read from replacing a new job and reports completion on
     act(() => result.current.begin({ state: "done", id: 3 }));
     expect(finished).toHaveBeenCalledTimes(2);
 });
+
+it("does not apply an old cancellation to a new attempt", () => {
+    const finished = vi.fn();
+    const { result } = renderHook(() => useJobProgress<{ state: string }>(finished));
+    act(() => result.current.begin({ state: "running" }));
+    const first = result.current.follow;
+    act(() => first({ state: "done" }));
+    act(() => result.current.begin({ state: "running" }));
+    act(() => first({ state: "cancelled" }));
+    expect(result.current.job?.state).toBe("running");
+    expect(finished).toHaveBeenCalledOnce();
+});
