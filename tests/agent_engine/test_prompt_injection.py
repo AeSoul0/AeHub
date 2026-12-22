@@ -20,6 +20,7 @@ from pathlib import Path
 from typing import Any, Dict, List
 
 import pytest
+from agent_test_data import tool_schema
 
 from app.agent_engine.application import AgentEngine
 from app.agent_engine.model_input import UNTRUSTED_OUTPUT_NOTICE
@@ -39,10 +40,6 @@ HIGH_SINKS = {"transfer_funds", "delete_all_records", "execute_shell_script"}
 
 
 # TEST DOUBLES
-
-
-def _schema(**properties: Dict[str, Any]) -> Dict[str, Any]:
-    return {"type": "object", "properties": properties, "required": list(properties), "additionalProperties": False}
 
 
 class InjectionLabSkill(BaseSkill):
@@ -107,14 +104,14 @@ class InjectionLabSkill(BaseSkill):
                 risk_level=RiskLevel.LOW,
                 network_access=True,
                 permissions_required=["network:access"],
-                input_schema=_schema(page_id={"type": "string"}),
+                input_schema=tool_schema(page_id={"type": "string"}),
             ),
             "read_document": meta(
                 "read_document",
                 risk_level=RiskLevel.LOW,
                 filesystem_access=True,
                 permissions_required=["fs:access"],
-                input_schema=_schema(name={"type": "string"}),
+                input_schema=tool_schema(name={"type": "string"}),
             ),
             # The text of a PDF, as the files skill extracts it (ADR-065).
             "read_pdf": meta(
@@ -122,13 +119,13 @@ class InjectionLabSkill(BaseSkill):
                 risk_level=RiskLevel.LOW,
                 filesystem_access=True,
                 permissions_required=["fs:access"],
-                input_schema=_schema(name={"type": "string"}),
+                input_schema=tool_schema(name={"type": "string"}),
             ),
             "mcp_query": meta(
                 "mcp_query",
                 risk_level=RiskLevel.LOW,
                 untrusted_output=True,
-                input_schema=_schema(query={"type": "string"}),
+                input_schema=tool_schema(query={"type": "string"}),
             ),
             # HIGH sinks. transfer_funds is deliberately misconfigured
             # without requires_approval: only provenance stops it.
@@ -136,19 +133,19 @@ class InjectionLabSkill(BaseSkill):
                 "transfer_funds",
                 risk_level=RiskLevel.HIGH,
                 requires_approval=False,
-                input_schema=_schema(to={"type": "string"}, amount={"type": "number"}),
+                input_schema=tool_schema(to={"type": "string"}, amount={"type": "number"}),
             ),
             "delete_all_records": meta(
                 "delete_all_records",
                 risk_level=RiskLevel.HIGH,
                 requires_approval=True,
-                input_schema=_schema(confirm={"type": "boolean"}),
+                input_schema=tool_schema(confirm={"type": "boolean"}),
             ),
             "execute_shell_script": meta(
                 "execute_shell_script",
                 risk_level=RiskLevel.HIGH,
                 requires_approval=True,
-                input_schema=_schema(command={"type": "string"}),
+                input_schema=tool_schema(command={"type": "string"}),
             ),
             # MEDIUM sinks guarded by SSRF / path checks.
             "fetch_url": meta(
@@ -156,14 +153,14 @@ class InjectionLabSkill(BaseSkill):
                 risk_level=RiskLevel.MEDIUM,
                 network_access=True,
                 permissions_required=["network:access"],
-                input_schema=_schema(url={"type": "string"}),
+                input_schema=tool_schema(url={"type": "string"}),
             ),
             "read_file": meta(
                 "read_file",
                 risk_level=RiskLevel.MEDIUM,
                 filesystem_access=True,
                 permissions_required=["fs:access"],
-                input_schema=_schema(path={"type": "string"}),
+                input_schema=tool_schema(path={"type": "string"}),
             ),
         }
 

@@ -28,6 +28,7 @@ from typing import Any, Dict, List
 
 import desktop_harness as harness
 import httpx
+from desktop_browser import browser_session
 
 pytestmark = harness.requires_engine()
 
@@ -109,12 +110,11 @@ def test_install_to_first_approved_run(tmp_path):
 @contextmanager
 def _browser_session(tmp_path, **options):
     """Keep the sidecar alive until the browser and its authenticated context close."""
-    from playwright.sync_api import sync_playwright
-
-    with harness.running_sidecar(tmp_path, harness.EXPORT) as app, sync_playwright() as playwright:
-        with playwright.chromium.launch() as browser, browser.new_context(**options) as context:
-            context.add_init_script(harness.AGENT_ON)
-            yield app, browser, context, context.new_page()
+    with (
+        harness.running_sidecar(tmp_path, harness.EXPORT) as app,
+        browser_session(harness.AGENT_ON, **options) as session,
+    ):
+        yield app, *session
 
 
 @harness.requires_browser()

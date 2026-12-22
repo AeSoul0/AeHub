@@ -24,7 +24,7 @@ from unittest.mock import patch
 
 import httpx
 import pytest
-from agent_test_data import scripted_engine, tool_names
+from agent_test_data import scripted_engine, tool_names, tool_schema
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from gateway_test_data import policy_tool
@@ -67,10 +67,6 @@ description: Read an invoice and report its total.
 """
 
 
-def _schema(**properties: Dict[str, Any]) -> Dict[str, Any]:
-    return {"type": "object", "properties": properties, "required": list(properties), "additionalProperties": False}
-
-
 class DeskSkill(BaseSkill):
     """
     A LOW lookup, a HIGH wipe and a HIGH transfer without its own approval
@@ -103,20 +99,20 @@ class DeskSkill(BaseSkill):
                 description="Look up an invoice.",
                 examples=["fattura", "invoice"],
                 network_access=True,
-                input_schema=_schema(value={"type": "string"}),
+                input_schema=tool_schema(value={"type": "string"}),
             ),
             "wipe_records": ToolMetadata(
                 name="wipe_records",
                 description="Delete every record.",
                 risk_level=RiskLevel.HIGH,
-                input_schema=_schema(value={"type": "string"}),
+                input_schema=tool_schema(value={"type": "string"}),
             ),
             "transfer_funds": ToolMetadata(
                 name="transfer_funds",
                 description="Send money.",
                 risk_level=RiskLevel.HIGH,
                 requires_approval=False,
-                input_schema=_schema(to={"type": "string"}),
+                input_schema=tool_schema(to={"type": "string"}),
             ),
         }
 

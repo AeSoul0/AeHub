@@ -19,7 +19,7 @@ from types import SimpleNamespace
 from typing import Any, Dict, List
 
 import pytest
-from agent_test_data import tool_names
+from agent_test_data import tool_names, tool_schema
 
 from app.agent_engine import tool_selection
 from app.agent_engine.application import AgentEngine
@@ -36,11 +36,6 @@ from app.core.security import (
 )
 from app.skills.base import BaseSkill, RiskLevel, SkillMetadata, ToolMetadata
 from app.skills.registry import SkillRegistry
-
-
-def _schema(**properties: Dict[str, Any]) -> Dict[str, Any]:
-    return {"type": "object", "properties": properties, "required": list(properties), "additionalProperties": False}
-
 
 CATALOG = {
     "get_weather": ("Current weather of a city.", ["meteo", "tempo che fa", "weather"], RiskLevel.LOW),
@@ -86,7 +81,7 @@ class CatalogSkill(BaseSkill):
                 description=description,
                 examples=examples,
                 risk_level=risk,
-                input_schema=_schema(value={"type": "string"}),
+                input_schema=tool_schema(value={"type": "string"}),
             )
             for name, (description, examples, risk) in CATALOG.items()
         }

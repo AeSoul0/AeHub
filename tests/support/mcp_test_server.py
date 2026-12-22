@@ -11,7 +11,9 @@ import threading
 import time
 from contextlib import contextmanager
 from typing import Any, Dict, Iterator, List, Literal, Optional
+from urllib.parse import parse_qs, urlsplit
 
+import httpx
 import uvicorn
 
 
@@ -142,3 +144,13 @@ def serve_mcp(app: Any, port: int, *, lifespan: Literal["auto", "on"] = "auto") 
     finally:
         runner.should_exit = True
         thread.join(timeout=10)
+
+
+async def approve_sign_in(page: str, callback: str) -> Dict[str, str]:
+    """The system browser: the owner approves on the service's site, which sends it back to ÆHub."""
+    async with httpx.AsyncClient() as browser:
+        answer = await browser.get(page)
+    assert answer.status_code in (302, 303, 307), answer.text
+    location = answer.headers["location"]
+    assert location.partition("?")[0] == callback
+    return {key: values[0] for key, values in parse_qs(urlsplit(location).query).items()}

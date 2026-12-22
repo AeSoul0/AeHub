@@ -22,7 +22,7 @@ from typing import Any, Dict, List, Self
 from unittest.mock import patch
 
 import pytest
-from agent_test_data import single_tool_engine
+from agent_test_data import single_tool_engine, tool_schema
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from gateway_test_data import policy_tool
@@ -65,10 +65,6 @@ def voice_on(monkeypatch):
     engines.set_engines()
 
 
-def _schema(**properties: Dict[str, Any]) -> Dict[str, Any]:
-    return {"type": "object", "properties": properties, "required": list(properties), "additionalProperties": False}
-
-
 class HouseSkill(BaseSkill):
     """
     A LOW and a HIGH action, both without requires_approval: only the voice
@@ -100,14 +96,14 @@ class HouseSkill(BaseSkill):
                 name="turn_on_light",
                 description="Turn on a light.",
                 risk_level=RiskLevel.LOW,
-                input_schema=_schema(room={"type": "string"}),
+                input_schema=tool_schema(room={"type": "string"}),
             ),
             "open_garage": ToolMetadata(
                 name="open_garage",
                 description="Open the garage door.",
                 risk_level=RiskLevel.HIGH,
                 requires_approval=False,
-                input_schema=_schema(confirm={"type": "boolean"}),
+                input_schema=tool_schema(confirm={"type": "boolean"}),
             ),
         }
 

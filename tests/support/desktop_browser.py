@@ -21,6 +21,22 @@ def launch_chromium(playwright: Any) -> Any:
         raise
 
 
+@contextmanager
+def running_chromium() -> Iterator[Any]:
+    from playwright.sync_api import sync_playwright
+
+    with sync_playwright() as playwright, closing(launch_chromium(playwright)) as browser:
+        yield browser
+
+
+@contextmanager
+def browser_session(init_script: str, **options: Any) -> Iterator[tuple[Any, Any, Any]]:
+    """Open one page with the sidecar's initialization script and the requested browser settings."""
+    with running_chromium() as browser, closing(browser.new_context(**options)) as context:
+        context.add_init_script(init_script)
+        yield browser, context, context.new_page()
+
+
 def localized_context(browser: Any, language: str, size: tuple[int, int], *, set_language: bool = True) -> Any:
     """A fresh window can use the browser locale alone or also remember the app language."""
     context = browser.new_context(
@@ -43,11 +59,9 @@ def browser_page(
     set_language: bool = True,
 ) -> Iterator[tuple[Any, Any]]:
     """Run one desktop scenario in a fresh browser and check page failures after teardown."""
-    from playwright.sync_api import sync_playwright
-
     errors: list[str] = []
     dialogs: list[str] = []
-    with sync_playwright() as playwright, closing(launch_chromium(playwright)) as browser:
+    with running_chromium() as browser:
         with closing(localized_context(browser, language, size, set_language=set_language)) as context:
             if init_script:
                 context.add_init_script(init_script)

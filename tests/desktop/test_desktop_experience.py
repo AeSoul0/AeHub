@@ -32,6 +32,7 @@ from typing import Any, Dict, List
 
 import desktop_harness as harness
 import pytest
+from desktop_browser import browser_session
 
 pytestmark = harness.requires_engine()
 
@@ -220,51 +221,44 @@ PAGES = [
 
 @harness.requires_browser()
 def test_browser_every_page_opens_quickly_and_a_command_gets_its_answer(tmp_path):
-    from playwright.sync_api import expect, sync_playwright
+    from playwright.sync_api import expect
 
     with harness.FakeModelServer() as model:
         engine = harness.Engine(tmp_path, model, harness.EXPORT)
 
-        with harness.running_engine(engine), sync_playwright() as playwright:
-            browser = playwright.chromium.launch()
-            context = browser.new_context(viewport={"width": 1280, "height": 860})
-            context.add_init_script(harness.AGENT_ON)
-            page = context.new_page()
+        with (
+            harness.running_engine(engine),
+            browser_session(harness.AGENT_ON, viewport={"width": 1280, "height": 860}) as (_, _, page),
+        ):
             errors: List[str] = []
             page.on("pageerror", lambda error: errors.append(str(error)))
+            harness.onboard_page(page, engine)
 
-            try:
-                harness.onboard_page(page, engine)
-
-                slow: Dict[str, float] = {}
-                for path in PAGES:
-                    started = time.perf_counter()
-                    page.goto(f"{engine.origin}{path}")
-                    page.wait_for_load_state("networkidle")
-                    seconds = _measure(f"page {path}", time.perf_counter() - started)
-                    if seconds > BUDGET["page_open"]:
-                        slow[path] = round(seconds, 2)
-                assert slow == {}, f"Pages slower than {BUDGET['page_open']} s: {slow}"
-
-                # A command typed in the Nucleo, allowed there, answered.
-                page.goto(f"{engine.origin}/")
-                expect(page.get_by_test_id("engine-state").locator("[data-state='live']")).to_be_visible(timeout=30_000)
+            slow: Dict[str, float] = {}
+            for path in PAGES:
                 started = time.perf_counter()
-                command = page.get_by_role("textbox", name="Command")
-                command.fill("Run echo hello in the sandbox shell.")
-                command.press("Enter")
-                allow = page.get_by_role("button", name="Allow", exact=True)
-                expect(allow).to_be_visible(timeout=BUDGET["to_approval"] * 1000)
-                _measure("browser command_to_approval", time.perf_counter() - started)
-                started = time.perf_counter()
-                allow.click()
-                conversation = page.get_by_role("complementary", name="Conversation")
-                expect(conversation.get_by_text(harness.ANSWER).first).to_be_visible(timeout=BUDGET["to_answer"] * 1000)
-                _measure("browser approval_to_answer", time.perf_counter() - started)
-            finally:
-                context.close()
-                browser.close()
+                page.goto(f"{engine.origin}{path}")
+                page.wait_for_load_state("networkidle")
+                seconds = _measure(f"page {path}", time.perf_counter() - started)
+                if seconds > BUDGET["page_open"]:
+                    slow[path] = round(seconds, 2)
+            assert slow == {}, f"Pages slower than {BUDGET['page_open']} s: {slow}"
 
-            assert errors == []
+            # A command typed in the Nucleo, allowed there, answered.
+            page.goto(f"{engine.origin}/")
+            expect(page.get_by_test_id("engine-state").locator("[data-state='live']")).to_be_visible(timeout=30_000)
+            started = time.perf_counter()
+            command = page.get_by_role("textbox", name="Command")
+            command.fill("Run echo hello in the sandbox shell.")
+            command.press("Enter")
+            allow = page.get_by_role("button", name="Allow", exact=True)
+            expect(allow).to_be_visible(timeout=BUDGET["to_approval"] * 1000)
+            _measure("browser command_to_approval", time.perf_counter() - started)
+            started = time.perf_counter()
+            allow.click()
+            conversation = page.get_by_role("complementary", name="Conversation")
+            expect(conversation.get_by_text(harness.ANSWER).first).to_be_visible(timeout=BUDGET["to_answer"] * 1000)
+            _measure("browser approval_to_answer", time.perf_counter() - started)
+        assert errors == []
 
     harness.wait_for(lambda: not harness.pg_ctl_status(engine.data_dir) or None, 30, "Postgres to stop")

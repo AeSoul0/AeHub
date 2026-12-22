@@ -35,10 +35,10 @@ from types import SimpleNamespace
 from typing import Any, Dict, Iterator, List, Optional
 from urllib.parse import parse_qs, urlsplit
 
-import httpx
 import pytest
 from fastapi import HTTPException
 from mcp_auth_server import PRE_REGISTERED_ID, PRE_REGISTERED_SECRET, mcp_server
+from mcp_test_server import approve_sign_in
 from script_loader import ROOT, load_script
 
 from app.api import mcp_connect as connect
@@ -155,16 +155,6 @@ async def _connect(
     return await connect.connect_service(body, _request(origin), principal=principal)
 
 
-async def _browser(page: str) -> Dict[str, str]:
-    """The system browser: the owner approves on the service's site, which sends it back to ÆHub."""
-    async with httpx.AsyncClient() as browser:
-        answer = await browser.get(page)
-    assert answer.status_code in (302, 303, 307), answer.text
-    location = answer.headers["location"]
-    assert location.startswith(CALLBACK)
-    return {key: values[0] for key, values in parse_qs(urlsplit(location).query).items()}
-
-
 async def _come_back(back: Dict[str, str]) -> Any:
     return await oauth_routes.mcp_sign_in_callback(
         state=back["state"], code=back["code"], error="", iss=back.get("iss", "")
@@ -209,7 +199,7 @@ async def test_connect_signs_in_on_the_site_and_the_model_gets_the_tools(desktop
         registered = next(iter(server.provider.clients.values()))
         assert registered.application_type == "native"
 
-        page = await _come_back(await _browser(started["sign_in"]))
+        page = await _come_back(await approve_sign_in(started["sign_in"], CALLBACK))
         # The system browser is told to go back to the window.
         assert page.status_code == 200 and "ÆHub" in page.body.decode()
 
@@ -352,7 +342,7 @@ async def test_without_a_browser_the_link_works_later_and_a_new_one_replaces_it(
         # hand minutes later, does.
         expired = await oauth_routes.mcp_sign_in_callback(state=_state(first["sign_in"]), code="x", error="", iss="")
         assert expired.status_code == 400
-        await _come_back(await _browser(second["sign_in"]))
+        await _come_back(await approve_sign_in(second["sign_in"], CALLBACK))
         assert _service(server.url)["status"] == "connected"
         # The clean-up of the first press did not run: the server stays.
         await _cleanups()
@@ -374,7 +364,7 @@ async def test_a_second_press_keeps_the_clean_up_of_the_first(desktop, monkeypat
 
 async def _signed_in(monkeypatch, server: Any) -> None:
     started = await _connect(_catalog(monkeypatch, server.url))
-    await _come_back(await _browser(started["sign_in"]))
+    await _come_back(await approve_sign_in(started["sign_in"], CALLBACK))
     assert _service(server.url)["status"] == "connected"
 
 
@@ -427,7 +417,7 @@ async def test_a_revoked_sign_in_asks_to_reconnect_and_reconnecting_works(deskto
 
         # "Reconnect": the same button, no second allowlist entry.
         again = await _connect(url=server.url)
-        await _come_back(await _browser(again["sign_in"]))
+        await _come_back(await approve_sign_in(again["sign_in"], CALLBACK))
         assert _service(server.url)["status"] == "connected"
         assert _allowlist() == [server.url]
         assert server.provider.sign_ins == 2
@@ -484,7 +474,7 @@ async def test_a_google_style_service_uses_the_owners_client(desktop, monkeypatc
         query = parse_qs(urlsplit(started["sign_in"]).query)
         assert query["client_id"] == [PRE_REGISTERED_ID]
         assert query["access_type"] == ["offline"] and query["prompt"] == ["consent"]
-        await _come_back(await _browser(started["sign_in"]))
+        await _come_back(await approve_sign_in(started["sign_in"], CALLBACK))
         assert _service(server.url)["status"] == "connected"
         # Nothing was registered: the owner's client was used.
         assert server.provider.registrations == 0
@@ -645,7 +635,7 @@ async def test_the_sign_in_follows_the_specification(desktop, monkeypatch):
 
         # The authorization server checks the verifier against the challenge:
         # the sign-in ends only if PKCE was right.
-        await _come_back(await _browser(started["sign_in"]))
+        await _come_back(await approve_sign_in(started["sign_in"], CALLBACK))
         assert _service(server.url)["status"] == "connected"
         assert "/token" in server.paths
 

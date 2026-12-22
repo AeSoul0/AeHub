@@ -19,9 +19,9 @@ from typing import Any, AsyncIterator, Dict, List
 from unittest.mock import AsyncMock
 
 import pytest
+from agent_test_data import adapter_with
 from pydantic_ai.models.function import AgentInfo, DeltaToolCall, FunctionModel
 
-from app.agent_engine.adapters.pydantic_ai_adapter import PydanticAIAdapter
 from app.agent_engine.checker import AgentChecker
 from app.agent_engine.command import EngineResult
 from app.agent_engine.reply import streaming
@@ -45,13 +45,6 @@ def published(monkeypatch) -> List[tuple]:
     # Every piece on the wire, so the test sees each step.
     monkeypatch.setattr(streaming, "DRAFT_INTERVAL", 0.0)
     return events
-
-
-def adapter_with(model: FunctionModel) -> PydanticAIAdapter:
-    adapter = PydanticAIAdapter(model_name="fake", provider="openai", api_key="test-only")
-    adapter._model = model
-    adapter._model_client = adapter._client
-    return adapter
 
 
 async def words(messages: Any, info: AgentInfo) -> AsyncIterator[str]:

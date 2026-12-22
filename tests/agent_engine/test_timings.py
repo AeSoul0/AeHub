@@ -18,10 +18,10 @@ from typing import Any, AsyncIterator
 from unittest.mock import AsyncMock
 
 import pytest
+from agent_test_data import adapter_with
 from pydantic_ai.models.function import AgentInfo, FunctionModel
 
 from app.agent_engine import classes, timings
-from app.agent_engine.adapters.pydantic_ai_adapter import PydanticAIAdapter
 from app.agent_engine.command import EngineResult
 from app.agent_engine.reply.streaming import DraftStream, streaming_answer
 from app.agent_engine.timings import CommandTiming, timing_command, timing_phase
@@ -126,13 +126,6 @@ def test_the_medians_are_read_against_each_promise():
 
 
 # WHERE THE TIME IS ADDED
-
-
-def adapter_with(model: FunctionModel) -> PydanticAIAdapter:
-    adapter = PydanticAIAdapter(model_name="fake", provider="openai", api_key="test-only")
-    adapter._model = model
-    adapter._model_client = adapter._client
-    return adapter
 
 
 async def test_the_model_adapter_times_each_request_and_the_critic_apart(draft_events):

@@ -7,6 +7,9 @@ from __future__ import annotations
 
 from typing import Any, Callable, Dict, Iterable, List
 
+from pydantic_ai.models.function import FunctionModel
+
+from app.agent_engine.adapters.pydantic_ai_adapter import PydanticAIAdapter
 from app.agent_engine.application import AgentEngine
 from app.agent_engine.runtime import AgentRuntime
 from app.skills.base import BaseSkill, RiskLevel, SkillMetadata, ToolMetadata
@@ -108,3 +111,14 @@ def single_tool_engine(fake_model, name: str, arguments: Dict[str, Any], reply: 
 
 def tool_names(request: Dict[str, Any]) -> List[str]:
     return sorted(tool["name"] for tool in request.get("tools") or [])
+
+
+def adapter_with(model: FunctionModel) -> PydanticAIAdapter:
+    adapter = PydanticAIAdapter(model_name="fake", provider="openai", api_key="test-only")
+    adapter._model = model
+    adapter._model_client = adapter._client
+    return adapter
+
+
+def tool_schema(**properties: Dict[str, Any]) -> Dict[str, Any]:
+    return {"type": "object", "properties": properties, "required": list(properties), "additionalProperties": False}

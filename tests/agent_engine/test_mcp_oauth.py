@@ -25,10 +25,9 @@ from types import SimpleNamespace
 from typing import Any, Dict, List, Optional
 from urllib.parse import parse_qs, urlsplit
 
-import httpx
 import pytest
 from fastapi import HTTPException
-from mcp_test_server import Provider, free_port, secure_server_app, serve_mcp
+from mcp_test_server import Provider, approve_sign_in, free_port, secure_server_app, serve_mcp
 
 from app.api import mcp_oauth as routes
 from app.core.runtime_config import replace_stored
@@ -86,16 +85,6 @@ def _allow(*urls: str) -> None:
     replace_stored({"AEHUB_MCP_ALLOWED_SERVERS": ",".join(urls)})
 
 
-async def _browser(page: str) -> Dict[str, str]:
-    """The owner approves on the server's page: where it sends the browser back."""
-    async with httpx.AsyncClient() as browser:
-        answer = await browser.get(page)
-    assert answer.status_code in (302, 303, 307), answer.text
-    location = answer.headers["location"]
-    assert location.startswith(CALLBACK)
-    return {key: values[0] for key, values in parse_qs(urlsplit(location).query).items()}
-
-
 # SIGNING IN, END TO END
 
 
@@ -110,7 +99,7 @@ async def test_a_server_that_wants_a_sign_in_is_signed_in_once(secure_server, re
     query = parse_qs(urlsplit(page).query)
     assert query["code_challenge_method"] == ["S256"] and query["redirect_uri"] == [CALLBACK]
 
-    back = await _browser(page)
+    back = await approve_sign_in(page, CALLBACK)
     flow = await mcp_oauth.finish(back["state"], back["code"], back.get("iss"))
     assert (flow.server_url, flow.return_to, flow.owner_id) == (secure_server.url, RETURN_TO, "owner")
     assert mcp_oauth.signed_in(secure_server.url)
@@ -130,7 +119,7 @@ async def _signed_in_tool(secure_server, registry):
     _allow(secure_server.url)
     await mcp_bridge.refresh_mcp_servers(registry)
     page = await mcp_oauth.start(secure_server.url, CALLBACK, RETURN_TO)
-    back = await _browser(page)
+    back = await approve_sign_in(page, CALLBACK)
     await mcp_oauth.finish(back["state"], back["code"])
     await mcp_bridge.refresh_mcp_servers(registry)
     return registry.get_tool(f"mcp_local{secure_server.port}_whoami")
@@ -185,7 +174,7 @@ async def test_a_new_sign_in_or_a_sign_out_drops_the_shared_provider(secure_serv
     _allow(secure_server.url)
     await mcp_bridge.refresh_mcp_servers(registry)
     page = await mcp_oauth.start(secure_server.url, CALLBACK, RETURN_TO)
-    back = await _browser(page)
+    back = await approve_sign_in(page, CALLBACK)
     # A provider that read the tokens of an earlier sign-in...
     stale = object()
     mcp_oauth._providers[(mcp_oauth._normalized(secure_server.url), 0)] = stale  # type: ignore[assignment]
@@ -203,7 +192,7 @@ async def test_a_new_sign_in_or_a_sign_out_drops_the_shared_provider(secure_serv
 async def test_signing_out_forgets_the_tokens(secure_server, registry):
     _allow(secure_server.url)
     page = await mcp_oauth.start(secure_server.url, CALLBACK, RETURN_TO)
-    back = await _browser(page)
+    back = await approve_sign_in(page, CALLBACK)
     await mcp_oauth.finish(back["state"], back["code"])
     assert mcp_oauth.signed_in(secure_server.url)
 
@@ -358,7 +347,7 @@ async def test_the_routes(secure_server, registry, audit, monkeypatch):
 
     started = await routes.mcp_sign_in(body, _request(), principal=OWNER)
     assert started["signed_in"] is False and started["url"]
-    back = await _browser(started["url"])
+    back = await approve_sign_in(started["url"], CALLBACK)
 
     answer = await routes.mcp_sign_in_callback(
         state=back["state"], code=back["code"], error="", iss=back.get("iss", "")
