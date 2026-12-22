@@ -161,6 +161,20 @@ describe("the Critic's verdicts", () => {
         // An older event without the attempt still reads.
         expect(attemptText(engine("checker.accepted"), "it")).toBe("");
         expect(describeEvent(engine("checker.accepted"), "it").detail).toBe("accettato");
+        // ADR-118: delivered without the Critic's check, with its note.
+        const unverified = engine("checker.accepted", {
+            attempt: 2,
+            details: {
+                max_attempts: 2,
+                unverified: "Nota: il Critic non ha potuto verificare questa risposta.",
+            },
+        });
+        expect(describeEvent(unverified, "it").detail).toBe(
+            "tentativo 2 di 2 · consegnata senza il controllo del Critic · Nota: il Critic non ha potuto verificare questa risposta."
+        );
+        expect(describeEvent(unverified, "en").detail).toContain(
+            "delivered without the Critic's check"
+        );
     });
 
     it("show in the run timeline", () => {

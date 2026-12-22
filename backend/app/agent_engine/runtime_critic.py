@@ -22,7 +22,7 @@ from app.core.guardrails import OutputGuardrail
 logger = logging.getLogger(__name__)
 
 from app.agent_engine.runtime_host import RuntimeHost  # noqa: E402 - mixin split: the mixins compose after this module's setup
-from app.agent_engine.runtime_loop import VERDICT_CHARS, _Ended, _mark_draft, _RunLoop, _simple_answer  # noqa: E402 - mixin split: the mixins compose after this module's setup
+from app.agent_engine.runtime_loop import VERDICT_CHARS, _Ended, _low_risk, _mark_draft, _RunLoop, _simple_answer  # noqa: E402 - mixin split: the mixins compose after this module's setup
 
 
 class CriticMixin(RuntimeHost):
@@ -119,7 +119,8 @@ class CriticMixin(RuntimeHost):
         if usage_stop is not None:
             return _Ended(self._stop_run(loop, usage_stop))
 
-        if checker_decision.status == CheckerDecisionEnum.ACCEPT:
+        unverified = _unverified_note(loop, checker_decision, max_attempts)
+        if checker_decision.status == CheckerDecisionEnum.ACCEPT or unverified:
             guarded_result = OutputGuardrail.validate(str(loop.worker_result))
 
             # Asked for subagents and none started: the answer says why.
@@ -127,15 +128,21 @@ class CriticMixin(RuntimeHost):
 
             # Z2b: the full answer is the run's result, the spoken one goes
             # to the conversation and the voice.
-            guarded_result = self._keep_spoken(loop, run_id, guarded_result)
+            guarded_result = self._keep_spoken(loop, run_id, guarded_result, note=unverified)
             await _mark_draft("final")
 
             loop.agent_run.status = AgentRunStatus.COMPLETED
             loop.agent_run.result = guarded_result
             loop.agent_run.error = None
+            if unverified:
+                # Delivered without the Critic's yes (ADR-118): said in the answer, kept out of the memory.
+                loop.agent_run.metadata["unverified"] = (
+                    checker_decision.issues[0].code if checker_decision.issues else "RETRY"
+                )
 
             if (
-                not loop.task.get("recovery")
+                not unverified
+                and not loop.task.get("recovery")
                 and not loop.worker_context.get("previous_run_summary")
                 and APP_ACCESS_TOOLS.isdisjoint(loop.worker_context.get("tools_used") or [])
             ):
@@ -158,7 +165,11 @@ class CriticMixin(RuntimeHost):
                 session_id=session_id,
                 workspace_id=workspace_id,
                 attempt=loop.current_attempt,
-                details={"max_attempts": max_attempts, **({"reason": "diagnosis_only"} if analysis_only else {})},
+                details={
+                    "max_attempts": max_attempts,
+                    **({"reason": "diagnosis_only"} if analysis_only else {}),
+                    **({"unverified": unverified.strip(" _\n")[:VERDICT_CHARS]} if unverified else {}),
+                },
             )
 
             EventDispatcher().dispatch(
@@ -202,8 +213,16 @@ class CriticMixin(RuntimeHost):
         if not retry or loop.current_attempt >= max_attempts:
             loop.agent_run.status = AgentRunStatus.FAILED
             loop.agent_run.metadata["checker_failed"] = True
-            loop.agent_run.error = checker_decision.retry_instruction or (
-                "The checker rejected the final attempt." if retry else "Checker rejected the result as unrecoverable."
+            loop.agent_run.error = (
+                "The Critic could not judge the answer, and this run read untrusted content or changed something: "
+                "it is not delivered unverified."
+                if checker_decision.unavailable
+                else checker_decision.retry_instruction
+                or (
+                    "The checker rejected the final attempt."
+                    if retry
+                    else "Checker rejected the result as unrecoverable."
+                )
             )
 
             loop.agent_run.errors.append(loop.agent_run.error)
@@ -241,7 +260,7 @@ class CriticMixin(RuntimeHost):
         return None
 
     @staticmethod
-    def _keep_spoken(loop: _RunLoop, run_id: str, accepted: str) -> str:
+    def _keep_spoken(loop: _RunLoop, run_id: str, accepted: str, note: Optional[str] = None) -> str:
         """
         Split the accepted answer (Z2b): the full one is returned for the
         run's result; the spoken one is kept with the run and, for the
@@ -251,6 +270,7 @@ class CriticMixin(RuntimeHost):
         from app.core.interface import interface_language
 
         full, spoken, more = spoken_answer(accepted, interface_language())
+        full += note or ""
         loop.worker_context["spoken"] = spoken
 
         slot = current_slot()
@@ -280,3 +300,36 @@ def _with_delegation_notice(loop: _RunLoop, answer: str) -> str:
         max_subagents=RunLimits.from_env().max_subagents,
         language=interface_language(),
     )
+
+
+UNVERIFIED = {
+    "it": {
+        "unavailable": "Nota: il Critic non ha potuto verificare questa risposta.",
+        "retry": "Nota: il Critic non è convinto di questa risposta: {reason}",
+    },
+    "en": {
+        "unavailable": "Note: the Critic could not check this answer.",
+        "retry": "Note: the Critic is not convinced by this answer: {reason}",
+    },
+}
+
+
+def _unverified_note(loop: _RunLoop, decision: CheckerDecision, max_attempts: int) -> Optional[str]:
+    """
+    The note of an answer delivered without the Critic's yes (ADR-118), or
+    None. Only a low-risk run (trusted context, read-only tools) gets one:
+    when the Critic could not judge, or still asked for a retry on the last
+    attempt. A FAIL verdict, and any run that read untrusted content or
+    changed something, stay closed.
+    """
+    if decision.status == CheckerDecisionEnum.ACCEPT or not _low_risk(loop.worker_context):
+        return None
+    from app.core.interface import interface_language
+
+    words = UNVERIFIED.get(interface_language(), UNVERIFIED["en"])
+    if decision.unavailable:
+        return f"\n\n_{words['unavailable']}_"
+    if decision.status == CheckerDecisionEnum.RETRY and loop.current_attempt >= max_attempts:
+        reason = (decision.retry_instruction or "").strip() or ", ".join(issue.code for issue in decision.issues)
+        return f"\n\n_{words['retry'].format(reason=reason[:VERDICT_CHARS])}_"
+    return None

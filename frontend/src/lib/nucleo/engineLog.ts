@@ -47,6 +47,7 @@ const TEXT = catalog("engineLog.TEXT", {
             max === undefined ? `attempt ${attempt}` : `attempt ${attempt} of ${max}`,
         role: (role: string) => `role ${role}`,
         accepted: "accepted",
+        unverified: "delivered without the Critic's check",
         skipped: "simple answer, not checked",
         diagnosisOnly: "read-only diagnosis",
         recovery: { retry: "retry", analyze: "analyze the error", repair: "analyze and repair" },
@@ -63,6 +64,7 @@ const TEXT = catalog("engineLog.TEXT", {
             max === undefined ? `tentativo ${attempt}` : `tentativo ${attempt} di ${max}`,
         role: (role: string) => `ruolo ${role}`,
         accepted: "accettato",
+        unverified: "consegnata senza il controllo del Critic",
         skipped: "risposta semplice, senza controllo",
         diagnosisOnly: "diagnosi in sola lettura",
         recovery: { retry: "riprova", analyze: "analizza l’errore", repair: "analizza e correggi" },
@@ -101,9 +103,18 @@ export function describe(event: EngineEvent, lang: Lang = "en"): Omit<LogLine, "
                 .filter(Boolean)
                 .join(" · ");
             break;
-        case "checker.accepted":
-            detail = [attemptText(event, lang), t.accepted].filter(Boolean).join(" · ");
+        case "checker.accepted": {
+            // ADR-118: a safe answer the Critic could not check, or still wanted retried.
+            const unverified = event.details?.unverified;
+            detail = [
+                attemptText(event, lang),
+                typeof unverified === "string" ? t.unverified : t.accepted,
+                typeof unverified === "string" ? unverified : "",
+            ]
+                .filter(Boolean)
+                .join(" · ");
             break;
+        }
         case "checker.skipped":
             detail = reason === "diagnosis_only" ? t.diagnosisOnly : t.skipped;
             break;

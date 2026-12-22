@@ -194,6 +194,8 @@ class CheckerDecision(BaseModel):
     retry_instruction: Optional[str] = None
     # Normalized usage of the checker model call, when the provider reports it.
     usage: Optional[Dict[str, Any]] = None
+    # The Critic could not judge (provider error, unreadable reply), as opposed to a verdict (ADR-118).
+    unavailable: bool = False
 
 
 class RunEvent(BaseModel):

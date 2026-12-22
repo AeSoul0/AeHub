@@ -123,7 +123,7 @@ async def test_the_critic_and_subagents_do_not_write_the_draft():
 
         async def generate(self, context: Dict[str, Any]) -> Dict[str, Any]:
             seen.append(current_draft())
-            return {"output": '{"status": "ACCEPT"}'}
+            return {"output": '{"decision": "ACCEPT"}'}
 
     with streaming_answer(DraftStream("s", "w")):
         await AgentChecker(Recorder()).evaluate(task={"description": "x"}, result="y", trace=[])

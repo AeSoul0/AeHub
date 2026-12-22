@@ -184,11 +184,16 @@ def _proposal(call_id: str, run_id: str = "run-test-1") -> dict:
     return {"tool_proposals": [proposal]}
 
 
-def _execute(runtime, context, worker, checker, **options):
+def _execute(runtime, context, worker, checker, *, task=None, **options):
     """Use the same task and caller identity unless the scenario overrides them."""
     return asyncio.run(
         runtime.execute_task(
-            task={"description": "test"}, orchestrator=None, worker=worker, checker=checker, **context, **options
+            task=task if task is not None else {"description": "test"},
+            orchestrator=None,
+            worker=worker,
+            checker=checker,
+            **context,
+            **options,
         )
     )
 
@@ -345,13 +350,14 @@ def test_checker_reject_and_retry(runtime_context):
 
 
 def test_max_attempts(runtime_context):
-    """Repeated checker retries must stop at the configured attempt limit."""
+    """An untrusted attachment rules out delivering an unverified answer at the retry limit (ADR-118)."""
     runtime = AgentRuntime()
     worker = MockWorker([{"output": "bad result", "tool_proposals": []}] * 3)
     checker = MockChecker([CheckerDecision(status=CheckerDecisionEnum.RETRY, retry_instruction="fix it")] * 3)
 
+    task = {"description": "test", "attachments": [{"name": "a.txt", "kind": "document", "text": "x"}]}
     with isolated_runtime(), pytest.raises(MaxTurnsReachedError):
-        _execute(runtime, runtime_context, worker, checker, max_attempts=2)
+        _execute(runtime, runtime_context, worker, checker, task=task, max_attempts=2)
 
 
 def test_checker_failure(runtime_context):

@@ -349,6 +349,7 @@
   "engineLog.TEXT.attempt": "attempt {0} of {1}",
   "engineLog.TEXT.role": "role {0}",
   "engineLog.TEXT.accepted": "accepted",
+  "engineLog.TEXT.unverified": "delivered without the Critic's check",
   "engineLog.TEXT.skipped": "simple answer, not checked",
   "engineLog.TEXT.diagnosisOnly": "read-only diagnosis",
   "engineLog.TEXT.recovery.retry": "retry",

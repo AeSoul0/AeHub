@@ -32,8 +32,8 @@ SPOKEN_INSTRUCTION = (
 
 # Read by the Critic: the spoken version must not say anything else.
 CRITIC_RULE = (
-    "A final <spoken>...</spoken> block is read aloud: if it disagrees with the rest or adds facts, "
-    "RETRY with code SPOKEN_MISMATCH."
+    "A final <spoken>...</spoken> block is read aloud: if it contradicts the rest or adds facts, "
+    "RETRY with code SPOKEN_MISMATCH. A shorter or simpler wording of the same answer is fine."
 )
 
 _BLOCK = re.compile(r"<spoken>(.*?)(?:</spoken>|$)", re.DOTALL | re.IGNORECASE)

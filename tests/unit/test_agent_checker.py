@@ -98,7 +98,7 @@ async def test_checker_fails_closed_on_provider_error():
     [
         ("this is not valid checker json", "CHECKER_INVALID_JSON"),
         ('{"decision":"MAYBE","issues":[]}', "CHECKER_UNKNOWN_DECISION"),
-        ('{"decision":"ACCEPT","issues":"not-a-list"}', "CHECKER_INVALID_ISSUES"),
+        ('{"decision":"ACCEPT","issues":[{"severity":"LOW"}]}', "CHECKER_INVALID_ISSUE"),
     ],
     ids=["invalid-json", "unknown-decision", "invalid-issues"],
 )
@@ -107,6 +107,7 @@ async def test_checker_fails_closed_on_invalid_response(output, code):
     decision = await checker.evaluate(task={"description": "test"}, result="result")
 
     assert decision.status is CheckerDecisionEnum.FAIL
+    assert decision.unavailable
     assert decision.issues[0].code == code
 
 
@@ -127,3 +128,12 @@ async def test_checker_parses_fenced_json():
 
     assert decision.status is CheckerDecisionEnum.FAIL
     assert decision.issues[0].code == "POLICY_VIOLATION"
+
+
+@pytest.mark.asyncio
+async def test_checker_reads_a_plain_issue_as_medium_severity():
+    """ADR-118 allows an issue written as a string without a severity."""
+    provider = StubModelProvider(response={"output": '{"decision":"ACCEPT","issues":"style only"}'})
+    decision = await AgentChecker(provider).evaluate(task={"description": "test"}, result="result")
+    assert decision.status is CheckerDecisionEnum.ACCEPT
+    assert [(issue.code, issue.severity) for issue in decision.issues] == [("style only", "MEDIUM")]

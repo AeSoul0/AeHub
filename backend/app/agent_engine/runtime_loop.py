@@ -61,8 +61,11 @@ def _simple_answer(worker_context: Dict[str, Any]) -> bool:
 
     if (config_value("AEHUB_CRITIC_SIMPLE") or "skip").strip().lower() != "skip":
         return False
-    if worker_context.get("worker_role") not in SIMPLE_ROLES:
-        return False
+    return worker_context.get("worker_role") in SIMPLE_ROLES and _low_risk(worker_context)
+
+
+def _low_risk(worker_context: Dict[str, Any]) -> bool:
+    """Trusted context and only read-only tools: nothing was changed, nothing untrusted was read."""
     if worker_context.get("untrusted_context"):
         return False
     return all(tool in READ_ONLY_TOOLS for tool in worker_context.get("tools_used", []))

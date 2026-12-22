@@ -170,7 +170,7 @@ async def test_task_tool_observation_accept_is_persisted(
 
     # The checker receives its own system prompt, not the adapter default.
     checker_request = checker._client.responses.requests[0]
-    assert "independent security and correctness checker" in (
+    assert "independent Critic" in (
         checker_request["instructions"]
     )
 
