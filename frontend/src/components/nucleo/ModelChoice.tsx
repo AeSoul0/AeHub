@@ -20,6 +20,7 @@ import { MODEL_TEXT } from "./modelText";
 import ProviderLogo from "./ProviderLogo";
 import switchStyles from "./modelSwitch.module.css";
 import styles from "./nucleo.module.css";
+import Select from "@/components/ui/Select";
 
 interface Props {
     value: string;
@@ -50,7 +51,7 @@ export default function ModelChoice({ value, onChange }: Props) {
     return (
         <span className={switchStyles.pick}>
             <ProviderLogo model={value} />
-            <select
+            <Select
                 className={styles.modelChoice}
                 aria-label={t.label}
                 title={`${t.label}: ${value || t.automatic}`}
@@ -63,7 +64,7 @@ export default function ModelChoice({ value, onChange }: Props) {
                         {shortName(model, shown)}
                     </option>
                 ))}
-            </select>
+            </Select>
         </span>
     );
 }

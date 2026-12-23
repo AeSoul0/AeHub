@@ -21,6 +21,7 @@ import type { Memory, MemoryChanges, MemoryKind } from "@/lib/api/memory";
 import { catalog, localeOf, useLanguage } from "@/lib/i18n";
 import { KIND_TEXT, kindLabel, sourceText } from "@/lib/nucleo/memory";
 import { formatTime } from "@/lib/time";
+import Select from "@/components/ui/Select";
 
 const TEXT = catalog("MemoryList.TEXT", {
     en: {
@@ -115,7 +116,7 @@ function MemoryItem({
                     <div className={styles.row}>
                         <Field>
                             {t.kind}
-                            <select
+                            <Select
                                 value={kind}
                                 onChange={(event) => setKind(event.target.value as MemoryKind)}
                             >
@@ -124,7 +125,7 @@ function MemoryItem({
                                         {KIND_TEXT[lang][item].label}
                                     </option>
                                 ))}
-                            </select>
+                            </Select>
                         </Field>
                         <Button variant="go" disabled={busy || !text.trim()} onClick={save}>
                             {t.save}

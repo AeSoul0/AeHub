@@ -31,6 +31,7 @@ import piper from "./piper.module.css";
 import PiperDownload, { type DownloadJob } from "./PiperDownload";
 import { countryName, megabytes, PIPER_TEXT } from "./piperText";
 import { message } from "./voiceText";
+import Select from "@/components/ui/Select";
 
 type Catalogue = Schemas["PiperCatalog"];
 type Voice = Schemas["PiperVoice"];
@@ -181,7 +182,7 @@ export default function PiperVoices({
                         </Field>
                         <Field>
                             {t.language}
-                            <select
+                            <Select
                                 value={shownFamily}
                                 onChange={(event) => setFamily(event.target.value)}
                             >
@@ -194,11 +195,11 @@ export default function PiperVoices({
                                         · {entry.voices}
                                     </option>
                                 ))}
-                            </select>
+                            </Select>
                         </Field>
                         <Field>
                             {t.quality}
-                            <select
+                            <Select
                                 value={quality}
                                 onChange={(event) => setQuality(event.target.value)}
                             >
@@ -208,7 +209,7 @@ export default function PiperVoices({
                                         {t.qualities[value]}
                                     </option>
                                 ))}
-                            </select>
+                            </Select>
                         </Field>
                         <Check>
                             <input

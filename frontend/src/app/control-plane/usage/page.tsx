@@ -26,6 +26,7 @@ import { usd } from "@/lib/nucleo/runMeters";
 import { errorMessage } from "@/lib/errors";
 import { clockTime } from "@/lib/time";
 import { useDeferredLoad } from "@/lib/useDeferredLoad";
+import Select from "@/components/ui/Select";
 
 type RunStats = Schemas["RunStats"];
 
@@ -73,7 +74,7 @@ export default function UsagePage() {
                 <div className={styles.row}>
                     <Field>
                         {t.days}
-                        <select
+                        <Select
                             value={days}
                             disabled={busy}
                             onChange={(event) =>
@@ -85,7 +86,7 @@ export default function UsagePage() {
                                     {t.lastDays(period)}
                                 </option>
                             ))}
-                        </select>
+                        </Select>
                     </Field>
                     <Button disabled={busy} onClick={load}>
                         {t.refresh}

@@ -20,6 +20,12 @@ import { useSettings, useSettingsForm } from "@/lib/api/settings";
 import { useLanguage } from "@/lib/i18n";
 import { EMBEDDERS } from "@/lib/nucleo/memory";
 import { settingValue } from "@/lib/settingFields";
+import SuggestInput from "@/components/ui/SuggestInput";
+
+const EMBEDDING_MODELS = [
+    { value: "all-MiniLM-L6-v2" },
+    { value: "paraphrase-multilingual-MiniLM-L12-v2" },
+];
 
 interface MemoryForm {
     enabled: boolean;
@@ -157,18 +163,14 @@ export default function MemorySettings({ busy, onBusy, onNote, refresh, reembed,
             {form.embedder === "sentence-transformers" && (
                 <Field className={styles.grow} style={{ maxWidth: 420 }}>
                     {t.model}
-                    <input
+                    <SuggestInput
+                        suggestions={EMBEDDING_MODELS}
                         value={form.model}
                         spellCheck={false}
-                        list="embedding-models"
                         aria-invalid={!modelValid || Boolean(errors.AEHUB_EMBEDDING_MODEL)}
                         onChange={(event) => setForm({ ...form, model: event.target.value })}
                     />
                     <FieldError errors={errors} name="AEHUB_EMBEDDING_MODEL" />
-                    <datalist id="embedding-models">
-                        <option value="all-MiniLM-L6-v2" />
-                        <option value="paraphrase-multilingual-MiniLM-L12-v2" />
-                    </datalist>
                 </Field>
             )}
             {form.embedder === "sentence-transformers" && (

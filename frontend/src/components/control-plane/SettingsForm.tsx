@@ -17,6 +17,7 @@ import type { SettingChanges, SettingField } from "@/lib/api/settings";
 import { catalog, useLanguage } from "@/lib/i18n";
 import { SOURCE_LABELS } from "@/lib/nucleo/models";
 import { settingText } from "@/lib/nucleo/settingText";
+import Select from "@/components/ui/Select";
 
 const TEXT = catalog("SettingsForm.TEXT", {
     en: {
@@ -144,7 +145,7 @@ export default function SettingsForm({
                             )}
                         </div>
                         {field.kind === "choice" ? (
-                            <select
+                            <Select
                                 {...common}
                                 onChange={(event) => set(field.name, event.target.value)}
                             >
@@ -156,7 +157,7 @@ export default function SettingsForm({
                                         {t.options[option] ?? option}
                                     </option>
                                 ))}
-                            </select>
+                            </Select>
                         ) : multiline ? (
                             <textarea
                                 {...common}
