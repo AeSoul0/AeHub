@@ -18,7 +18,7 @@ import {
 } from "@/lib/nucleo/keep";
 import { useText } from "@/lib/i18n";
 
-import { conversationPath } from "@/lib/nucleo/conversationPath";
+import { conversationSegment } from "@/lib/nucleo/conversationPath";
 import { MODEL_TEXT } from "./modelText";
 import { CHAT_LIMIT, errorOf, TEXT, type Say } from "./nucleoText";
 import type { Schemas } from "@/lib/api/types";
@@ -52,7 +52,9 @@ export function useConversation() {
     /** Go on in a past conversation: its turns come back on screen (N6). */
     const openConversation = async (id: string) => {
         try {
-            const view = await getJson<Schemas["Conversation"]>(conversationPath(id));
+            const view = await getJson<Schemas["Conversation"]>(
+                `/api/conversations/${conversationSegment(id)}`
+            );
             const lines: ChatLine[] = [];
             let answeredBy: string | null = null;
             for (const turn of view.turns) {
@@ -100,5 +102,30 @@ export function useConversation() {
         setLeftTab("chat");
     };
 
-    return { chat, say, conversation, leftTab, setLeftTab, openConversation, newConversation };
+    /**
+     * A conversation was deleted (its id), or the whole history (null): when
+     * it was the one on screen, its lines go and the next command starts a
+     * new one. The tab stays where it is.
+     */
+    const forgotten = (id: string | null) => {
+        if (id !== null && id !== conversation) {
+            return;
+        }
+        const fresh = newCommandId();
+        chatId.current = 0;
+        setChat([]);
+        setConversation(fresh);
+        rememberConversation(fresh);
+    };
+
+    return {
+        chat,
+        say,
+        conversation,
+        leftTab,
+        setLeftTab,
+        openConversation,
+        newConversation,
+        forgotten,
+    };
 }

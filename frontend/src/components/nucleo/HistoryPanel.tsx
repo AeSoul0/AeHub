@@ -8,21 +8,30 @@
  * conversation pane, and the next command goes on in it. While commands are
  * still running the conversation cannot change: their answers belong to the
  * one they were sent in.
+ *
+ * Each conversation can be deleted, or the whole history at once, after a
+ * question in the app's own dialog: the engine deletes its commands and
+ * answers, what the agents remember of it and its drafts. While commands are
+ * running nothing is deleted.
  */
 "use client";
 
 import { useEffect, useState } from "react";
 
-import { getJson } from "@/lib/api/client";
+import ConfirmDialog from "@/components/ui/ConfirmDialog";
+import { deleteJson, getJson } from "@/lib/api/client";
+import { conversationSegment } from "@/lib/nucleo/conversationPath";
 import { catalog, useLanguage } from "@/lib/i18n";
 
 import styles from "./stream.module.css";
+import own from "./history.module.css";
 import type { Schemas } from "@/lib/api/types";
 import { timeOf } from "@/lib/time";
 import { errorMessage } from "@/lib/errors";
 
 export type ConversationSummary = Schemas["ConversationSummary"];
 export type ConversationTurn = Schemas["ConversationTurn"];
+type Deleted = Schemas["ConversationsDeleted"];
 
 const TEXT = catalog("HistoryPanel.TEXT", {
     en: {
@@ -38,6 +47,21 @@ const TEXT = catalog("HistoryPanel.TEXT", {
         current: "current",
         matched: "found in:",
         list: "Past conversations",
+        remove: "Delete",
+        removeLabel: (title: string) => `Delete the conversation: ${title}`,
+        removeTitle: "Delete this conversation?",
+        removeBody: (title: string) =>
+            `“${title}”: its commands and answers, what the agents remember of it and its drafts are deleted. This cannot be undone.`,
+        removed: "Conversation deleted.",
+        clear: "Clear history",
+        clearTitle: "Clear the whole chat history?",
+        clearBody:
+            "Every conversation is deleted: the commands and answers, what the agents remember of them and their drafts. The memories on the Memory page stay. This cannot be undone.",
+        cleared: (count: number) =>
+            count === 1
+                ? "History cleared: 1 conversation deleted."
+                : `History cleared: ${count} conversations deleted.`,
+        notRemoved: "Not deleted:",
     },
     it: {
         search: "Cerca nelle conversazioni",
@@ -52,6 +76,21 @@ const TEXT = catalog("HistoryPanel.TEXT", {
         current: "attuale",
         matched: "trovato in:",
         list: "Conversazioni passate",
+        remove: "Elimina",
+        removeLabel: (title: string) => `Elimina la conversazione: ${title}`,
+        removeTitle: "Eliminare questa conversazione?",
+        removeBody: (title: string) =>
+            `«${title}»: vengono eliminati i comandi e le risposte, ciò che gli agenti ne ricordano e le sue bozze. Non si può annullare.`,
+        removed: "Conversazione eliminata.",
+        clear: "Cancella cronologia",
+        clearTitle: "Cancellare tutta la cronologia della chat?",
+        clearBody:
+            "Vengono eliminate tutte le conversazioni: i comandi e le risposte, ciò che gli agenti ne ricordano e le loro bozze. I ricordi della pagina Memoria restano. Non si può annullare.",
+        cleared: (count: number) =>
+            count === 1
+                ? "Cronologia cancellata: 1 conversazione eliminata."
+                : `Cronologia cancellata: ${count} conversazioni eliminate.`,
+        notRemoved: "Non eliminata:",
     },
 });
 
@@ -60,6 +99,7 @@ export default function HistoryPanel({
     busy,
     onOpen,
     onNew,
+    onDeleted,
 }: {
     /** The id of the conversation the next command goes on in. */
     current: string;
@@ -67,12 +107,18 @@ export default function HistoryPanel({
     busy: boolean;
     onOpen: (id: string) => void;
     onNew: () => void;
+    /** A conversation was deleted (its id), or the whole history (null). */
+    onDeleted: (id: string | null) => void;
 }) {
     const lang = useLanguage();
     const t = TEXT[lang];
     const [query, setQuery] = useState("");
     const [found, setFound] = useState<ConversationSummary[] | null>(null);
     const [error, setError] = useState("");
+    // What is asked before deleting: one conversation, or all ("all").
+    const [asking, setAsking] = useState<ConversationSummary | "all" | null>(null);
+    const [status, setStatus] = useState("");
+    const [loads, setLoads] = useState(0);
 
     // A short pause after typing, so a search is not sent at every key.
     useEffect(() => {
@@ -100,7 +146,24 @@ export default function HistoryPanel({
             gone = true;
             clearTimeout(timer);
         };
-    }, [query]);
+    }, [query, loads]);
+
+    const remove = async (target: ConversationSummary | "all") => {
+        setAsking(null);
+        try {
+            const done =
+                target === "all"
+                    ? await deleteJson<Deleted>("/api/conversations")
+                    : await deleteJson<Deleted>(
+                          `/api/conversations/${conversationSegment(target.id)}`
+                      );
+            setStatus(target === "all" ? t.cleared(done.conversations) : t.removed);
+            onDeleted(target === "all" ? null : target.id);
+        } catch (failure) {
+            setStatus(`${t.notRemoved} ${errorMessage(failure)}`);
+        }
+        setLoads((count) => count + 1);
+    };
 
     return (
         <div className={styles.history}>
@@ -126,6 +189,11 @@ export default function HistoryPanel({
                     {t.busy}
                 </p>
             )}
+            {status && (
+                <p className={own.status} role="status">
+                    {status}
+                </p>
+            )}
             {error && (
                 <p className={styles.empty} role="alert">
                     {t.failed} {error}
@@ -138,7 +206,7 @@ export default function HistoryPanel({
                     <li className={styles.empty}>{query.trim() ? t.noMatch : t.none}</li>
                 ) : (
                     (found ?? []).map((item) => (
-                        <li key={item.id || "_"}>
+                        <li key={item.id || "_"} className={own.row}>
                             <button
                                 type="button"
                                 className={styles.historyItem}
@@ -160,10 +228,42 @@ export default function HistoryPanel({
                                     </span>
                                 )}
                             </button>
+                            <button
+                                type="button"
+                                className={own.remove}
+                                aria-label={t.removeLabel(item.title)}
+                                title={busy ? t.busy : t.remove}
+                                disabled={busy}
+                                onClick={() => setAsking(item)}
+                            >
+                                ✕
+                            </button>
                         </li>
                     ))
                 )}
             </ul>
+            {found && found.length > 0 && !query.trim() && (
+                <button
+                    type="button"
+                    className={own.clear}
+                    disabled={busy}
+                    title={busy ? t.busy : undefined}
+                    onClick={() => setAsking("all")}
+                >
+                    {t.clear}
+                </button>
+            )}
+            {asking && (
+                <ConfirmDialog
+                    title={asking === "all" ? t.clearTitle : t.removeTitle}
+                    confirm={asking === "all" ? t.clear : t.remove}
+                    tone="danger"
+                    onConfirm={() => void remove(asking)}
+                    onCancel={() => setAsking(null)}
+                >
+                    <p>{asking === "all" ? t.clearBody : t.removeBody(asking.title)}</p>
+                </ConfirmDialog>
+            )}
         </div>
     );
 }

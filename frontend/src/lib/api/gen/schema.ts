@@ -131,7 +131,11 @@ export interface paths {
         get: operations["list_conversations_api_conversations_get"];
         put?: never;
         post?: never;
-        delete?: never;
+        /**
+         * Delete Conversations
+         * @description Delete the whole chat history of the caller: every conversation, its memory of turns and its drafts.
+         */
+        delete: operations["delete_conversations_api_conversations_delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -148,7 +152,11 @@ export interface paths {
         get: operations["get_conversation_api_conversations__conversation_id__get"];
         put?: never;
         post?: never;
-        delete?: never;
+        /**
+         * Delete Conversation
+         * @description Delete one conversation: its runs, its memory of turns and its drafts.
+         */
+        delete: operations["delete_conversation_api_conversations__conversation_id__delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -2639,6 +2647,13 @@ export interface components {
             status: string;
             /** Task */
             task: string;
+        };
+        /** ConversationsDeleted */
+        ConversationsDeleted: {
+            /** Conversations */
+            conversations: number;
+            /** Runs */
+            runs: number;
         };
         /** DatabaseStatus */
         DatabaseStatus: {
@@ -5486,6 +5501,26 @@ export interface operations {
             };
         };
     };
+    delete_conversations_api_conversations_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConversationsDeleted"];
+                };
+            };
+        };
+    };
     get_conversation_api_conversations__conversation_id__get: {
         parameters: {
             query?: never;
@@ -5504,6 +5539,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Conversation"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_conversation_api_conversations__conversation_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                conversation_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConversationsDeleted"];
                 };
             };
             /** @description Validation Error */
