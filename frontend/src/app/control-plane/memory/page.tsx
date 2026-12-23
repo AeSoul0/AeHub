@@ -37,6 +37,7 @@ import { useLanguage } from "@/lib/i18n";
 import { KIND_TEXT, USER_KINDS, errorText } from "@/lib/nucleo/memory";
 import type { Schemas } from "@/lib/api/types";
 import { useDeferredLoad } from "@/lib/useDeferredLoad";
+import Select from "@/components/ui/Select";
 
 export default function MemoryPage() {
     const lang = useLanguage();
@@ -168,7 +169,7 @@ export default function MemoryPage() {
                 <div className={styles.filters}>
                     <Field>
                         {t.kind}
-                        <select
+                        <Select
                             value={draftKind}
                             onChange={(event) => setDraftKind(event.target.value as MemoryKind)}
                         >
@@ -177,7 +178,7 @@ export default function MemoryPage() {
                                     {KIND_TEXT[lang][item].label}
                                 </option>
                             ))}
-                        </select>
+                        </Select>
                     </Field>
                     <Field className={styles.grow}>
                         {t.text}
@@ -224,7 +225,7 @@ export default function MemoryPage() {
                     </Field>
                     <Field>
                         {t.kind}
-                        <select
+                        <Select
                             value={kind}
                             onChange={(event) => setKind(event.target.value as MemoryKind | "")}
                         >
@@ -236,18 +237,18 @@ export default function MemoryPage() {
                                     </option>
                                 )
                             )}
-                        </select>
+                        </Select>
                     </Field>
                     <Field>
                         {t.source}
-                        <select
+                        <Select
                             value={trust}
                             onChange={(event) => setTrust(event.target.value as TrustFilter)}
                         >
                             <option value="all">{t.allSources}</option>
                             <option value="trusted">{t.trusted}</option>
                             <option value="untrusted">{t.untrustedOption}</option>
-                        </select>
+                        </Select>
                     </Field>
                     <Button type="submit">{t.search}</Button>
                 </form>

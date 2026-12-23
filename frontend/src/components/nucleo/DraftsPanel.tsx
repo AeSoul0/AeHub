@@ -25,6 +25,7 @@ import DraftPreview, { draftScope } from "./DraftPreview";
 import styles from "./drafts.module.css";
 import stream from "./stream.module.css";
 import { DRAFTS_TEXT } from "./draftsText";
+import Select from "@/components/ui/Select";
 
 type DraftList = Schemas["DraftList"];
 type Draft = Schemas["DraftView"];
@@ -134,14 +135,14 @@ export default function DraftsPanel({
             {desktop && found && (found.folders?.length ?? 0) > 0 && (
                 <label className={`${styles.actions} ${styles.note}`}>
                     {t.saveIn}
-                    <select value={folder} onChange={(event) => setFolder(event.target.value)}>
+                    <Select value={folder} onChange={(event) => setFolder(event.target.value)}>
                         <option value="">{t.downloads(found.downloads)}</option>
                         {found.folders.map((path) => (
                             <option key={path} value={path}>
                                 {path}
                             </option>
                         ))}
-                    </select>
+                    </Select>
                 </label>
             )}
             {status && (

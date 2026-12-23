@@ -32,6 +32,7 @@ import type { Schemas } from "@/lib/api/types";
 import { formatTime } from "@/lib/time";
 import { errorMessage } from "@/lib/errors";
 import { useDeferredLoad } from "@/lib/useDeferredLoad";
+import Select from "@/components/ui/Select";
 
 type AuditView = Schemas["AuditView"];
 
@@ -225,7 +226,7 @@ export default function SecurityPage() {
                 <div className={styles.filters}>
                     <Field>
                         {t.decision}
-                        <select
+                        <Select
                             value={decision}
                             onChange={(event) =>
                                 setDecision(event.target.value as (typeof DECISIONS)[number])
@@ -236,18 +237,18 @@ export default function SecurityPage() {
                                     {item ? (DECISION_TEXT[lang][item]?.label ?? item) : t.all}
                                 </option>
                             ))}
-                        </select>
+                        </Select>
                     </Field>
                     <Field>
                         {t.tool}
-                        <select value={tool} onChange={(event) => setTool(event.target.value)}>
+                        <Select value={tool} onChange={(event) => setTool(event.target.value)}>
                             <option value="">{t.allTools}</option>
                             {[...new Set([...seenTools, ...(tool ? [tool] : [])])].map((name) => (
                                 <option key={name} value={name}>
                                     {ACTION_TEXT[lang][name] ?? name}
                                 </option>
                             ))}
-                        </select>
+                        </Select>
                     </Field>
                     <Check>
                         <input

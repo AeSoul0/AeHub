@@ -21,6 +21,7 @@ import {
 
 import { FieldError } from "@/components/control-plane/FieldError";
 import { TEXT, WAKE_LABELS } from "./voiceText";
+import Select from "@/components/ui/Select";
 
 export interface SectionProps {
     form: VoiceForm;
@@ -41,13 +42,13 @@ export default function VoiceSettings({ form, set, errors, status }: SectionProp
                 <div className={styles.filters}>
                     <Field>
                         {t.voice}
-                        <select
+                        <Select
                             value={form.AEHUB_VOICE || "local"}
                             onChange={(event) => set("AEHUB_VOICE", event.target.value)}
                         >
                             <option value="local">{t.voiceOn}</option>
                             <option value="off">{t.voiceOff}</option>
-                        </select>
+                        </Select>
                     </Field>
                     <Field>
                         {t.idle}
@@ -72,7 +73,7 @@ export default function VoiceSettings({ form, set, errors, status }: SectionProp
                 <div className={styles.filters}>
                     <Field>
                         {t.wakeWord}
-                        <select
+                        <Select
                             value={form.AEHUB_WAKE_WORD || "off"}
                             onChange={(event) => set("AEHUB_WAKE_WORD", event.target.value)}
                         >
@@ -85,11 +86,11 @@ export default function VoiceSettings({ form, set, errors, status }: SectionProp
                                           : WAKE_LABELS[word]}
                                 </option>
                             ))}
-                        </select>
+                        </Select>
                     </Field>
                     <Field>
                         {t.sensitivity}
-                        <select
+                        <Select
                             value={form.AEHUB_WAKE_SENSITIVITY || "medium"}
                             disabled={(form.AEHUB_WAKE_WORD || "off") === "off"}
                             onChange={(event) => set("AEHUB_WAKE_SENSITIVITY", event.target.value)}
@@ -99,7 +100,7 @@ export default function VoiceSettings({ form, set, errors, status }: SectionProp
                                     {t.sensitivities[level]}
                                 </option>
                             ))}
-                        </select>
+                        </Select>
                     </Field>
                 </div>
                 <p className={styles.help}>{t.wakeHelp}</p>
@@ -121,13 +122,13 @@ export default function VoiceSettings({ form, set, errors, status }: SectionProp
                 <div className={styles.filters}>
                     <Field>
                         {t.bargeIn}
-                        <select
+                        <Select
                             value={form.AEHUB_BARGE_IN || "on"}
                             onChange={(event) => set("AEHUB_BARGE_IN", event.target.value)}
                         >
                             <option value="on">{t.bargeInOn}</option>
                             <option value="off">{t.bargeInOff}</option>
-                        </select>
+                        </Select>
                     </Field>
                 </div>
                 <p className={styles.help}>{t.bargeInHelp}</p>
@@ -139,7 +140,7 @@ export default function VoiceSettings({ form, set, errors, status }: SectionProp
                 <div className={styles.filters}>
                     <Field>
                         {t.model}
-                        <select
+                        <Select
                             value={form.AEHUB_STT_MODEL}
                             onChange={(event) => set("AEHUB_STT_MODEL", event.target.value)}
                         >
@@ -148,11 +149,11 @@ export default function VoiceSettings({ form, set, errors, status }: SectionProp
                                     {name} · {info.label}
                                 </option>
                             ))}
-                        </select>
+                        </Select>
                     </Field>
                     <Field>
                         {t.language}
-                        <select
+                        <Select
                             value={form.AEHUB_STT_LANGUAGE}
                             onChange={(event) => set("AEHUB_STT_LANGUAGE", event.target.value)}
                         >
@@ -161,7 +162,7 @@ export default function VoiceSettings({ form, set, errors, status }: SectionProp
                                     {label}
                                 </option>
                             ))}
-                        </select>
+                        </Select>
                     </Field>
                 </div>
                 {sttInfo && (
