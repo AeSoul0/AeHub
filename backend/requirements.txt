@@ -62,7 +62,7 @@ mcp>=2.3.0
 # PERSISTENCE
 # ==============================================================================
 
-SQLAlchemy>=2.0.23
+SQLAlchemy[asyncio]>=2.0.23  # [asyncio] brings greenlet: the OpenTelemetry instrumentor (0.67) imports sqlalchemy.ext.asyncio
 # The schema: every change is an Alembic revision (D1, ADR-031).
 alembic>=1.20.1
 psycopg2-binary>=2.9.9
@@ -91,10 +91,10 @@ pypdf>=7.2.0
 # OBSERVABILITY
 # ==============================================================================
 
-opentelemetry-api>=1.45.3,<1.46  # 1.46 (2026-12-04): untyped instrumentor, _logs deprecation, needs greenlet; adapt before raising
-opentelemetry-sdk>=1.20.0,<1.46
-opentelemetry-instrumentation-fastapi>=0.41b0,<0.67
-opentelemetry-instrumentation-sqlalchemy>=0.41b0,<0.67
+opentelemetry-api==1.46.1  # 1.46.2 (2026-12-17) is newer than 14 days; the four move together
+opentelemetry-sdk==1.46.1
+opentelemetry-instrumentation-fastapi==0.67b1
+opentelemetry-instrumentation-sqlalchemy==0.67b1
 prometheus-client>=0.19.0
 
 

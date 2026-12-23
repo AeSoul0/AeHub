@@ -236,6 +236,12 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 
     prices = asyncio.create_task(keep_prices())
 
+    # The model libraries take seconds to import: loaded now, in the
+    # background, instead of during the first command (ADR-119).
+    from app.agent_engine.warm_up import warm_up
+
+    warming = asyncio.create_task(warm_up())
+
     from app.instant.reminders import run_scheduler
 
     scheduler = asyncio.create_task(run_scheduler())
@@ -249,6 +255,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         voice_sweeper.cancel()
         vectors.cancel()
         prices.cancel()
+        warming.cancel()
         if mcp_refresh is not None:
             mcp_refresh.cancel()
         shutdown_telemetry()
