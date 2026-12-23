@@ -119,7 +119,7 @@ export default function Nucleo() {
         hushLive,
         announce,
         interrupt,
-    } = useSpeech();
+    } = useSpeech(voiceOn);
     const controls = useRunControls(say, dispatch);
     const { runs, runsDispatch } = controls;
     // The model for the next messages of this conversation (point 6): kept per conversation.

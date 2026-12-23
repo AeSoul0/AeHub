@@ -17,8 +17,14 @@
  * sends them, while the rest is still being written: each one is synthesized
  * as soon as it arrives and played after the one before. `hushLive` stops
  * that voice (the answer turned into code or a list, or was not the answer).
+ *
+ * `voiceOn` is the Nucleo's voice switch (ADR-087): off, nothing is said,
+ * whatever the reply asks for. That covers the short replies the backend
+ * builds without the engine (an approval's question, "Ok, procedo." after a
+ * "sì", an instant command) and a reply to a command sent while the switch
+ * was still on: what is checked is the switch when the sound would start.
  */
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import { postJson } from "@/lib/api/client";
 import { playReply } from "@/lib/nucleo/audio";
@@ -28,8 +34,13 @@ import { reportFirstSound } from "@/lib/nucleo/voiceClock";
 
 import { silence } from "./nucleoText";
 
-export function useSpeech() {
+export function useSpeech(voiceOn = true) {
     const [speaking, setSpeaking] = useState(false);
+    // The switch now, also for a callback made before it changed.
+    const voiceNow = useRef(voiceOn);
+    useEffect(() => {
+        voiceNow.current = voiceOn;
+    }, [voiceOn]);
     const level = useRef<() => number>(silence);
     // A newer answer stops the voice of the older one.
     const voiceTurn = useRef(0);
@@ -40,7 +51,11 @@ export function useSpeech() {
     // The command whose answer is being said live, its turn, and the sentences queued.
     const live = useRef<{ id: string; turn: number; queue: Promise<void> } | null>(null);
 
-    const play = useCallback((audio: string) => {
+    const play = useCallback(async (audio: string) => {
+        // Voice off: no sound starts, even one asked for while it was on.
+        if (!voiceNow.current) {
+            return;
+        }
         const controller = new AbortController();
         playing.current = controller;
         // The first word read back after a spoken command (Z6).
@@ -56,6 +71,9 @@ export function useSpeech() {
 
     const playAudio = useCallback(
         async (audioBase64: string) => {
+            if (!voiceNow.current) {
+                return;
+            }
             setSpeaking(true);
             busy.current = true;
             try {
@@ -74,6 +92,9 @@ export function useSpeech() {
     // one sentence, not the whole reply.
     const speakText = useCallback(
         async (reply: string) => {
+            if (!voiceNow.current) {
+                return;
+            }
             const turn = ++voiceTurn.current;
             // Links are never said (1.0.3): the conversation shows them.
             const pieces = splitSentences(withoutLinks(reply));
@@ -118,7 +139,7 @@ export function useSpeech() {
         (id: string, said: string) => {
             // A sentence that was only a link says nothing (1.0.3).
             const sentence = withoutLinks(said);
-            if (!sentence) {
+            if (!sentence || !voiceNow.current) {
                 return;
             }
             let current = live.current;
