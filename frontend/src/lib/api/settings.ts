@@ -55,7 +55,7 @@ const cliPlans = {
         read: (refresh: boolean) =>
             getJson<Schemas["ClaudeCodeStatus"]>("/api/models/claude-code", refreshing(refresh)),
         signIn: () => postJson<Schemas["ClaudeCodeLogin"]>("/api/models/claude-code/login", {}),
-        // Stops ÆHub from using the plan; Claude Code stays signed in (ADR-119).
+        // Stops ÆHub from using the plan; Claude Code stays signed in (ADR-121).
         disconnect: () => deleteJson<Schemas["ClaudeCodeDisconnected"]>("/api/models/claude-code"),
     },
     "gemini-plan": {

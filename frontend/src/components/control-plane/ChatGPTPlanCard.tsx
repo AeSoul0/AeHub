@@ -56,7 +56,7 @@ const TEXT = catalog("ChatGPTPlanCard.TEXT", {
         confirm: "Click again to disconnect",
         limits: "Limits",
         limitsHelp:
-            "The plan's five-hour and weekly limits apply. ÆHub reads them every few minutes from the usage page the Codex app uses; OpenAI does not document it, so they may be missing for a while. ChatGPT's usage page always has them.",
+            "Five-hour and weekly limits, read every few minutes from an undocumented OpenAI source: they may be missing at times.",
         limit: {
             limit: (at: string) =>
                 `Plan limit reached at ${at}: runs moved to the next model of each chain.`,
@@ -100,7 +100,7 @@ const TEXT = catalog("ChatGPTPlanCard.TEXT", {
         confirm: "Clicca di nuovo per scollegare",
         limits: "Limiti",
         limitsHelp:
-            "Valgono i limiti di cinque ore e settimanali del piano. ÆHub li legge ogni pochi minuti dalla pagina d'uso che usa l'app Codex; OpenAI non la documenta, quindi a volte possono mancare. La pagina d'uso di ChatGPT li ha sempre.",
+            "Limiti di cinque ore e settimanali, letti ogni pochi minuti da una fonte OpenAI non documentata: a volte possono mancare.",
         limit: {
             limit: (at: string) =>
                 `Limite del piano raggiunto alle ${at}: le run sono passate al modello successivo di ogni catena.`,

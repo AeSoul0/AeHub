@@ -334,7 +334,7 @@ def test_signing_in_from_settings(tmp_path):
 
                 # The plan's window, as Claude Code reported it during the turn.
                 page.goto(f"{engine.origin}/control-plane/settings")
-                expect(card.get_by_text("5 hours · 42% used")).to_be_visible(timeout=30_000)
+                expect(card.get_by_role("progressbar", name="5 hours: 42% used")).to_be_visible(timeout=30_000)
                 card.scroll_into_view_if_needed()
                 card.screenshot(path=str(tmp_path / "claude-code-card-1280.png"))
 

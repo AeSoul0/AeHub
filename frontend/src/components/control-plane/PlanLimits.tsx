@@ -8,6 +8,8 @@ import type { Schemas } from "@/lib/api/types";
 import type { Lang } from "@/lib/i18n";
 import { hourMinute } from "@/lib/time";
 
+import limitStyles from "./planLimits.module.css";
+
 type Plan = Schemas["ClaudeCodeStatus"] | Schemas["ChatGPTPlan"];
 type Window = Plan["windows"][number];
 interface LimitText {
@@ -39,19 +41,22 @@ function UsageWindow({
     const label =
         t.window(window.window_minutes) +
         (model ? ` · ${model[0].toUpperCase()}${model.slice(1)}` : "");
+    const known = window.used_percent != null || missing === "zero";
+    // The bar warns before the plan does: amber from 75%, red from 90%.
+    const level = percent >= 90 ? "high" : percent >= 75 ? "warn" : undefined;
     return (
-        <div className={styles.stack} style={{ gap: 4 }}>
-            <span className={styles.muted}>
-                {label} ·{" "}
-                {window.used_percent == null && missing === "dash" ? "—" : t.used(percent)}
-                {window.resets_in_seconds != null && ` · ${t.resets(window.resets_in_seconds)}`}
-            </span>
+        <div className={limitStyles.window} data-level={level}>
+            <span className={limitStyles.name}>{label}</span>
+            <span className={limitStyles.used}>{known ? t.used(percent) : "—"}</span>
             <progress
-                className={styles.meter}
+                className={limitStyles.meter}
                 max={100}
                 value={percent}
-                aria-label={`${label}: ${t.used(percent)}`}
+                aria-label={`${label}: ${known ? t.used(percent) : "—"}`}
             />
+            {window.resets_in_seconds != null && (
+                <span className={limitStyles.resets}>{t.resets(window.resets_in_seconds)}</span>
+            )}
         </div>
     );
 }
@@ -65,29 +70,18 @@ interface Props {
 }
 
 export default function PlanLimits({ provider, status, lang, text: t, manage }: Props) {
-    // ChatGPT groups reported windows and shows zero when usage is absent.
-    // Claude displays a dash and may have a report time with no windows.
-    const chatGPT = provider === "chatgpt";
-    const windows = (
-        <>
-            {status.windows.map((window) => (
-                <UsageWindow
-                    key={window.name}
-                    window={window}
-                    text={t}
-                    missing={chatGPT ? "zero" : "dash"}
-                />
-            ))}
-            {status.windows_at && (
-                <span className={styles.help}>
-                    {t.reportedAt(planTime(status.windows_at, lang))}
-                </span>
-            )}
-        </>
-    );
+    // ChatGPT shows zero when a window comes without its usage, Claude a dash.
+    const missing = provider === "chatgpt" ? "zero" : "dash";
     return (
-        <>
-            <h3 className={styles.h2}>{t.limits}</h3>
+        <div className={limitStyles.limits}>
+            <div className={limitStyles.head}>
+                <h3 className={styles.h2}>{t.limits}</h3>
+                {status.windows_at && (
+                    <span className={limitStyles.resets}>
+                        {t.reportedAt(planTime(status.windows_at, lang))}
+                    </span>
+                )}
+            </div>
             {status.limit && (
                 <p className={styles.warn} role="alert">
                     {t.limit[status.limit.kind]?.(planTime(status.limit.at, lang)) ??
@@ -95,12 +89,16 @@ export default function PlanLimits({ provider, status, lang, text: t, manage }: 
                     {manage}
                 </p>
             )}
-            {chatGPT
-                ? status.windows.length > 0 && <div className={styles.stack}>{windows}</div>
-                : windows}
+            {status.windows.length > 0 && (
+                <div className={limitStyles.windows}>
+                    {status.windows.map((window) => (
+                        <UsageWindow key={window.name} window={window} text={t} missing={missing} />
+                    ))}
+                </div>
+            )}
             <p className={styles.help}>
                 {t.limitsHelp} {!status.limit && manage}
             </p>
-        </>
+        </div>
     );
 }

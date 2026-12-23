@@ -1,4 +1,4 @@
-# ADR-119: Disconnect for the plans signed in through a provider's program
+# ADR-121: Disconnect for the plans signed in through a provider's program
 
 ## Status
 **Accepted** (2026-12-23). Requested by the owner: every card of SETTINGS → AI subscriptions the same size, each with a way to disconnect, as on the ChatGPT plan (ADR-092).

@@ -139,7 +139,10 @@ describe("Claude plan", () => {
             }),
         });
         render(<ClaudeCodeCard />);
-        expect(await screen.findByText(/5 hours · 42% used · resets in 2 h/)).toBeTruthy();
+        expect(
+            await screen.findByRole("progressbar", { name: "5 hours: 42% used" })
+        ).toBeInTheDocument();
+        expect(screen.getByText("resets in 2 h")).toBeInTheDocument();
         expect(screen.getByRole("alert").textContent).toMatch(/Plan limit reached/);
         expect(screen.getByRole("link", { name: "Manage usage" }).getAttribute("href")).toBe(
             "/control-plane/usage#provider-limits"

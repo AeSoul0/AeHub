@@ -32,7 +32,7 @@ const TEXT = catalog("ClaudeCodeCard.TEXT", {
         opened: "Complete the sign-in process in the browser. The plan status updates automatically.",
         limits: "Limits",
         limitsHelp:
-            "The plan's five-hour and weekly limits apply, shared with your other Claude apps. ÆHub asks Claude Code for them every few minutes, and Claude Code also reports them during a run.",
+            "Shared with your other Claude apps. Claude Code reports them every few minutes.",
         limit: {
             limit: (at: string) =>
                 `Plan limit reached at ${at}: runs moved to the next model of each chain.`,
@@ -59,8 +59,7 @@ const TEXT = catalog("ClaudeCodeCard.TEXT", {
         signIn: "Continua con Claude",
         opened: "Completa l'accesso nel browser. Lo stato del piano si aggiorna automaticamente.",
         limits: "Limiti",
-        limitsHelp:
-            "Valgono i limiti di cinque ore e settimanali del piano, condivisi con le altre app Claude. ÆHub li chiede a Claude Code ogni pochi minuti, e Claude Code li riporta anche durante una run.",
+        limitsHelp: "Condivisi con le altre app Claude. Claude Code li riporta ogni pochi minuti.",
         limit: {
             limit: (at: string) =>
                 `Limite del piano raggiunto alle ${at}: le run sono passate al modello successivo di ogni catena.`,

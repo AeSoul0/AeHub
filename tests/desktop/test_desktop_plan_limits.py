@@ -55,7 +55,7 @@ def _iso(seconds: float) -> str:
 CLAUDE_USAGE = {
     "five_hour": {"utilization": 24, "utilization_precise": 24.5, "resets_at": _iso(7200)},
     "seven_day": {"utilization": 61, "resets_at": _iso(3 * 86400)},
-    "seven_day_sonnet": {"utilization": 12, "resets_at": None},
+    "seven_day_sonnet": {"utilization": 92, "resets_at": None},
     "extra_usage": {"is_enabled": False},
 }
 
@@ -154,9 +154,9 @@ def test_claude_windows_on_the_card(tmp_path, language, size):
     it = language == "it"
     title = "Piano Claude (Claude Code)" if it else "Claude plan (Claude Code)"
     lines = (
-        ["5 ore · 25% usato", "Settimana · 61% usato", "Settimana · Sonnet · 12% usato"]
+        ["5 ore: 25% usato", "Settimana: 61% usato", "Settimana · Sonnet: 92% usato"]
         if it
-        else ["5 hours · 25% used", "Week · 61% used", "Week · Sonnet · 12% used"]
+        else ["5 hours: 25% used", "Week: 61% used", "Week · Sonnet: 92% used"]
     )
 
     with harness.FakeModelServer() as model:
@@ -169,10 +169,32 @@ def test_claude_windows_on_the_card(tmp_path, language, size):
                 card = page.get_by_role("region", name=title)
                 # No run yet: the windows come from Claude Code's own answer.
                 for line in lines:
-                    expect(card.get_by_text(line, exact=False).first).to_be_visible(timeout=30_000)
+                    expect(card.get_by_role("progressbar", name=line, exact=True)).to_be_visible(timeout=30_000)
                 expect(card.locator("progress")).to_have_count(3)
                 width = page.evaluate("() => document.documentElement.scrollWidth")
                 assert width <= size[0], width
+                # Every bar spans its panel, thin; a window near its end is red.
+                bars = card.locator("progress").evaluate_all(
+                    """(bars) => bars.map((bar) => {
+                        const row = bar.parentElement.getBoundingClientRect();
+                        const box = bar.getBoundingClientRect();
+                        return { gap: row.width - box.width, height: box.height, level: bar.parentElement.dataset.level };
+                    })"""
+                )
+                assert all(abs(bar["gap"]) <= 1 and bar["height"] == 6 for bar in bars), bars
+                assert [bar.get("level") for bar in bars] == [None, None, "high"], bars
+                # Nothing of the card is cut at its right edge.
+                past = card.evaluate(
+                    """(card) => {
+                        const edge = card.getBoundingClientRect().right;
+                        return [...card.querySelectorAll("*")]
+                            .filter((item) => item.getBoundingClientRect().right > edge - 1)
+                            .map((item) => item.className);
+                    }"""
+                )
+                assert past == [], past
+                # A window tall enough that the sticky navigation covers nothing.
+                page.set_viewport_size({"width": size[0], "height": 1800})
                 card.evaluate("(element) => element.scrollIntoView({ block: 'center' })")
                 card.screenshot(path=str(tmp_path / f"claude-limits-{language}.png"))
 

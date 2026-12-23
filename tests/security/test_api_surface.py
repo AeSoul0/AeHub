@@ -113,7 +113,7 @@ MANAGEMENT = {
     # The Claude plan (ADR-100): Claude Code's state; a terminal with its own sign-in.
     ("GET", "/api/models/claude-code"),
     ("POST", "/api/models/claude-code/login"),
-    # Disconnect in ÆHub only (ADR-119): a mark in the settings table, audited;
+    # Disconnect in ÆHub only (ADR-121): a mark in the settings table, audited;
     # the program keeps its sign-in and nothing runs.
     ("DELETE", "/api/models/claude-code"),
     # The Mistral plan through Vibe (ADR-101): Vibe's state; a terminal with its own sign-in.

@@ -28,6 +28,17 @@
 .actions {
     margin-top: auto;
 }
+/* On a phone a long account or version wraps inside the card, never past it. */
+.plans > * > * {
+    grid-template-columns: minmax(0, 1fr);
+    min-width: 0;
+    max-width: 100%;
+}
+.plans span[data-tone] {
+    max-width: 100%;
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
 .list {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));

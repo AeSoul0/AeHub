@@ -310,29 +310,29 @@ async def read_usage(refresh: bool = False, transport: Any = None) -> bool:
         if not refresh and now - _state.usage_at < USAGE_SECONDS:
             return False
         _state.usage_running, _state.usage_at = True, now
-    error: Optional[str] = None
+    why: Optional[str] = None  # a code for the log and the tests, never shown
     found: Dict[str, UsageWindow] = {}
     try:
         document = await _fresh_document() if signed_in() else {}
         account = account_id(document)
         token = str(document.get("access_token") or "")
         if not token or not account:
-            error = "no_account"
+            why = "no_account"
         else:
             url = (os.environ.get(USAGE_URL_SETTING) or "").strip() or USAGE_URL
             async with httpx2.AsyncClient(timeout=TIMEOUT_SECONDS, transport=transport) as client:
                 answer = await client.get(url, headers=_usage_headers(token, account))
             if answer.status_code != 200:
-                error = f"http_{answer.status_code}"
+                why = f"http_{answer.status_code}"
             else:
                 found = windows_of(answer.json())
-                error = None if found else "no_windows"
+                why = None if found else "no_windows"
     except Exception as exc:  # noqa: BLE001 - an undocumented endpoint: any failure means no windows
-        error = type(exc).__name__
+        why = type(exc).__name__
     with _state_lock:
         _state.usage_running = False
-        _state.usage_error = error
-        if error:
+        _state.usage_error = why
+        if why:
             _state.usage_failures += 1
             delay = USAGE_RETRY_SECONDS * 2 ** (_state.usage_failures - 1)
             _state.usage_retry_at = now + min(USAGE_MAX_BACKOFF, delay)
