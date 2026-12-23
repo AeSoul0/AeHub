@@ -8,7 +8,7 @@ The routes need the session cookie that `POST /api/auth/login` sets; `GET /healt
 - [approvals](#approvals) (2)
 - [audit](#audit) (1)
 - [auth](#auth) (4)
-- [conversations](#conversations) (6)
+- [conversations](#conversations) (8)
 - [desktop](#desktop) (2)
 - [device access](#device-access) (3)
 - [documents](#documents) (9)
@@ -106,6 +106,12 @@ List Conversations
 
 **Answers** 200: [ConversationList](#conversationlist)
 
+### `DELETE /api/conversations`
+
+Delete the whole chat history of the caller: every conversation, its memory of turns and its drafts.
+
+**Answers** 200: [ConversationsDeleted](#conversationsdeleted)
+
 ### `GET /api/conversations/{conversation_id}`
 
 Get Conversation
@@ -115,6 +121,16 @@ Get Conversation
 | `conversation_id` | path | `string` | yes |
 
 **Answers** 200: [Conversation](#conversation)
+
+### `DELETE /api/conversations/{conversation_id}`
+
+Delete one conversation: its runs, its memory of turns and its drafts.
+
+| Parameter | In | Type | Required |
+| --- | --- | --- | --- |
+| `conversation_id` | path | `string` | yes |
+
+**Answers** 200: [ConversationsDeleted](#conversationsdeleted)
 
 ### `GET /api/conversations/{conversation_id}/drafts`
 
@@ -1670,6 +1686,13 @@ One folder for the Nucleo's file picker; without `path`, the allowed folders.
 | `run_id` | `string` | yes |
 | `status` | `string` | yes |
 | `task` | `string` | yes |
+
+### ConversationsDeleted
+
+| Field | Type | Required |
+| --- | --- | --- |
+| `conversations` | `integer` | yes |
+| `runs` | `integer` | yes |
 
 ### DatabaseStatus
 

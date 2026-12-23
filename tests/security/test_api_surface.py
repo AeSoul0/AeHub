@@ -87,6 +87,10 @@ MANAGEMENT = {
     # N6: the Nucleo's past conversations (the caller's own runs), read only.
     ("GET", "/api/conversations"),
     ("GET", "/api/conversations/{conversation_id}"),
+    # Deleting the chat history: one conversation or all of the caller's own
+    # (their runs, episodes and drafts). No tool runs, no model is reached.
+    ("DELETE", "/api/conversations"),
+    ("DELETE", "/api/conversations/{conversation_id}"),
     # N4 (ADR-046): the owner's Google account. Connecting runs no tool: the
     # agents reach Calendar and Gmail through the google skill and the Gateway.
     ("GET", "/api/google"),

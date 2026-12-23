@@ -44,6 +44,8 @@ import {
     rolesJson,
     type Target,
 } from "@/lib/nucleo/models";
+import Select from "@/components/ui/Select";
+import SuggestInput from "@/components/ui/SuggestInput";
 
 function initialChains(view: SettingsView): Chains {
     return Object.fromEntries(
@@ -135,14 +137,6 @@ export default function RoleEditor({
                 </p>
             )}
 
-            {offered.map((provider) => (
-                <datalist key={provider} id={`models-${provider}`}>
-                    {(models[provider] ?? []).map((model) => (
-                        <option key={model.id} value={model.id} label={optionLabel(model)} />
-                    ))}
-                </datalist>
-            ))}
-
             <div className={forms.roles}>
                 {ROLES.map((role) => {
                     const editable = custom[role];
@@ -173,7 +167,7 @@ export default function RoleEditor({
                                             conflictModels.has(target.model.trim()) || undefined
                                         }
                                     >
-                                        <select
+                                        <Select
                                             className={forms.input}
                                             aria-label={t.providerOf(
                                                 index + 1,
@@ -204,11 +198,16 @@ export default function RoleEditor({
                                                     ))}
                                                 </optgroup>
                                             ))}
-                                        </select>
-                                        <input
+                                        </Select>
+                                        <SuggestInput
                                             className={forms.input}
                                             aria-label={t.modelOf(index + 1, roleInfo[role].title)}
-                                            list={`models-${target.provider}`}
+                                            suggestions={(models[target.provider] ?? []).map(
+                                                (model) => ({
+                                                    value: model.id,
+                                                    label: optionLabel(model),
+                                                })
+                                            )}
                                             value={target.model}
                                             disabled={!editable}
                                             spellCheck={false}

@@ -99,8 +99,16 @@ export default function Nucleo() {
     );
     const top = useRef<HTMLElement>(null);
 
-    const { chat, say, conversation, leftTab, setLeftTab, openConversation, newConversation } =
-        useConversation();
+    const {
+        chat,
+        say,
+        conversation,
+        leftTab,
+        setLeftTab,
+        openConversation,
+        newConversation,
+        forgotten,
+    } = useConversation();
     const {
         speaking,
         level,
@@ -274,6 +282,7 @@ export default function Nucleo() {
                             busy={sending}
                             onOpen={(id) => void openConversation(id)}
                             onNew={newConversation}
+                            onDeleted={forgotten}
                         />
                     </Suspense>
                 ) : (

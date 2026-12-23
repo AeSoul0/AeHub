@@ -228,7 +228,7 @@ describe("a past conversation", () => {
         });
         render(<Nucleo />);
         fireEvent.click(screen.getByRole("button", { name: /CRONOLOGIA/ }));
-        fireEvent.click(await screen.findByRole("button", { name: /Viaggio/ }));
+        fireEvent.click(await screen.findByRole("button", { name: /^Viaggio/ }));
         expect(await screen.findByText("quattro: fatto.")).toBeInTheDocument();
 
         // Once, where it changed; a turn without a model (older) changes nothing.

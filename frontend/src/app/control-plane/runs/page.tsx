@@ -45,6 +45,7 @@ import { type LiveView } from "@/lib/nucleo/runTypes";
 import { runHref } from "@/lib/routes";
 import { errorMessage } from "@/lib/errors";
 import { useDeferredLoad } from "@/lib/useDeferredLoad";
+import Select from "@/components/ui/Select";
 
 const SEARCH_DEBOUNCE_MS = 300;
 const DAYS = [1, 7, 30, 90, 366];
@@ -200,7 +201,7 @@ export default function RunsPage() {
                     </Field>
                     <Field>
                         {t.status}
-                        <select
+                        <Select
                             value={filters.status}
                             onChange={(event) =>
                                 setFilters({ ...filters, status: event.target.value })
@@ -211,11 +212,11 @@ export default function RunsPage() {
                                     {option.label}
                                 </option>
                             ))}
-                        </select>
+                        </Select>
                     </Field>
                     <Field>
                         {t.period}
-                        <select
+                        <Select
                             value={filters.days}
                             onChange={(event) =>
                                 setFilters({ ...filters, days: Number(event.target.value) })
@@ -226,7 +227,7 @@ export default function RunsPage() {
                                     {t.days(days)}
                                 </option>
                             ))}
-                        </select>
+                        </Select>
                     </Field>
                     <Check>
                         <input

@@ -7,6 +7,11 @@ GET /api/conversations          the caller's conversations, newest first,
                                 searches the commands and the answers
 GET /api/conversations/{id}     the turns of one conversation, oldest first
                                 (/_ for the principal's own session)
+DELETE /api/conversations/{id}  delete one conversation: its runs (with
+                                their subagents'), what the agents remember
+                                of it, and its drafts
+DELETE /api/conversations       delete every conversation of the caller:
+                                the whole chat history
 
 A conversation is a session: the Nucleo sends its id with each command
 (Form "conversation") and the engine runs it in the session
@@ -20,13 +25,24 @@ subagent's) with their answer, read from the runs of the caller's own
 workspace and principal. Instant commands and approvals by voice run
 without the engine and leave no run, so they are not listed. Nothing here
 runs a tool or reaches a model.
+
+Deleting the history removes the runs of the conversation (the commands,
+their answers and their subagents), its episodes in memory (the recent turns
+and the summary the agents read) and its drafts. The memories the user keeps
+on the Memory page (facts, preferences) and the audit log stay. While a
+command is still running, waiting for an approval or for a tool in a
+conversation, it is not deleted (409): its answer would come back with
+nowhere to go. Only the caller's own runs, in their own workspace, are ever
+reached.
 """
 
 from __future__ import annotations
 
+import asyncio
 from typing import Any, Dict, List, Literal, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query
+from sqlalchemy import or_
 
 from app.agents.orchestrator import CONVERSATION_SEPARATOR, command_id_of
 from app.api.run_views import run_result, worker_context
@@ -40,6 +56,8 @@ ANSWER_CHARS = 4000
 MAX_TURNS = 200
 # The path of the principal's own session, the conversation with the id "".
 OWN_SESSION = "_"
+# A run in one of these has not ended: its conversation is not deleted.
+UNFINISHED = frozenset({"queued", "running", "waiting_approval", "waiting_tool", "retrying"})
 
 
 def _conversation_of(session_id: str, principal_id: str) -> Optional[str]:
@@ -73,6 +91,17 @@ def _answer(row: Any) -> str:
     return ""
 
 
+def _session_of(principal: Principal, conversation: str) -> str:
+    return f"{principal.id}{CONVERSATION_SEPARATOR}{conversation}" if conversation else principal.id
+
+
+def _sessions(column: Any, principal: Principal, only: Optional[str]) -> Any:
+    """The SQL filter on a session column: every conversation of the principal, or `only`."""
+    if only is None:
+        return or_(column == principal.id, column.startswith(principal.id + CONVERSATION_SEPARATOR, autoescape=True))
+    return column == _session_of(principal, only)
+
+
 def _turns(principal: Principal, only: Optional[str] = None) -> Dict[str, List[Dict[str, Any]]]:
     """
     The principal's top-level runs by conversation, oldest first; with
@@ -82,20 +111,11 @@ def _turns(principal: Principal, only: Optional[str] = None) -> Dict[str, List[D
     sessions of the principal's conversations, or the one asked for, so the
     snapshots of other runs (with their tool results) are never read.
     """
-    from sqlalchemy import or_
-
     from app.api.runs import _snapshot
     from app.core.db import SessionLocal
     from app.domain.models.runtime_state import AgentRun as DbAgentRun
 
-    if only is None:
-        sessions = or_(
-            DbAgentRun.session_id == principal.id,
-            DbAgentRun.session_id.startswith(principal.id + CONVERSATION_SEPARATOR, autoescape=True),
-        )
-    else:
-        sessions = DbAgentRun.session_id == (f"{principal.id}{CONVERSATION_SEPARATOR}{only}" if only else principal.id)
-
+    sessions = _sessions(DbAgentRun.session_id, principal, only)
     grouped: Dict[str, List[Dict[str, Any]]] = {}
     with SessionLocal() as db:
         rows = (
@@ -218,6 +238,94 @@ async def get_conversation(conversation_id: str, principal: Principal = Depends(
     if not turns:
         raise HTTPException(status_code=404, detail="No such conversation.")
     return {"id": wanted, "turns": turns[-MAX_TURNS:], "total": len(turns)}
+
+
+class ConversationsDeleted(Shape):
+    # The conversations deleted, and their runs (with the subagents').
+    conversations: int
+    runs: int
+
+
+def _delete(principal: Principal, only: Optional[str]) -> Dict[str, int]:
+    """
+    Delete the principal's conversations (all, or `only`): their runs, their
+    episodes in memory and their drafts. Nothing is deleted while a run in
+    them has not ended (409). With `only`, a conversation that left nothing
+    is not found (404).
+    """
+    import shutil
+
+    from app.api.runs import _snapshot
+    from app.core.db import SessionLocal
+    from app.domain.models.memory import MemoryChunk
+    from app.domain.models.runtime_state import AgentRun as DbAgentRun
+    from app.files import drafts
+    from app.memory.retrieval import MemoryKind
+
+    with SessionLocal() as db:
+        rows = (
+            db.query(DbAgentRun.id, DbAgentRun.session_id, DbAgentRun.status, DbAgentRun.input_data)
+            .filter(DbAgentRun.principal_id == principal.id, _sessions(DbAgentRun.session_id, principal, only))
+            .all()
+        )
+        runs: List[str] = []
+        sessions: set[str] = set()
+        for row in rows:
+            session = str(row.session_id or "")
+            if _conversation_of(session, principal.id) is None:
+                continue
+            snapshot = _snapshot(row)
+            if snapshot is None or snapshot.get("workspace_id") != principal.workspace_id:
+                continue
+            if str(row.status).lower() in UNFINISHED:
+                raise HTTPException(
+                    status_code=409,
+                    detail="A command is still running in this conversation: stop it or wait for it to end.",
+                )
+            runs.append(row.id)
+            sessions.add(session)
+
+        episodes = db.query(MemoryChunk).filter(
+            MemoryChunk.workspace_id == principal.workspace_id,
+            MemoryChunk.principal_id == principal.id,
+            MemoryChunk.kind == MemoryKind.EPISODE.value,
+            _sessions(MemoryChunk.session_id, principal, only),
+        )
+        sessions.update(str(session) for (session,) in episodes.with_entities(MemoryChunk.session_id).distinct())
+        if only is not None:
+            sessions.add(_session_of(principal, only))
+        # The drafts of every session reached, even one whose runs are gone.
+        folders = [folder for folder in (drafts.folder_of(session) for session in sessions) if folder.is_dir()]
+        if only is not None and not runs and not folders and episodes.count() == 0:
+            raise HTTPException(status_code=404, detail="No such conversation.")
+
+        episodes.delete(synchronize_session=False)
+        for start in range(0, len(runs), 500):
+            batch = runs[start : start + 500]
+            db.query(DbAgentRun).filter(DbAgentRun.id.in_(batch)).delete(synchronize_session=False)
+        db.commit()
+
+    for folder in folders:
+        shutil.rmtree(folder, ignore_errors=True)
+    conversations = {_conversation_of(session, principal.id) for session in sessions}
+    return {"conversations": len(conversations - {None}) if only is None else 1, "runs": len(runs)}
+
+
+@router.delete("", response_model=ConversationsDeleted)
+async def delete_conversations(principal: Principal = Depends(resolve_principal)) -> Dict[str, int]:
+    """Delete the whole chat history of the caller: every conversation, its memory of turns and its drafts."""
+    return await asyncio.to_thread(_delete, principal, None)
+
+
+@router.delete("/{conversation_id}", response_model=ConversationsDeleted)
+async def delete_conversation(
+    conversation_id: str, principal: Principal = Depends(resolve_principal)
+) -> Dict[str, int]:
+    """Delete one conversation: its runs, its memory of turns and its drafts."""
+    wanted = "" if conversation_id == OWN_SESSION else command_id_of(conversation_id)
+    if conversation_id != OWN_SESSION and not wanted:
+        raise HTTPException(status_code=404, detail="No such conversation.")
+    return await asyncio.to_thread(_delete, principal, wanted)
 
 
 __all__ = ["router"]

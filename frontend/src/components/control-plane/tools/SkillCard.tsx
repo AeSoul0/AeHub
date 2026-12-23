@@ -19,6 +19,7 @@ import { useLanguage } from "@/lib/i18n";
 import { RISK_LABELS, SKILL_TEXT, SOURCE_TEXT, TOOL_TEXT, skillTitle } from "@/lib/nucleo/tools";
 
 import { RISKS, TEXT } from "./toolsText";
+import Select from "@/components/ui/Select";
 
 function ToolRow({
     tool,
@@ -60,7 +61,7 @@ function ToolRow({
                 {onRisk && (
                     <Field>
                         {t.risk}
-                        <select
+                        <Select
                             value={tool.risk}
                             disabled={busy}
                             aria-label={t.riskOf(tool.name)}
@@ -71,7 +72,7 @@ function ToolRow({
                                     {t.riskChoices[value]}
                                 </option>
                             ))}
-                        </select>
+                        </Select>
                     </Field>
                 )}
             </div>
