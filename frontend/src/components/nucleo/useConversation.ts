@@ -40,6 +40,18 @@ export function useConversation() {
         setChat((current) => [...current.slice(-(CHAT_LIMIT - 1)), entry]);
     }, []);
 
+    /** The model changed here (point 6): a line of its own, drawn as the switch. */
+    const noteSwitch = useCallback((from: string, to: string, line: string) => {
+        chatId.current += 1;
+        const entry: ChatLine = {
+            id: chatId.current,
+            who: "system",
+            text: line,
+            switched: { from, to },
+        };
+        setChat((current) => [...current.slice(-(CHAT_LIMIT - 1)), entry]);
+    }, []);
+
     // An answer to the page that was left, arriving after coming back.
     useEffect(
         () =>
@@ -62,6 +74,7 @@ export function useConversation() {
                         id: lines.length + 1,
                         who: "system",
                         text: m.switchedBefore(answeredBy, turn.model),
+                        switched: { from: answeredBy, to: turn.model },
                     });
                 }
                 answeredBy = turn.model ?? answeredBy;
@@ -100,5 +113,14 @@ export function useConversation() {
         setLeftTab("chat");
     };
 
-    return { chat, say, conversation, leftTab, setLeftTab, openConversation, newConversation };
+    return {
+        chat,
+        say,
+        noteSwitch,
+        conversation,
+        leftTab,
+        setLeftTab,
+        openConversation,
+        newConversation,
+    };
 }

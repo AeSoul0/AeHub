@@ -7,7 +7,8 @@
  * long pasted text becomes a text file (roadmap point 4): each refused file
  * says why. The attached files show above the field, where the text is typed.
  * A "/" at the start of the field opens the slash commands' menu (roadmap
- * point 13, ADR-113). Next to "+", the agent switch (ADR-117).
+ * point 13, ADR-113). Next to "+", the agent switch (ADR-117). Under the
+ * field, the model for the next messages (roadmap point 6).
  */
 "use client";
 
@@ -26,6 +27,7 @@ import { ATTACH_TEXT } from "./attachText";
 import attach from "./attachments.module.css";
 import { TEXT } from "./nucleoText";
 import styles from "./dock.module.css";
+import switchStyles from "./modelSwitch.module.css";
 import { useCommandAttachments } from "./useCommandAttachments";
 import { useSlash } from "./useSlash";
 import { useImageReader } from "./useImageReader";
@@ -54,6 +56,8 @@ interface Props {
     upload?: UploadProgress | null;
     /** "/nuova": a new conversation, done by the app itself. */
     onNewConversation?: () => void;
+    /** Under the field: the model for the next messages (roadmap point 6). */
+    tools?: React.ReactNode;
 }
 
 export default function CommandDock(props: Props) {
@@ -279,6 +283,7 @@ export default function CommandDock(props: Props) {
                     </button>
                 </form>
             </div>
+            {props.tools && <div className={switchStyles.tools}>{props.tools}</div>}
             {wake && wakeStatus && (
                 <div
                     className={styles.wake}

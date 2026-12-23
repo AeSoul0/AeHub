@@ -13,9 +13,13 @@ engine, real PostgreSQL and the static export in Chromium:
   the chains' gets the conversation cut to its window (recent turns and the
   summary of the older ones), and the new message whole;
 - in the page: SETTINGS' chains are offered in the Nucleo (never the
-  Critic's), the choice is noted in the conversation and sent with the next
-  commands, it is still there after a reload, and a past conversation shows
-  where the model changed.
+  Critic's), in the picker under the command bar with the provider's logo,
+  inside the window at both sizes; the choice is noted in the conversation
+  as one quiet line with the two models' logos (as T3 Code draws its context
+  handoff), whose tooltip and accessible name carry the whole sentence, and
+  which fits the narrow pane without scrolling sideways; it is sent with the
+  next commands, it is still there after a reload, and a past conversation
+  shows where the model changed with the same line.
 
 In Italian at 360 px and in English at 1280 px. The browser parts need the
 static export (frontend/out) and Playwright's Chromium (AEHUB_BROWSER_SMOKE=1);
@@ -164,6 +168,8 @@ TEXT = {
         "picker": "Model for the next messages",
         "switched": f"Model changed: from Automatic (by role) to local:{OTHER}.",
         "before": f"Model changed here: from local:{harness.WORKER} to local:{OTHER}.",
+        "files": "Files attached to earlier messages do not go over",
+        "automatic": "Automatic (by role)",
         "history": "HISTORY",
     },
     "it": {
@@ -171,6 +177,8 @@ TEXT = {
         "picker": "Modello per i prossimi messaggi",
         "switched": f"Modello cambiato: da Automatico (per ruolo) a local:{OTHER}.",
         "before": f"Qui il modello è cambiato: da local:{harness.WORKER} a local:{OTHER}.",
+        "files": "I file allegati ai messaggi precedenti non passano",
+        "automatic": "Automatico (per ruolo)",
         "history": "CRONOLOGIA",
     },
 }
@@ -200,6 +208,7 @@ def test_the_model_is_chosen_in_the_nucleo_and_the_conversation_shows_where_it_c
                 # The chains' models, once each; never the Critic's.
                 expect(picker.locator("option")).to_have_count(3, timeout=30_000)
                 assert picker.locator("option", has_text=harness.CRITIC).count() == 0
+                _picker_by_the_command_bar(page, picker, say, size)
 
                 command = page.get_by_role("textbox", name=say["command"])
                 command.fill("Tell me about apples")
@@ -207,8 +216,13 @@ def test_the_model_is_chosen_in_the_nucleo_and_the_conversation_shows_where_it_c
                 expect(page.get_by_text(f"{harness.WORKER} answers").first).to_be_visible(timeout=60_000)
 
                 picker.select_option(f"local:{OTHER}")
-                switched = page.get_by_text(say["switched"], exact=False).first
+                # The picker's logo follows the choice: a model of the local server.
+                expect(page.locator("footer svg[data-provider]")).to_have_attribute("data-provider", "local")
+                switched = page.get_by_role("note", name=say["switched"], exact=False)
+                expect(switched).to_have_count(1)
                 expect(switched).to_be_visible()
+                _switch_line(switched, say, say["automatic"], OTHER, ["automatic", "local"])
+                assert say["files"] in (switched.get_attribute("title") or "")
                 switched.scroll_into_view_if_needed()
                 screenshot(page, f"model-switched-{language}-{size[0]}.png")
 
@@ -224,9 +238,41 @@ def test_the_model_is_chosen_in_the_nucleo_and_the_conversation_shows_where_it_c
                 # The past conversation shows where the model changed.
                 page.get_by_role("button", name=say["history"]).click()
                 page.get_by_role("button", name="Tell me about apples").first.click()
-                before = page.get_by_text(say["before"]).first
+                before = page.get_by_role("note", name=say["before"], exact=True)
                 expect(before).to_be_visible(timeout=30_000)
+                expect(before).to_have_count(1)
+                _switch_line(before, say, harness.WORKER, OTHER, ["local", "local"])
                 before.scroll_into_view_if_needed()
                 screenshot(page, f"model-history-{language}-{size[0]}.png")
 
     harness.wait_for(lambda: not harness.pg_ctl_status(engine.data_dir) or None, 30, "Postgres to stop")
+
+
+def _picker_by_the_command_bar(page: Any, picker: Any, say: Dict[str, str], size: Any) -> None:
+    """The picker is under the command field, not in the conversation's tabs, inside the window."""
+    assert picker.evaluate("node => !!node.closest('footer')"), "The picker is not by the command bar."
+    assert page.locator("#nucleo-chat select").count() == 0, "The picker is still in the conversation's tabs."
+    field = page.get_by_role("textbox", name=say["command"]).bounding_box()
+    box = picker.bounding_box()
+    assert field and box
+    assert box["y"] >= field["y"] + field["height"] - 1, (box, field)
+    assert 0 <= box["x"] and box["x"] + box["width"] <= size[0], (box, size)
+    logo = page.locator("footer svg[data-provider]")
+    assert logo.count() == 1
+    assert logo.get_attribute("data-provider") == "automatic"
+
+
+def _switch_line(note: Any, say: Dict[str, str], before: str, after: str, logos: List[str]) -> None:
+    """One quiet line: the switch's mark, a logo and a name on each side, no words, no sideways scroll."""
+    text = note.inner_text()
+    assert before in text and after in text, text
+    assert text.index(before) < text.index(after), text
+    assert [logo.get_attribute("data-provider") for logo in note.locator("svg[data-provider]").all()] == logos
+    # Not the long sentence on screen: it is the tooltip and the accessible name.
+    assert len(text) < 60, text
+    assert note.locator("svg").count() == 4  # the switch, the arrow, the two logos
+    fits = note.evaluate(
+        "node => { const list = node.closest('ol');"
+        " return node.scrollWidth <= node.clientWidth + 1 && list.scrollWidth <= list.clientWidth + 1; }"
+    )
+    assert fits, "The switch line scrolls sideways."

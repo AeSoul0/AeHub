@@ -35,6 +35,8 @@ export interface ChatLine {
     runId?: string;
     // The whole answer in markdown, shown formatted: the voice was off (ADR-087).
     written?: boolean;
+    // Where the model changed (point 6): the entries before and after, "" automatic.
+    switched?: { from: string; to: string };
 }
 
 export interface NucleoSnapshot {

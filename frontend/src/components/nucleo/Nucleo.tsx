@@ -99,8 +99,16 @@ export default function Nucleo() {
     );
     const top = useRef<HTMLElement>(null);
 
-    const { chat, say, conversation, leftTab, setLeftTab, openConversation, newConversation } =
-        useConversation();
+    const {
+        chat,
+        say,
+        noteSwitch,
+        conversation,
+        leftTab,
+        setLeftTab,
+        openConversation,
+        newConversation,
+    } = useConversation();
     const {
         speaking,
         level,
@@ -123,8 +131,9 @@ export default function Nucleo() {
         setModels((current) => ({ ...current, [conversation]: next }));
         // Where the conversation changes hands, and what goes with it.
         if (chat.length && next !== model)
-            say(
-                "system",
+            noteSwitch(
+                model,
+                next,
                 modelText.switched(model || modelText.automatic, next || modelText.automatic)
             );
     };
@@ -261,7 +270,6 @@ export default function Nucleo() {
                         >
                             {DRAFTS_TEXT[lang].tab} <span>{files.found?.drafts?.length || ""}</span>
                         </button>
-                        <ModelChoice value={model} onChange={chooseModel} />
                     </div>
                 }
             >
@@ -384,6 +392,7 @@ export default function Nucleo() {
                 wakeStatus={wakeStatus}
                 upload={commands.upload}
                 onNewConversation={newConversation}
+                tools={<ModelChoice value={model} onChange={chooseModel} />}
             />
         </div>
     );

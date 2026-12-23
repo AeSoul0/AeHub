@@ -265,8 +265,7 @@
 }
 /* the model for the next messages (roadmap point 6) */
 .modelChoice {
-    margin-left: auto;
-    max-width: 45%;
+    max-width: 100%;
     min-width: 0;
     padding: 2px 4px;
     border: 1px solid var(--line);
