@@ -45,6 +45,7 @@ from app.agent_engine.adapters.cli_turn import (
     text_model_for,
     text_prompt,
 )
+from app.llm_config import plan_switch
 from app.llm_config import vibe as plan
 
 logger = logging.getLogger(__name__)
@@ -146,6 +147,8 @@ async def run_turn(
 ) -> Turn:
     """One model turn through Vibe."""
     del model  # Vibe answers with the model its own configuration names.
+    if plan_switch.disconnected(plan.PROVIDER):
+        raise VibeError("The Mistral plan is disconnected in SETTINGS → AI subscriptions.", "disconnected")
     path = plan.cli_path()
     if path is None:
         plan.note_failure("not_installed", "not_installed")

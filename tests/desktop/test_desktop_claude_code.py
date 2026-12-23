@@ -78,6 +78,34 @@ if args[:2] == ["auth", "login"]:
     print("Login successful.")
     sys.exit(0)
 
+# The plan's windows between runs: the Agent SDK's get_usage control request.
+if "--name" in args and args[args.index("--name") + 1] == "aehub-usage":
+    current = state()
+    with (HERE / "usage_calls.jsonl").open("a", encoding="utf-8") as log:
+        log.write(json.dumps({
+            "api_key": "ANTHROPIC_API_KEY" in os.environ or "ANTHROPIC_AUTH_TOKEN" in os.environ,
+            "entrypoint": os.environ.get("CLAUDE_CODE_ENTRYPOINT"),
+            "builtin_tools": args[args.index("--tools") + 1],
+            "persist": "--no-session-persistence" not in args,
+        }) + "\n")
+    if current.get("usage") == "garbage":
+        print("this is not JSON")
+        sys.exit(1)
+    for line in sys.stdin:
+        request = json.loads(line)
+        kind = request["request"]["subtype"]
+        if kind == "initialize":
+            body = {"commands": []}
+        else:
+            usage = current.get("usage")
+            body = {"session": {}, "subscription_type": "max" if usage else None,
+                    "rate_limits_available": bool(usage), "rate_limits": usage or None, "behaviors": None}
+        out({"type": "control_response", "response": {
+            "subtype": "success", "request_id": request["request_id"], "response": body}})
+        if kind == "get_usage":
+            break
+    sys.exit(0)
+
 # One model turn.
 current = state()
 message = json.loads(sys.stdin.readline())
@@ -306,7 +334,7 @@ def test_signing_in_from_settings(tmp_path):
 
                 # The plan's window, as Claude Code reported it during the turn.
                 page.goto(f"{engine.origin}/control-plane/settings")
-                expect(card.get_by_text("5 hours · 42% used")).to_be_visible(timeout=30_000)
+                expect(card.get_by_role("progressbar", name="5 hours: 42% used")).to_be_visible(timeout=30_000)
                 card.scroll_into_view_if_needed()
                 card.screenshot(path=str(tmp_path / "claude-code-card-1280.png"))
 

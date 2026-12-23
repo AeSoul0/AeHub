@@ -741,7 +741,8 @@ export interface paths {
         get: operations["claude_code_status_api_models_claude_code_get"];
         put?: never;
         post?: never;
-        delete?: never;
+        /** Claude Code Disconnect */
+        delete: operations["claude_code_disconnect_api_models_claude_code_delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -775,7 +776,8 @@ export interface paths {
         get: operations["gemini_plan_status_api_models_gemini_plan_get"];
         put?: never;
         post?: never;
-        delete?: never;
+        /** Gemini Plan Disconnect */
+        delete: operations["gemini_plan_disconnect_api_models_gemini_plan_delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -809,7 +811,8 @@ export interface paths {
         get: operations["vibe_status_api_models_vibe_get"];
         put?: never;
         post?: never;
-        delete?: never;
+        /** Vibe Disconnect */
+        delete: operations["vibe_disconnect_api_models_vibe_delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -2447,6 +2450,11 @@ export interface components {
             /** Version */
             version: string | null;
         };
+        /** ClaudeCodeDisconnected */
+        ClaudeCodeDisconnected: {
+            /** Disconnected */
+            disconnected: boolean;
+        };
         /** ClaudeCodeLimit */
         ClaudeCodeLimit: {
             /** At */
@@ -2466,6 +2474,8 @@ export interface components {
         /** ClaudeCodeStatus */
         ClaudeCodeStatus: {
             check: components["schemas"]["ClaudeCodeCheck"];
+            /** Disconnected */
+            disconnected: boolean;
             /** Install Page */
             install_page: string;
             limit: components["schemas"]["ClaudeCodeLimit"] | null;
@@ -2990,6 +3000,11 @@ export interface components {
             /** Version */
             version: string | null;
         };
+        /** GeminiPlanDisconnected */
+        GeminiPlanDisconnected: {
+            /** Disconnected */
+            disconnected: boolean;
+        };
         /** GeminiPlanLimit */
         GeminiPlanLimit: {
             /** At */
@@ -3009,6 +3024,8 @@ export interface components {
         /** GeminiPlanStatus */
         GeminiPlanStatus: {
             check: components["schemas"]["GeminiPlanCheck"];
+            /** Disconnected */
+            disconnected: boolean;
             /** Install Page */
             install_page: string;
             limit: components["schemas"]["GeminiPlanLimit"] | null;
@@ -5210,6 +5227,11 @@ export interface components {
             /** Version */
             version: string | null;
         };
+        /** VibeDisconnected */
+        VibeDisconnected: {
+            /** Disconnected */
+            disconnected: boolean;
+        };
         /** VibeLimit */
         VibeLimit: {
             /** At */
@@ -5229,6 +5251,8 @@ export interface components {
         /** VibeStatus */
         VibeStatus: {
             check: components["schemas"]["VibeCheck"];
+            /** Disconnected */
+            disconnected: boolean;
             /** Install Page */
             install_page: string;
             limit: components["schemas"]["VibeLimit"] | null;
@@ -6613,7 +6637,9 @@ export interface operations {
     };
     chatgpt_plan_status_api_models_chatgpt_get: {
         parameters: {
-            query?: never;
+            query?: {
+                refresh?: boolean;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -6627,6 +6653,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ChatGPTPlan"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
@@ -6715,6 +6750,26 @@ export interface operations {
             };
         };
     };
+    claude_code_disconnect_api_models_claude_code_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClaudeCodeDisconnected"];
+                };
+            };
+        };
+    };
     claude_code_login_api_models_claude_code_login_post: {
         parameters: {
             query?: never;
@@ -6766,6 +6821,26 @@ export interface operations {
             };
         };
     };
+    gemini_plan_disconnect_api_models_gemini_plan_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GeminiPlanDisconnected"];
+                };
+            };
+        };
+    };
     gemini_plan_login_api_models_gemini_plan_login_post: {
         parameters: {
             query?: never;
@@ -6813,6 +6888,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    vibe_disconnect_api_models_vibe_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VibeDisconnected"];
                 };
             };
         };

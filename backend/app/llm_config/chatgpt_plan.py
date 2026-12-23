@@ -19,11 +19,16 @@ This module gives it what ÆHub owns:
   callback` (only the port may vary), served by this API. The `state` ties
   the callback to the attempt; it expires after FLOW_SECONDS.
 - **The limits**: the plan's five-hour and weekly limits apply, and OpenAI
-  documents no way for an app to read what is left. A refused request
+  documents no way for an app to read what is left. At the owner's choice
+  (ADR-120), ÆHub reads them as the Solomon project does: from the usage
+  endpoint the Codex CLI uses (`chatgpt.com/backend-api/wham/usage`), with
+  the plan's own token and Codex's client headers, at most every
+  USAGE_SECONDS. It is undocumented and may change: then the card says the
+  windows are not available, as before. A refused request
   (`subscription_sharing_usage_limit_exceeded`) is remembered and shown,
   with the link to ChatGPT's usage page; the run goes on with the next
   model of the role's chain. If OpenAI's answers carry usage headers
-  (`x-codex-*`, undocumented here), their last values are shown too.
+  (`x-codex-*`), their last values are shown too.
 - **No price**: requests on the plan cost the plan, not tokens; their cost
   is 0 and never estimated (pricing.price_for, `chatgpt:` models).
 """
@@ -63,6 +68,18 @@ LIMIT_CODES = {
 # Usage headers some OpenAI routes send (the Codex CLI reads them); kept
 # only when present, never required.
 USAGE_HEADER_PREFIX = "x-codex-"
+
+# The plan's windows, read as the Codex CLI reads them (ADR-120). The URL
+# comes from the environment only, for the tests.
+USAGE_URL = "https://chatgpt.com/backend-api/wham/usage"
+USAGE_URL_SETTING = "AEHUB_CHATGPT_USAGE_URL"
+CODEX_ORIGINATOR = "codex_cli_rs"
+CODEX_VERSION = "0.163.0"
+USAGE_SECONDS = 300.0
+USAGE_RETRY_SECONDS = 300.0
+USAGE_MAX_BACKOFF = 3600.0
+# Refresh the access token this long before it expires.
+TOKEN_MARGIN_SECONDS = 60.0
 
 
 class SignInFailed(Exception):
@@ -180,6 +197,12 @@ class _State:
     limit: Optional[LimitNotice] = None
     windows: Dict[str, UsageWindow] = field(default_factory=dict)
     windows_at: Optional[float] = None
+    # The last read of the usage endpoint (ADR-120).
+    usage_at: float = 0.0
+    usage_retry_at: float = 0.0
+    usage_failures: int = 0
+    usage_error: Optional[str] = None
+    usage_running: bool = False
 
 
 _state = _State()
@@ -206,6 +229,128 @@ def status() -> Dict[str, Any]:
         "windows_at": windows_at,
         "usage_page": USAGE_PAGE,
     }
+
+
+# THE PLAN'S WINDOWS, AS CODEX READS THEM (ADR-120)
+
+
+def account_id(document: Dict[str, Any]) -> Optional[str]:
+    """The ChatGPT account the tokens belong to, from the ID token's claims."""
+    for token in (document.get("id_token"), document.get("access_token")):
+        auth = _claims(token).get("https://api.openai.com/auth")
+        if isinstance(auth, dict) and isinstance(auth.get("chatgpt_account_id"), str):
+            return str(auth["chatgpt_account_id"])[:200]
+    return None
+
+
+def windows_of(payload: Any) -> Dict[str, UsageWindow]:
+    """`rate_limit.primary_window` and `secondary_window` of the usage answer."""
+    rate_limit = payload.get("rate_limit") if isinstance(payload, dict) else None
+    found: Dict[str, UsageWindow] = {}
+    if not isinstance(rate_limit, dict):
+        return found
+    for name in ("primary", "secondary"):
+        window = rate_limit.get(f"{name}_window")
+        if not isinstance(window, dict):
+            continue
+        used = window.get("used_percent")
+        if isinstance(used, bool) or not isinstance(used, (int, float)):
+            continue
+        seconds = window.get("limit_window_seconds")
+        resets = window.get("reset_after_seconds")
+        if not isinstance(resets, (int, float)) and isinstance(window.get("reset_at"), (int, float)):
+            resets = window["reset_at"] - time.time()
+        found[name] = UsageWindow(
+            name=name,
+            used_percent=round(max(0.0, min(100.0, float(used))), 1),
+            window_minutes=int(seconds // 60) if isinstance(seconds, (int, float)) and seconds > 0 else None,
+            resets_in_seconds=max(0, int(resets)) if isinstance(resets, (int, float)) else None,
+        )
+    return found
+
+
+def _usage_headers(token: str, account: str) -> Dict[str, str]:
+    return {
+        "Accept": "application/json",
+        "Authorization": f"Bearer {token}",
+        "ChatGPT-Account-Id": account,
+        "Originator": CODEX_ORIGINATOR,
+        "Version": CODEX_VERSION,
+        "User-Agent": f"{CODEX_ORIGINATOR}/{CODEX_VERSION}",
+    }
+
+
+async def _fresh_document() -> Dict[str, Any]:
+    """The tokens, refreshed first through Pydantic AI when the access token is about to expire."""
+    document = _document()
+    expires = _claims(document.get("access_token")).get("exp")
+    if isinstance(expires, (int, float)) and expires - time.time() < TOKEN_MARGIN_SECONDS:
+        source = provider()
+        # Any request on the plan's API refreshes and keeps the token.
+        await source.client.models.list()
+        document = _document()
+    return document
+
+
+async def read_usage(refresh: bool = False, transport: Any = None) -> bool:
+    """
+    Read the plan's five-hour and weekly windows from the usage endpoint the
+    Codex CLI uses, at most every USAGE_SECONDS (`refresh` skips that wait,
+    never the back-off after failures). Returns whether new windows were
+    read. A plan without an account id in its tokens is not asked.
+    """
+    import os
+
+    import httpx2
+
+    now = time.time()
+    with _state_lock:
+        if _state.usage_running or now < _state.usage_retry_at:
+            return False
+        if not refresh and now - _state.usage_at < USAGE_SECONDS:
+            return False
+        _state.usage_running, _state.usage_at = True, now
+    why: Optional[str] = None  # a code for the log and the tests, never shown
+    found: Dict[str, UsageWindow] = {}
+    try:
+        document = await _fresh_document() if signed_in() else {}
+        account = account_id(document)
+        token = str(document.get("access_token") or "")
+        if not token or not account:
+            why = "no_account"
+        else:
+            url = (os.environ.get(USAGE_URL_SETTING) or "").strip() or USAGE_URL
+            async with httpx2.AsyncClient(timeout=TIMEOUT_SECONDS, transport=transport) as client:
+                answer = await client.get(url, headers=_usage_headers(token, account))
+            if answer.status_code != 200:
+                why = f"http_{answer.status_code}"
+            else:
+                found = windows_of(answer.json())
+                why = None if found else "no_windows"
+    except Exception as exc:  # noqa: BLE001 - an undocumented endpoint: any failure means no windows
+        why = type(exc).__name__
+    with _state_lock:
+        _state.usage_running = False
+        _state.usage_error = why
+        if why:
+            _state.usage_failures += 1
+            delay = USAGE_RETRY_SECONDS * 2 ** (_state.usage_failures - 1)
+            _state.usage_retry_at = now + min(USAGE_MAX_BACKOFF, delay)
+            return False
+        _state.usage_failures, _state.usage_retry_at = 0, 0.0
+        _state.windows, _state.windows_at = found, time.time()
+    return True
+
+
+def usage_error() -> Optional[str]:
+    with _state_lock:
+        return _state.usage_error
+
+
+def reset_usage_for_tests() -> None:
+    with _state_lock:
+        _state.usage_at = _state.usage_retry_at = 0.0
+        _state.usage_failures, _state.usage_error, _state.usage_running = 0, None, False
 
 
 def note_failure(error: BaseException) -> Optional[str]:
@@ -388,6 +533,8 @@ async def sign_out() -> bool:
         _state.limit = None
         _state.windows = {}
         _state.windows_at = None
+        _state.usage_at = _state.usage_retry_at = 0.0
+        _state.usage_failures, _state.usage_error = 0, None
     return revoked
 
 
@@ -475,6 +622,10 @@ __all__ = [
     "note_headers",
     "note_success",
     "provider",
+    "read_usage",
+    "reset_usage_for_tests",
+    "usage_error",
+    "windows_of",
     "redirect_uri",
     "refuse",
     "sign_out",

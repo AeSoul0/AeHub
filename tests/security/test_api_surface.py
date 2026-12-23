@@ -117,11 +117,16 @@ MANAGEMENT = {
     # The Claude plan (ADR-100): Claude Code's state; a terminal with its own sign-in.
     ("GET", "/api/models/claude-code"),
     ("POST", "/api/models/claude-code/login"),
+    # Disconnect in ÆHub only (ADR-121): a mark in the settings table, audited;
+    # the program keeps its sign-in and nothing runs.
+    ("DELETE", "/api/models/claude-code"),
     # The Mistral plan through Vibe (ADR-101): Vibe's state; a terminal with its own sign-in.
     ("GET", "/api/models/vibe"),
     ("POST", "/api/models/vibe/login"),
+    ("DELETE", "/api/models/vibe"),
     ("GET", "/api/models/gemini-plan"),
     ("POST", "/api/models/gemini-plan/login"),
+    ("DELETE", "/api/models/gemini-plan"),
     ("GET", "/auth/callback"),
     # M14: the desktop app's launch token and provider keys into the keyring.
     ("GET", "/desktop/launch/{token}"),

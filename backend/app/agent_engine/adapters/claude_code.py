@@ -48,6 +48,7 @@ from app.agent_engine.adapters.cli_turn import (
     transcript,
 )
 from app.llm_config import claude_code as plan
+from app.llm_config import plan_switch
 
 logger = logging.getLogger(__name__)
 
@@ -225,6 +226,8 @@ async def run_turn(
     on_text: Optional[OnText] = None,
 ) -> Turn:
     """One model turn through Claude Code."""
+    if plan_switch.disconnected(plan.PROVIDER):
+        raise ClaudeCodeError("The Claude plan is disconnected in SETTINGS → AI subscriptions.", "disconnected")
     path = plan.cli_path()
     if path is None:
         plan.note_failure("not_installed", "not_installed")

@@ -35,7 +35,7 @@ export default function AISubSection({ onChange }: { onChange?: () => void }) {
         <section className={styles.section} aria-label={t.title}>
             <h2 className={styles.h2}>{t.title}</h2>
             <p className={styles.help}>{t.help}</p>
-            <div className={providerStyles.list}>
+            <div className={`${providerStyles.list} ${providerStyles.plans}`}>
                 <ChatGPTPlanCard onChange={onChange} />
                 <ClaudeCodeCard onChange={onChange} />
                 <VibeCard onChange={onChange} />

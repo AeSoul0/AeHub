@@ -86,8 +86,13 @@ def _audit(owner_id: str, workspace_id: str, action: str, detail: Dict[str, Any]
 
 
 @router.get("", response_model=ChatGPTPlan)
-async def chatgpt_plan_status(principal: Principal = Depends(resolve_principal)) -> Dict[str, Any]:
+async def chatgpt_plan_status(
+    refresh: bool = False, principal: Principal = Depends(resolve_principal)
+) -> Dict[str, Any]:
     del principal
+    # The plan's windows, as the Codex CLI reads them (ADR-120); cached.
+    if chatgpt_plan.signed_in():
+        await chatgpt_plan.read_usage(refresh)
     return chatgpt_plan.status()
 
 
