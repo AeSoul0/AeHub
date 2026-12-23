@@ -32,6 +32,7 @@ import type { SectionProps } from "./VoiceSettings";
 import { message, TEXT } from "./voiceText";
 import type { Schemas } from "@/lib/api/types";
 import Select from "@/components/ui/Select";
+import SuggestInput from "@/components/ui/SuggestInput";
 
 interface Props extends SectionProps {
     desktop: boolean;
@@ -40,6 +41,8 @@ interface Props extends SectionProps {
     onNote: (note: string) => void;
     refreshStatus: () => Promise<void>;
 }
+
+const PIPER_SUGGESTIONS = PIPER_VOICES.map((name) => ({ value: name }));
 
 export default function ReplyVoice({ form, set, errors, status, ...keys }: Props) {
     const lang = useLanguage();
@@ -123,17 +126,12 @@ export default function ReplyVoice({ form, set, errors, status, ...keys }: Props
             <div className={styles.filters}>
                 <Field className={styles.grow}>
                     {cloud ? t.piperFallback : t.piperVoice}
-                    <input
-                        list="piper-voices"
+                    <SuggestInput
+                        suggestions={PIPER_SUGGESTIONS}
                         value={form.AEHUB_TTS_VOICE}
                         onChange={(event) => set("AEHUB_TTS_VOICE", event.target.value)}
                         spellCheck={false}
                     />
-                    <datalist id="piper-voices">
-                        {PIPER_VOICES.map((name) => (
-                            <option key={name} value={name} />
-                        ))}
-                    </datalist>
                 </Field>
             </div>
             {!cloud && (

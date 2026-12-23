@@ -1,6 +1,7 @@
 /*
  * @file frontend/src/components/ui/select.module.css
- * @description The drop-down menus in the app's own style (ui/Select): the
+ * @description The drop-down menus in the app's own style (ui/Select and
+ * the suggestions of ui/SuggestInput): the
  * list is the same popover as the slash and "+" menus, deep glass with the
  * app's colours, never the system's grey box.
  */
@@ -91,6 +92,15 @@
     .text {
         min-width: 0;
         overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+    .note {
+        margin-inline-start: auto;
+        min-width: 0;
+        overflow: hidden;
+        color: var(--dim);
+        font-size: 12px;
         text-overflow: ellipsis;
         white-space: nowrap;
     }
