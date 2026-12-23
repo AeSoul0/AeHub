@@ -52,12 +52,14 @@ def _iso(seconds: float) -> str:
     return (datetime.now(timezone.utc) + timedelta(seconds=seconds)).isoformat().replace("+00:00", "Z")
 
 
-CLAUDE_USAGE = {
-    "five_hour": {"utilization": 24, "utilization_precise": 24.5, "resets_at": _iso(7200)},
-    "seven_day": {"utilization": 61, "resets_at": _iso(3 * 86400)},
-    "seven_day_sonnet": {"utilization": 92, "resets_at": None},
-    "extra_usage": {"is_enabled": False},
-}
+def claude_usage() -> Dict[str, Any]:
+    # Made when a test asks: in the full suite the file is imported minutes earlier.
+    return {
+        "five_hour": {"utilization": 24, "utilization_precise": 24.5, "resets_at": _iso(7200)},
+        "seven_day": {"utilization": 61, "resets_at": _iso(3 * 86400)},
+        "seven_day_sonnet": {"utilization": 92, "resets_at": None},
+        "extra_usage": {"is_enabled": False},
+    }
 
 
 def usage_calls(folder: Path) -> List[Dict[str, Any]]:
@@ -74,7 +76,7 @@ def usage_calls(folder: Path) -> List[Dict[str, Any]]:
 def test_claude_windows_between_runs(tmp_path):
     folder = tmp_path / "claude-code"
     program = fake_claude(folder, signed_in=True)
-    set_state(folder, usage=CLAUDE_USAGE)
+    set_state(folder, usage=claude_usage())
 
     with harness.FakeModelServer() as model:
         engine = harness.Engine(tmp_path / "app", model, harness.EXPORT, env=plan_env(program))
@@ -130,7 +132,7 @@ def test_claude_windows_missing(tmp_path, usage):
 def test_claude_signed_out_is_not_asked(tmp_path):
     folder = tmp_path / "claude-code"
     program = fake_claude(folder, signed_in=False)
-    set_state(folder, usage=CLAUDE_USAGE)
+    set_state(folder, usage=claude_usage())
 
     with harness.FakeModelServer() as model:
         engine = harness.Engine(tmp_path / "app", model, harness.EXPORT, env=plan_env(program))
@@ -150,7 +152,7 @@ def test_claude_windows_on_the_card(tmp_path, language, size):
 
     folder = tmp_path / "claude-code"
     program = fake_claude(folder, signed_in=True)
-    set_state(folder, usage=CLAUDE_USAGE)
+    set_state(folder, usage=claude_usage())
     it = language == "it"
     title = "Piano Claude (Claude Code)" if it else "Claude plan (Claude Code)"
     lines = (
@@ -259,15 +261,17 @@ class _ChatGPT:
         self.server.server_close()
 
 
-USAGE = {
-    "plan_type": "plus",
-    "rate_limit": {
-        "allowed": True,
-        "limit_reached": False,
-        "primary_window": {"used_percent": 37, "limit_window_seconds": 18000, "reset_after_seconds": 5400},
-        "secondary_window": {"used_percent": 8.25, "limit_window_seconds": 604800, "reset_at": time.time() + 86400},
-    },
-}
+def chatgpt_usage() -> Dict[str, Any]:
+    # As above: its reset is a moment from now.
+    return {
+        "plan_type": "plus",
+        "rate_limit": {
+            "allowed": True,
+            "limit_reached": False,
+            "primary_window": {"used_percent": 37, "limit_window_seconds": 18000, "reset_after_seconds": 5400},
+            "secondary_window": {"used_percent": 8.25, "limit_window_seconds": 604800, "reset_at": time.time() + 86400},
+        },
+    }
 
 
 @pytest.fixture
@@ -291,7 +295,7 @@ def _serve(monkeypatch: pytest.MonkeyPatch, reply: Callable[[], tuple[int, str]]
 
 
 def test_chatgpt_windows_like_codex(plan, monkeypatch):
-    server = _serve(monkeypatch, lambda: (200, json.dumps(USAGE)))
+    server = _serve(monkeypatch, lambda: (200, json.dumps(chatgpt_usage())))
     try:
         _connect()
         assert asyncio.run(chatgpt_plan.read_usage()) is True
@@ -385,7 +389,7 @@ def test_chatgpt_offline(plan, monkeypatch):
 
 
 def test_chatgpt_without_account_id_is_never_sent(plan, monkeypatch):
-    server = _serve(monkeypatch, lambda: (200, json.dumps(USAGE)))
+    server = _serve(monkeypatch, lambda: (200, json.dumps(chatgpt_usage())))
     try:
         _connect(account=None)
         assert asyncio.run(chatgpt_plan.read_usage()) is False
