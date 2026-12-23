@@ -2157,6 +2157,25 @@
         "title": "ConversationTurn",
         "type": "object"
       },
+      "ConversationsDeleted": {
+        "additionalProperties": false,
+        "properties": {
+          "conversations": {
+            "title": "Conversations",
+            "type": "integer"
+          },
+          "runs": {
+            "title": "Runs",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "conversations",
+          "runs"
+        ],
+        "title": "ConversationsDeleted",
+        "type": "object"
+      },
       "DatabaseStatus": {
         "additionalProperties": false,
         "properties": {
@@ -10369,6 +10388,26 @@
       }
     },
     "/api/conversations": {
+      "delete": {
+        "description": "Delete the whole chat history of the caller: every conversation, its memory of turns and its drafts.",
+        "operationId": "delete_conversations_api_conversations_delete",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConversationsDeleted"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Delete Conversations",
+        "tags": [
+          "conversations"
+        ]
+      },
       "get": {
         "operationId": "list_conversations_api_conversations_get",
         "parameters": [
@@ -10431,6 +10470,47 @@
       }
     },
     "/api/conversations/{conversation_id}": {
+      "delete": {
+        "description": "Delete one conversation: its runs, its memory of turns and its drafts.",
+        "operationId": "delete_conversation_api_conversations__conversation_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "conversation_id",
+            "required": true,
+            "schema": {
+              "title": "Conversation Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConversationsDeleted"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delete Conversation",
+        "tags": [
+          "conversations"
+        ]
+      },
       "get": {
         "operationId": "get_conversation_api_conversations__conversation_id__get",
         "parameters": [

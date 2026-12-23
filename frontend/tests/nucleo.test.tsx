@@ -238,7 +238,7 @@ describe("Nucleo", () => {
 
         render(<Nucleo />);
         fireEvent.click(screen.getByRole("button", { name: /CRONOLOGIA/ }));
-        fireEvent.click(await screen.findByRole("button", { name: /Organizza il viaggio/ }));
+        fireEvent.click(await screen.findByRole("button", { name: /^Organizza il viaggio/ }));
 
         // Its turns are back in the conversation, and the next command goes on in it.
         expect(await screen.findByText("Ecco il piano.")).toBeInTheDocument();
@@ -265,7 +265,7 @@ describe("Nucleo", () => {
 
         // The principal's own session is the conversation "" (its path is /_).
         fireEvent.click(screen.getByRole("button", { name: /CRONOLOGIA/ }));
-        fireEvent.click(await screen.findByRole("button", { name: /Che ore sono\?/ }));
+        fireEvent.click(await screen.findByRole("button", { name: /^Che ore sono\?/ }));
         expect(await screen.findByText("Le 9.")).toBeInTheDocument();
         expect(window.localStorage.getItem("aehub.nucleo.conversation")).toBe("_");
 

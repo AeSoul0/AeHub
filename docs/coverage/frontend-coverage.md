@@ -41,7 +41,7 @@ pie title Rows by area
 | 8 | Voice models already downloaded, with their size | Control Plane → VOICE | ✓ | F3 |
 | 8b | The Piper voice catalogue: every voice with its language, quality and size, read once a day and kept for offline (`GET /api/voice/piper/voices`); a download checked against the catalogue's size and MD5, with progress, cancel and retry, nothing half written (`GET/POST/DELETE /api/voice/piper/install`); delete an installed voice, never the one in use (`DELETE /api/voice/piper/voices/{name}`) | Control Plane → VOICE → Piper voices (search, language, quality, only installed; Use, Download, Delete in the app's own dialog) | ✓ | Roadmap 11, ADR-111 |
 | 9 | Voice on or off (`AEHUB_VOICE`) and when the models are freed (`AEHUB_VOICE_IDLE_MINUTES`) | Control Plane → VOICE, Power and memory | ✓ | F9 |
-| 63 | Past conversations: list, search in commands and answers, going back (`GET /api/conversations`, `GET /api/conversations/{conversation_id}`; the `conversation` field of `/ask` and `/listen`) | Nucleo → HISTORY (search, open to go on, New conversation) | ✓ | N6, ADR-045 |
+| 63 | Past conversations: list, search in commands and answers, going back (`GET /api/conversations`, `GET /api/conversations/{conversation_id}`; the `conversation` field of `/ask` and `/listen`); delete one conversation or the whole chat history, with its memory of turns and its drafts, never while a command runs in it (`DELETE /api/conversations/{conversation_id}`, `DELETE /api/conversations`) | Nucleo → HISTORY (search, open to go on, New conversation, ✕ to delete one, Clear history; each asked in the app's own dialog) | ✓ | N6, ADR-045 |
 
 ## Engine and runs
 
@@ -201,6 +201,8 @@ F10 (2026-11-24, updated in P1): the list comes from the code (`tests/security/t
 | `PUT /api/desktop/secrets` | 23 |
 | `GET /api/conversations` | 63 |
 | `GET /api/conversations/{conversation_id}` | 63 |
+| `DELETE /api/conversations` | 63 |
+| `DELETE /api/conversations/{conversation_id}` | 63 |
 | `GET /api/documents` | 37 |
 | `GET /api/documents/browse` | 37 |
 | `GET /api/google` | 64 |
