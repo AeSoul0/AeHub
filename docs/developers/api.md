@@ -659,6 +659,10 @@ Get Run Timeline
 
 Chatgpt Plan Status
 
+| Parameter | In | Type | Required |
+| --- | --- | --- | --- |
+| `refresh` | query | `boolean` | no |
+
 **Answers** 200: [ChatGPTPlan](#chatgptplan)
 
 ### `DELETE /api/models/chatgpt`

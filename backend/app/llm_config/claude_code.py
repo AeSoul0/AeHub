@@ -18,19 +18,24 @@ Code, never touches the sign-in:
   built-in tool (adapters/claude_code.py). ÆHub's API key for the
   `anthropic` provider is never passed to it, so the turn uses the plan.
 - **The limits**: Claude Code reports the plan's windows (five hours, week)
-  in its output when they change (`rate_limit_event`). The last ones seen
-  are kept here for SETTINGS; until then they are "not available".
+  in its output when they change (`rate_limit_event`). Between runs ÆHub
+  asks Claude Code itself for them (`read_usage`, the Agent SDK's
+  `get_usage` control request, as the Solomon project does): Claude Code
+  reads claude.ai with its own sign-in and answers the percentages, so ÆHub
+  still never sees a credential (ADR-120). The last values are kept here.
 - **No price**: the turns cost the plan, not tokens (`claude_code:` models,
   pricing.price_for).
 """
 
 from __future__ import annotations
 
+import asyncio
 import json
 import os
 import sys
 import time
 from dataclasses import asdict, dataclass
+from datetime import datetime
 from typing import Any, Dict, List, Optional, Tuple
 
 from app.llm_config import cli
@@ -66,6 +71,30 @@ WINDOW_MINUTES = {
     "seven_day_opus": 7 * 24 * 60,
     "seven_day_sonnet": 7 * 24 * 60,
 }
+
+
+# Asking Claude Code for the plan's windows: at most every USAGE_SECONDS,
+# longer after failures (up to USAGE_MAX_BACKOFF), as Solomon does.
+USAGE_SECONDS = 300.0
+USAGE_RETRY_SECONDS = 300.0
+USAGE_MAX_BACKOFF = 3600.0
+USAGE_TIMEOUT = 30.0
+USAGE_ARGUMENTS = (
+    "-p",
+    "--verbose",
+    "--input-format",
+    "stream-json",
+    "--output-format",
+    "stream-json",
+    "--tools",
+    "",
+    "--setting-sources",
+    "",
+    "--disable-slash-commands",
+    "--no-session-persistence",
+    "--name",
+    "aehub-usage",
+)
 
 
 class NotAvailable(RuntimeError):
@@ -150,8 +179,12 @@ async def check(refresh: bool = False) -> Dict[str, Any]:
     """
     Whether Claude Code can answer: installed (its version), signed in, and
     with what (a Claude plan or another method). Cached STATUS_CACHE_SECONDS.
+    Signed in with a plan, the plan's windows are asked too (read_usage).
     """
-    return await _state.check(refresh, cli_path, environment, _read_sign_in, auth_method=None, plan=False)
+    found = await _state.check(refresh, cli_path, environment, _read_sign_in, auth_method=None, plan=False)
+    if found.get("plan"):
+        await read_usage(refresh)
+    return found
 
 
 def config_issue(roles: List[str]) -> Optional[Tuple[str, str, Dict[str, str]]]:
@@ -183,6 +216,144 @@ def note_rate_limit(info: Dict[str, Any]) -> None:
         _state.usage_at = time.time()
         if info.get("status") == "rejected":
             _state.limit = {"kind": "limit", "code": name, "at": time.time()}
+
+
+def note_usage_windows(rate_limits: Dict[str, Any]) -> bool:
+    """
+    The windows of a `get_usage` answer (utilization 0-100, ISO reset time).
+    Returns whether any was read.
+    """
+    found: Dict[str, Dict[str, Any]] = {}
+    for name in WINDOW_MINUTES:
+        window = rate_limits.get(name)
+        if not isinstance(window, dict):
+            continue
+        used = window.get("utilization_precise", window.get("utilization"))
+        if isinstance(used, bool) or not isinstance(used, (int, float)):
+            continue
+        found[name] = {
+            "status": "rejected" if used >= 100 else "allowed",
+            "used_percent": round(max(0.0, min(100.0, float(used))), 1),
+            "resets_at": _iso_time(window.get("resets_at")),
+        }
+    if not found:
+        return False
+    with _state.lock:
+        _state.usage = found
+        _state.usage_at = time.time()
+    return True
+
+
+def _iso_time(value: Any) -> Optional[float]:
+    if not isinstance(value, str) or not value:
+        return None
+    try:
+        return datetime.fromisoformat(value.replace("Z", "+00:00")).timestamp()
+    except ValueError:
+        return None
+
+
+@dataclass
+class _UsageAsk:
+    at: float = 0.0
+    retry_at: float = 0.0
+    failures: int = 0
+    error: Optional[str] = None
+    running: bool = False
+
+
+_usage_ask = _UsageAsk()
+
+
+def usage_error() -> Optional[str]:
+    """Why the last `get_usage` gave no windows, if it did not."""
+    return _usage_ask.error
+
+
+async def _ask_usage(path: str) -> Dict[str, Any]:
+    """One `get_usage` control request to Claude Code, as the Agent SDK sends it."""
+    process = await asyncio.create_subprocess_exec(
+        path,
+        *USAGE_ARGUMENTS,
+        stdin=asyncio.subprocess.PIPE,
+        stdout=asyncio.subprocess.PIPE,
+        stderr=asyncio.subprocess.DEVNULL,
+        env=environment(),
+    )
+    assert process.stdin is not None and process.stdout is not None
+    try:
+        for request_id, request in (
+            ("aehub-init", {"subtype": "initialize"}),
+            ("aehub-usage", {"subtype": "get_usage", "skip_behaviors": True}),
+        ):
+            line = {"type": "control_request", "request_id": request_id, "request": request}
+            process.stdin.write((json.dumps(line) + "\n").encode("utf-8"))
+        await process.stdin.drain()
+
+        async def answer() -> Dict[str, Any]:
+            assert process.stdout is not None
+            while True:
+                raw = await process.stdout.readline()
+                if not raw:
+                    raise ValueError("no usage answer")
+                try:
+                    event = json.loads(raw)
+                except ValueError:
+                    continue
+                reply = event.get("response") if isinstance(event, dict) else None
+                if event.get("type") != "control_response" or not isinstance(reply, dict):
+                    continue
+                if reply.get("request_id") != "aehub-usage":
+                    continue
+                if reply.get("subtype") != "success" or not isinstance(reply.get("response"), dict):
+                    raise ValueError("usage refused")
+                found: Dict[str, Any] = reply["response"]
+                return found
+
+        return await asyncio.wait_for(answer(), USAGE_TIMEOUT)
+    finally:
+        if process.stdin and not process.stdin.is_closing():
+            process.stdin.close()
+        await cli.stop_process(process)
+
+
+async def read_usage(refresh: bool = False) -> bool:
+    """
+    Ask Claude Code for the plan's windows when it is signed in with a plan,
+    at most every USAGE_SECONDS (`refresh` only skips that wait, never the
+    back-off after failures). Returns whether new windows were read.
+    """
+    now = time.time()
+    if _usage_ask.running or now < _usage_ask.retry_at or (not refresh and now - _usage_ask.at < USAGE_SECONDS):
+        return False
+    path = cli_path()
+    status = cached_status()
+    if path is None or not status or not status.get("plan"):
+        return False
+    # One ask at a time: a concurrent caller keeps the values already there.
+    _usage_ask.at, _usage_ask.running = now, True
+    try:
+        usage = await _ask_usage(path)
+        limits = usage.get("rate_limits")
+        if not usage.get("rate_limits_available") or not isinstance(limits, dict):
+            raise ValueError("no plan limits")
+        if not note_usage_windows(limits):
+            raise ValueError("no windows")
+    except (OSError, ValueError, asyncio.TimeoutError) as exc:
+        _usage_ask.failures += 1
+        delay = min(USAGE_MAX_BACKOFF, USAGE_RETRY_SECONDS * 2 ** (_usage_ask.failures - 1))
+        _usage_ask.retry_at = now + delay
+        _usage_ask.error = str(exc) if isinstance(exc, ValueError) else type(exc).__name__
+        return False
+    finally:
+        _usage_ask.running = False
+    _usage_ask.failures, _usage_ask.retry_at, _usage_ask.error = 0, 0.0, None
+    return True
+
+
+def reset_usage_for_tests() -> None:
+    _usage_ask.at = _usage_ask.retry_at = 0.0
+    _usage_ask.failures, _usage_ask.error, _usage_ask.running = 0, None, False
 
 
 def windows() -> List[Window]:
@@ -235,6 +406,10 @@ __all__ = [
     "note_failure",
     "note_rate_limit",
     "note_success",
+    "note_usage_windows",
+    "read_usage",
+    "reset_usage_for_tests",
     "status",
+    "usage_error",
     "windows",
 ]

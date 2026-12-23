@@ -34,7 +34,11 @@ function UsageWindow({
     missing: "zero" | "dash";
 }) {
     const percent = window.used_percent ?? 0;
-    const label = t.window(window.window_minutes);
+    // Claude's weekly windows per model (seven_day_sonnet, seven_day_opus).
+    const model = /_(sonnet|opus)$/.exec(window.name)?.[1];
+    const label =
+        t.window(window.window_minutes) +
+        (model ? ` · ${model[0].toUpperCase()}${model.slice(1)}` : "");
     return (
         <div className={styles.stack} style={{ gap: 4 }}>
             <span className={styles.muted}>
@@ -42,7 +46,12 @@ function UsageWindow({
                 {window.used_percent == null && missing === "dash" ? "—" : t.used(percent)}
                 {window.resets_in_seconds != null && ` · ${t.resets(window.resets_in_seconds)}`}
             </span>
-            <progress max={100} value={percent} aria-label={`${label}: ${t.used(percent)}`} />
+            <progress
+                className={styles.meter}
+                max={100}
+                value={percent}
+                aria-label={`${label}: ${t.used(percent)}`}
+            />
         </div>
     );
 }

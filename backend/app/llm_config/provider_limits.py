@@ -488,7 +488,7 @@ async def limits(refresh: bool = False, transport: Any = None) -> List[Dict[str,
 
     import httpx
 
-    from app.llm_config import claude_code, gemini_plan, vibe
+    from app.llm_config import chatgpt_plan, claude_code, gemini_plan, vibe
 
     global _cache
     with _cache_lock:
@@ -501,6 +501,7 @@ async def limits(refresh: bool = False, transport: Any = None) -> List[Dict[str,
         claude_code.check(refresh=refresh),
         vibe.check(refresh=refresh),
         gemini_plan.check(refresh=refresh),
+        *([chatgpt_plan.read_usage(refresh)] if chatgpt_plan.signed_in() else []),
         return_exceptions=True,
     )
 

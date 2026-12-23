@@ -12,7 +12,6 @@
 import { useCallback, useEffect, useState } from "react";
 
 import { ApiError, deleteJson, getJson, postJson, putJson } from "@/lib/api/client";
-import type { paths } from "@/lib/api/gen/schema";
 import type { Schemas } from "@/lib/api/types";
 import { errorMessage } from "@/lib/errors";
 import { useJsonView } from "@/lib/api/useJsonView";
@@ -46,27 +45,37 @@ export type RoutedModel = Schemas["RoutedModel"];
 export type RoleName = keyof Schemas["RoleChains"];
 export type ProviderName = keyof Schemas["ProviderStates"];
 
-const cliPlanRoutes = {
-    "claude-code": { status: "/api/models/claude-code", login: "/api/models/claude-code/login" },
-    "gemini-plan": { status: "/api/models/gemini-plan", login: "/api/models/gemini-plan/login" },
-    vibe: { status: "/api/models/vibe", login: "/api/models/vibe/login" },
+function refreshing(refresh: boolean) {
+    return refresh ? { params: { refresh } } : undefined;
+}
+
+// One literal address per call, so the route checks see each method used.
+const cliPlans = {
+    "claude-code": {
+        read: (refresh: boolean) =>
+            getJson<Schemas["ClaudeCodeStatus"]>("/api/models/claude-code", refreshing(refresh)),
+        signIn: () => postJson<Schemas["ClaudeCodeLogin"]>("/api/models/claude-code/login", {}),
+        // Stops ÆHub from using the plan; Claude Code stays signed in (ADR-119).
+        disconnect: () => deleteJson<Schemas["ClaudeCodeDisconnected"]>("/api/models/claude-code"),
+    },
+    "gemini-plan": {
+        read: (refresh: boolean) =>
+            getJson<Schemas["GeminiPlanStatus"]>("/api/models/gemini-plan", refreshing(refresh)),
+        signIn: () => postJson<Schemas["GeminiPlanLogin"]>("/api/models/gemini-plan/login", {}),
+        disconnect: () => deleteJson<Schemas["GeminiPlanDisconnected"]>("/api/models/gemini-plan"),
+    },
+    vibe: {
+        read: (refresh: boolean) =>
+            getJson<Schemas["VibeStatus"]>("/api/models/vibe", refreshing(refresh)),
+        signIn: () => postJson<Schemas["VibeLogin"]>("/api/models/vibe/login", {}),
+        disconnect: () => deleteJson<Schemas["VibeDisconnected"]>("/api/models/vibe"),
+    },
 } as const;
 
-type CliPlanRoutes = typeof cliPlanRoutes;
-
-export function cliPlanApi<Plan extends keyof CliPlanRoutes>(plan: Plan) {
-    type Status =
-        paths[CliPlanRoutes[Plan]["status"]]["get"]["responses"][200]["content"]["application/json"];
-    type Login =
-        paths[CliPlanRoutes[Plan]["login"]]["post"]["responses"][200]["content"]["application/json"];
-    const { status, login } = cliPlanRoutes[plan];
-    return {
-        read: (refresh: boolean) =>
-            getJson<Status>(status, refresh ? { params: { refresh } } : undefined),
-        signIn: () => postJson<Login>(login, {}),
-        // Stops ÆHub from using the plan; the provider's program stays signed in.
-        disconnect: () => deleteJson<{ disconnected: boolean }>(status),
-    };
+export function cliPlanApi<Plan extends keyof typeof cliPlans>(
+    plan: Plan
+): (typeof cliPlans)[Plan] {
+    return cliPlans[plan];
 }
 
 /** A role's chain as the engine uses it now; custom when set in AEHUB_MODEL_ROLES. */

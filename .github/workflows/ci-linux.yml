@@ -347,6 +347,8 @@ jobs:
           pytest ../tests/desktop/test_desktop_claude_code.py -v -rs --import-mode=importlib
           # AI subscriptions: plan cards of one size, Disconnect in ÆHub only, key labels that fit.
           pytest ../tests/desktop/test_desktop_plan_cards.py -v -rs --import-mode=importlib
+          # The Claude and ChatGPT plans' five-hour and weekly windows between runs (ADR-120).
+          pytest ../tests/desktop/test_desktop_plan_limits.py -v -rs --import-mode=importlib
           # The Connections card: plain Connect buttons, https only (roadmap point 9).
           pytest ../tests/desktop/test_desktop_mcp_page.py -v -rs --import-mode=importlib
           # Browse, install and uninstall skills and plugins (roadmap point 10).
