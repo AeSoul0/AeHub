@@ -12,7 +12,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import ModelSwitchRow from "@/components/nucleo/ModelSwitchRow";
 import Nucleo from "@/components/nucleo/Nucleo";
-import { AUTOMATIC, CHIP, markOf, providerOf } from "@/components/nucleo/providerMarks";
+import { BRANDS } from "@/components/nucleo/brandMarks";
+import ProviderLogo from "@/components/nucleo/ProviderLogo";
+import {
+    AUTOMATIC,
+    CHIP,
+    brandOf,
+    plainMarkOf,
+    providerOf,
+} from "@/components/nucleo/providerMarks";
 import { chooseLanguage } from "@/lib/i18n";
 import { forgetNucleo } from "@/lib/nucleo/keep";
 import { chosenModel, modelOptions, saveChosenModel, shortName } from "@/lib/nucleo/modelChoice";
@@ -259,21 +267,41 @@ describe("a past conversation", () => {
 
 describe("the providers' logos", () => {
     it("are each provider's, the plans with their makers', a chip for the rest", () => {
-        expect(markOf("openai:gpt-5.5")).toBe(markOf("chatgpt:gpt-5.5"));
-        expect(markOf("google:gemini-3")).toBe(markOf("gemini_plan:gemini-3"));
-        expect(markOf("mistral:large")).toBe(markOf("vibe:devstral"));
-        expect(markOf("claude_code:sonnet").color).toBe("#d97757");
-        expect(markOf("anthropic:claude").path).not.toBe(markOf("claude_code:sonnet").path);
+        expect(brandOf("openai:gpt-5.5")).toBe("openai");
+        expect(brandOf("chatgpt:gpt-5.5")).toBe("openai");
+        expect(brandOf("google:gemini-3")).toBe(brandOf("gemini_plan:gemini-3"));
+        expect(brandOf("mistral:large")).toBe(brandOf("vibe:devstral"));
+        expect(brandOf("claude_code:sonnet")).toBe("claude");
+        expect(BRANDS.claude.color).toBe("#d97757");
+        expect(BRANDS.anthropic.path).not.toBe(BRANDS.claude.path);
         // A local server, groq, a provider added later: the plain chip.
-        expect(markOf("local:llama")).toBe(CHIP);
-        expect(markOf("groq:llama")).toBe(CHIP);
-        expect(markOf("someday:model")).toBe(CHIP);
+        for (const entry of ["local:llama", "groq:llama", "someday:model"]) {
+            expect(brandOf(entry)).toBeNull();
+            expect(plainMarkOf(entry)).toBe(CHIP);
+        }
         // Written by hand: the provider in capitals, or without a model.
-        expect(markOf("OpenAI:gpt-5.5")).toBe(markOf("openai:gpt-5.5"));
-        expect(markOf("mistral")).toBe(markOf("mistral:large"));
+        expect(brandOf("OpenAI:gpt-5.5")).toBe("openai");
+        expect(brandOf("mistral")).toBe("mistral");
         expect(providerOf(" Groq :llama")).toBe("groq");
         // Automatic: the routes' mark.
-        expect(markOf("")).toBe(AUTOMATIC);
+        expect(brandOf("")).toBeNull();
+        expect(plainMarkOf("")).toBe(AUTOMATIC);
+    });
+
+    it("load the brands after the page, the plain mark until then", async () => {
+        chooseLanguage("en");
+        const { container } = render(<ProviderLogo model="claude_code:sonnet" />);
+        const logo = container.querySelector("svg")!;
+        expect(logo).toHaveAttribute("data-provider", "claude_code");
+        await waitFor(() => expect(logo).toHaveAttribute("data-brand", "claude"));
+        expect(logo.querySelector("path")).toHaveAttribute("d", BRANDS.claude.path);
+        // Already loaded: drawn at once.
+        const again = render(<ProviderLogo model="vibe:devstral" />).container.querySelector("svg");
+        expect(again).toHaveAttribute("data-brand", "mistral");
+        // No brand: the chip, never a brand.
+        const local = render(<ProviderLogo model="local:llama" />).container.querySelector("svg");
+        expect(local).not.toHaveAttribute("data-brand");
+        expect(local!.querySelector("path")).toHaveAttribute("d", CHIP.path);
     });
 
     it("tell apart two providers serving the same model in the switch line", () => {
