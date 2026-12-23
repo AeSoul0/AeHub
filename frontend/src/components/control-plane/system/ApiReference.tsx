@@ -13,6 +13,7 @@ import { catalog, useText } from "@/lib/i18n";
 import control from "../control.module.css";
 import styles from "./apiReference.module.css";
 import { message } from "./systemText";
+import Select from "@/components/ui/Select";
 
 const TEXT = catalog("system.ApiReference.TEXT", {
     en: {
@@ -262,7 +263,7 @@ export default function ApiReference() {
                         <div className={styles.filters}>
                             <Field>
                                 {t.method}
-                                <select
+                                <Select
                                     value={methodFilter}
                                     onChange={(event) => setMethodFilter(event.target.value)}
                                 >
@@ -274,7 +275,7 @@ export default function ApiReference() {
                                             </option>
                                         )
                                     )}
-                                </select>
+                                </Select>
                             </Field>
                             <Field>
                                 {t.search}

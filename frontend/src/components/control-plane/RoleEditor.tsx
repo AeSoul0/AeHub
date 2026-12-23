@@ -44,6 +44,7 @@ import {
     rolesJson,
     type Target,
 } from "@/lib/nucleo/models";
+import Select from "@/components/ui/Select";
 
 function initialChains(view: SettingsView): Chains {
     return Object.fromEntries(
@@ -173,7 +174,7 @@ export default function RoleEditor({
                                             conflictModels.has(target.model.trim()) || undefined
                                         }
                                     >
-                                        <select
+                                        <Select
                                             className={forms.input}
                                             aria-label={t.providerOf(
                                                 index + 1,
@@ -204,7 +205,7 @@ export default function RoleEditor({
                                                     ))}
                                                 </optgroup>
                                             ))}
-                                        </select>
+                                        </Select>
                                         <input
                                             className={forms.input}
                                             aria-label={t.modelOf(index + 1, roleInfo[role].title)}

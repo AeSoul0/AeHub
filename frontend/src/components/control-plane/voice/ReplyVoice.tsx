@@ -31,6 +31,7 @@ import { KeyField } from "./VoiceParts";
 import type { SectionProps } from "./VoiceSettings";
 import { message, TEXT } from "./voiceText";
 import type { Schemas } from "@/lib/api/types";
+import Select from "@/components/ui/Select";
 
 interface Props extends SectionProps {
     desktop: boolean;
@@ -153,7 +154,7 @@ export default function ReplyVoice({ form, set, errors, status, ...keys }: Props
                     <div className={styles.filters}>
                         <Field className={styles.grow}>
                             {t.spacexaiVoice}
-                            <select
+                            <Select
                                 value={form.AEHUB_SPACEXAI_VOICE || "eve"}
                                 onChange={(event) =>
                                     set("AEHUB_SPACEXAI_VOICE", event.target.value)
@@ -164,11 +165,11 @@ export default function ReplyVoice({ form, set, errors, status, ...keys }: Props
                                         {label}
                                     </option>
                                 ))}
-                            </select>
+                            </Select>
                         </Field>
                         <Field>
                             {t.spacexaiLanguage}
-                            <select
+                            <Select
                                 value={form.AEHUB_SPACEXAI_LANGUAGE || "it"}
                                 onChange={(event) =>
                                     set("AEHUB_SPACEXAI_LANGUAGE", event.target.value)
@@ -179,7 +180,7 @@ export default function ReplyVoice({ form, set, errors, status, ...keys }: Props
                                         {names[code] ?? code} ({code})
                                     </option>
                                 ))}
-                            </select>
+                            </Select>
                         </Field>
                     </div>
                     <p className={styles.muted}>
@@ -210,7 +211,7 @@ export default function ReplyVoice({ form, set, errors, status, ...keys }: Props
                         <Field className={styles.grow}>
                             {t.cloudVoice}
                             {cloudVoices ? (
-                                <select
+                                <Select
                                     value={form.AEHUB_ELEVENLABS_VOICE}
                                     onChange={(event) =>
                                         set("AEHUB_ELEVENLABS_VOICE", event.target.value)
@@ -223,7 +224,7 @@ export default function ReplyVoice({ form, set, errors, status, ...keys }: Props
                                             {voice.labels ? ` · ${voice.labels}` : ""}
                                         </option>
                                     ))}
-                                </select>
+                                </Select>
                             ) : (
                                 <input
                                     value={form.AEHUB_ELEVENLABS_VOICE}
@@ -240,7 +241,7 @@ export default function ReplyVoice({ form, set, errors, status, ...keys }: Props
                         </Button>
                         <Field>
                             {t.model}
-                            <select
+                            <Select
                                 value={form.AEHUB_ELEVENLABS_MODEL}
                                 onChange={(event) =>
                                     set("AEHUB_ELEVENLABS_MODEL", event.target.value)
@@ -256,7 +257,7 @@ export default function ReplyVoice({ form, set, errors, status, ...keys }: Props
                                         {form.AEHUB_ELEVENLABS_MODEL}
                                     </option>
                                 )}
-                            </select>
+                            </Select>
                         </Field>
                     </div>
                     {cloudError && <p className={styles.error}>{cloudError}</p>}
