@@ -57,6 +57,10 @@ files = ["app", "main.py", "desktop.py", "acp.py"]
 explicit_package_bases = true
 strict = true
 warn_unreachable = true
+# opentelemetry-instrumentation ships py.typed from 0.67, but
+# BaseInstrumentor.__new__ has no annotations, so building an instrumentor
+# is an "untyped call". Only the SQLAlchemy instrumentor is built here.
+untyped_calls_exclude = ["opentelemetry.instrumentation.sqlalchemy"]
 
 # They ship no type information and no stubs exist for them. piper-tts
 # shipped its types up to 1.8.0 and no longer does from 1.9.0.
