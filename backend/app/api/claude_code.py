@@ -8,6 +8,7 @@ GET  /api/models/claude-code         installed or not, its version, signed in
                                      and the sign-in command (`refresh=true`
                                      asks Claude Code again)
 POST /api/models/claude-code/login   start provider-owned sign-in (claude auth login --claudeai)
+DELETE /api/models/claude-code       stop using the plan in ÆHub; Claude Code stays signed in
 """
 
 from __future__ import annotations
@@ -19,7 +20,7 @@ from fastapi import APIRouter, Depends, Request
 
 from app.api.plan_login import LINUX_TERMINALS as LINUX_TERMINALS
 from app.api.plan_login import LOOPBACK_HOSTS as LOOPBACK_HOSTS
-from app.api.plan_login import PlanLimit, PlanLogin, PlanStatus, plan_status, sign_in
+from app.api.plan_login import PlanDisconnected, PlanLimit, PlanLogin, PlanStatus, disconnect, plan_status, sign_in
 from app.api.plan_login import terminal_command as terminal_command
 from app.api.shapes import Shape
 from app.core.security import Principal, resolve_principal
@@ -79,6 +80,15 @@ async def claude_code_login(request: Request, principal: Principal = Depends(res
         missing="Claude Code is not installed.",
         logger=logger,
     )
+
+
+class ClaudeCodeDisconnected(PlanDisconnected):
+    pass
+
+
+@router.delete("", response_model=ClaudeCodeDisconnected)
+async def claude_code_disconnect(principal: Principal = Depends(resolve_principal)) -> Dict[str, Any]:
+    return await disconnect(principal, claude_code, forbidden="Only the owner can disconnect the plan.", logger=logger)
 
 
 __all__ = ["router", "terminal_command"]

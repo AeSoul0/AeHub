@@ -23,7 +23,7 @@ The routes need the session cookie that `POST /api/auth/login` sets; `GET /healt
 - [other](#other) (1)
 - [realtime](#realtime) (1)
 - [runs](#runs) (8)
-- [settings](#settings) (16)
+- [settings](#settings) (19)
 - [skills](#skills) (11)
 - [system](#system) (12)
 - [tools](#tools) (16)
@@ -685,6 +685,12 @@ Claude Code Status
 
 **Answers** 200: [ClaudeCodeStatus](#claudecodestatus)
 
+### `DELETE /api/models/claude-code`
+
+Claude Code Disconnect
+
+**Answers** 200: [ClaudeCodeDisconnected](#claudecodedisconnected)
+
 ### `POST /api/models/claude-code/login`
 
 Claude Code Login
@@ -701,6 +707,12 @@ Gemini Plan Status
 
 **Answers** 200: [GeminiPlanStatus](#geminiplanstatus)
 
+### `DELETE /api/models/gemini-plan`
+
+Gemini Plan Disconnect
+
+**Answers** 200: [GeminiPlanDisconnected](#geminiplandisconnected)
+
 ### `POST /api/models/gemini-plan/login`
 
 Gemini Plan Login
@@ -716,6 +728,12 @@ Vibe Status
 | `refresh` | query | `boolean` | no |
 
 **Answers** 200: [VibeStatus](#vibestatus)
+
+### `DELETE /api/models/vibe`
+
+Vibe Disconnect
+
+**Answers** 200: [VibeDisconnected](#vibedisconnected)
 
 ### `POST /api/models/vibe/login`
 
@@ -1523,6 +1541,12 @@ One folder for the Nucleo's file picker; without `path`, the allowed folders.
 | `signed_in` | `boolean` | yes |
 | `version` | `string` or `null` | yes |
 
+### ClaudeCodeDisconnected
+
+| Field | Type | Required |
+| --- | --- | --- |
+| `disconnected` | `boolean` | yes |
+
 ### ClaudeCodeLimit
 
 | Field | Type | Required |
@@ -1543,6 +1567,7 @@ One folder for the Nucleo's file picker; without `path`, the allowed folders.
 | Field | Type | Required |
 | --- | --- | --- |
 | `check` | [ClaudeCodeCheck](#claudecodecheck) | yes |
+| `disconnected` | `boolean` | yes |
 | `install_page` | `string` | yes |
 | `limit` | [ClaudeCodeLimit](#claudecodelimit) or `null` | yes |
 | `login_command` | `string` | yes |
@@ -1933,6 +1958,12 @@ What ADR-087 saved over the period, measured from the runs' own usage.
 | `signed_in` | `boolean` or `null` | yes |
 | `version` | `string` or `null` | yes |
 
+### GeminiPlanDisconnected
+
+| Field | Type | Required |
+| --- | --- | --- |
+| `disconnected` | `boolean` | yes |
+
 ### GeminiPlanLimit
 
 | Field | Type | Required |
@@ -1953,6 +1984,7 @@ What ADR-087 saved over the period, measured from the runs' own usage.
 | Field | Type | Required |
 | --- | --- | --- |
 | `check` | [GeminiPlanCheck](#geminiplancheck) | yes |
+| `disconnected` | `boolean` | yes |
 | `install_page` | `string` | yes |
 | `limit` | [GeminiPlanLimit](#geminiplanlimit) or `null` | yes |
 | `login_command` | `string` | yes |
@@ -3526,6 +3558,12 @@ Only the tools closest to the request reach the model (AEHUB_TOOL_SELECTION).
 | `signed_in` | `boolean` | yes |
 | `version` | `string` or `null` | yes |
 
+### VibeDisconnected
+
+| Field | Type | Required |
+| --- | --- | --- |
+| `disconnected` | `boolean` | yes |
+
 ### VibeLimit
 
 | Field | Type | Required |
@@ -3546,6 +3584,7 @@ Only the tools closest to the request reach the model (AEHUB_TOOL_SELECTION).
 | Field | Type | Required |
 | --- | --- | --- |
 | `check` | [VibeCheck](#vibecheck) | yes |
+| `disconnected` | `boolean` | yes |
 | `install_page` | `string` | yes |
 | `limit` | [VibeLimit](#vibelimit) or `null` | yes |
 | `login_command` | `string` | yes |

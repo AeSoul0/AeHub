@@ -9,6 +9,7 @@ GET  /api/models/gemini-plan         installed or not, its version, with a
                                      sign in (`refresh=true` asks the program
                                      again)
 POST /api/models/gemini-plan/login   start provider-owned sign-in (agy login)
+DELETE /api/models/gemini-plan       stop using the plan in ÆHub; Antigravity stays signed in
 """
 
 from __future__ import annotations
@@ -18,7 +19,7 @@ from typing import Any, Dict, Optional
 
 from fastapi import APIRouter, Depends, Request
 
-from app.api.plan_login import PlanLimit, PlanLogin, PlanStatus, plan_status, sign_in
+from app.api.plan_login import PlanDisconnected, PlanLimit, PlanLogin, PlanStatus, disconnect, plan_status, sign_in
 from app.api.shapes import Shape
 from app.core.security import Principal, resolve_principal
 from app.llm_config import gemini_plan
@@ -74,6 +75,15 @@ async def gemini_plan_login(request: Request, principal: Principal = Depends(res
         missing="The Antigravity CLI is not installed.",
         logger=logger,
     )
+
+
+class GeminiPlanDisconnected(PlanDisconnected):
+    pass
+
+
+@router.delete("", response_model=GeminiPlanDisconnected)
+async def gemini_plan_disconnect(principal: Principal = Depends(resolve_principal)) -> Dict[str, Any]:
+    return await disconnect(principal, gemini_plan, forbidden="Only the owner can disconnect the plan.", logger=logger)
 
 
 __all__ = ["router"]

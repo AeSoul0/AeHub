@@ -30,6 +30,7 @@ import { useAccountActions } from "@/lib/signInReturn";
 
 import AccountButtons from "./AccountButtons";
 import styles from "./control.module.css";
+import providerStyles from "./providers.module.css";
 import PlanLimits from "./PlanLimits";
 import { planWindowText } from "./usage/limitWindow";
 
@@ -181,13 +182,6 @@ export default function ChatGPTPlanCard({ onChange }: { onChange?: () => void })
         <Card as="section" aria-label={t.title}>
             <h2 className={styles.h2}>{t.title}</h2>
             <p className={styles.help}>{t.help}</p>
-            {status && !status.connected && (
-                <div className={styles.row}>
-                    <Button variant="go" disabled={busy} onClick={connect}>
-                        {t.continue}
-                    </Button>
-                </div>
-            )}
             {status?.connected && (
                 <div className={styles.stack}>
                     <p className={styles.muted}>
@@ -208,13 +202,28 @@ export default function ChatGPTPlanCard({ onChange }: { onChange?: () => void })
                         text={t}
                         manage={manage}
                     />
-                    <AccountButtons actions={actions} text={t} reconnect={!status.plan_usage} />
                 </div>
             )}
+            {/* Above the buttons, so they stay at the foot of the card. */}
             {note && (
                 <p className={styles.help} role="status">
                     {note}
                 </p>
+            )}
+            {status && !status.connected && (
+                <div className={`${styles.row} ${providerStyles.actions}`}>
+                    <Button variant="go" disabled={busy} onClick={connect}>
+                        {t.continue}
+                    </Button>
+                </div>
+            )}
+            {status?.connected && (
+                <AccountButtons
+                    actions={actions}
+                    text={t}
+                    reconnect={!status.plan_usage}
+                    className={providerStyles.actions}
+                />
             )}
             {welcome && (
                 <Dialog aria-labelledby="chatgpt-welcome">

@@ -29,6 +29,7 @@ function status(
             error: null,
             ...check,
         },
+        disconnected: false,
         windows: [],
         windows_at: null,
         limit: null,

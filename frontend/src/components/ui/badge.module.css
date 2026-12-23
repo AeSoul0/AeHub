@@ -5,8 +5,11 @@
 @layer ui {
     .badge {
         display: inline-flex;
+        flex: none;
         align-items: center;
+        justify-content: center;
         gap: 6px;
+        box-sizing: border-box;
         padding: 1px 8px;
         border: 1px solid var(--faint);
         border-radius: 8px;
@@ -18,6 +21,7 @@
     }
     .badge::before {
         content: "";
+        flex: none;
         width: 5px;
         height: 5px;
         border-radius: 50%;

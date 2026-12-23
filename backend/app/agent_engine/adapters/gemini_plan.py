@@ -37,6 +37,7 @@ from typing import Any, Dict, List, Optional
 
 from app.agent_engine.adapters.cli_turn import CliError, CliTurn, OnText, run_process, text_model_for, text_prompt
 from app.llm_config import gemini_plan as plan
+from app.llm_config import plan_switch
 
 logger = logging.getLogger(__name__)
 
@@ -141,6 +142,8 @@ async def run_turn(
     model: str, system_prompt: str, messages: List[Any], *, timeout: float, on_text: Optional[OnText] = None
 ) -> Turn:
     """One model turn through the Antigravity CLI."""
+    if plan_switch.disconnected(plan.PROVIDER):
+        raise GeminiPlanError("The Gemini plan is disconnected in SETTINGS → AI subscriptions.", "disconnected")
     path = plan.cli_path()
     if path is None:
         plan.note_failure("not_installed", "not_installed")

@@ -11,7 +11,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 
-import { ApiError, getJson, postJson, putJson } from "@/lib/api/client";
+import { ApiError, deleteJson, getJson, postJson, putJson } from "@/lib/api/client";
 import type { paths } from "@/lib/api/gen/schema";
 import type { Schemas } from "@/lib/api/types";
 import { errorMessage } from "@/lib/errors";
@@ -64,6 +64,8 @@ export function cliPlanApi<Plan extends keyof CliPlanRoutes>(plan: Plan) {
         read: (refresh: boolean) =>
             getJson<Status>(status, refresh ? { params: { refresh } } : undefined),
         signIn: () => postJson<Login>(login, {}),
+        // Stops ÆHub from using the plan; the provider's program stays signed in.
+        disconnect: () => deleteJson<{ disconnected: boolean }>(status),
     };
 }
 

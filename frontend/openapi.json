@@ -1474,6 +1474,20 @@
         "title": "ClaudeCodeCheck",
         "type": "object"
       },
+      "ClaudeCodeDisconnected": {
+        "additionalProperties": false,
+        "properties": {
+          "disconnected": {
+            "title": "Disconnected",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "disconnected"
+        ],
+        "title": "ClaudeCodeDisconnected",
+        "type": "object"
+      },
       "ClaudeCodeLimit": {
         "additionalProperties": false,
         "properties": {
@@ -1523,6 +1537,10 @@
           "check": {
             "$ref": "#/components/schemas/ClaudeCodeCheck"
           },
+          "disconnected": {
+            "title": "Disconnected",
+            "type": "boolean"
+          },
           "install_page": {
             "title": "Install Page",
             "type": "string"
@@ -1566,6 +1584,7 @@
         },
         "required": [
           "check",
+          "disconnected",
           "windows",
           "windows_at",
           "limit",
@@ -3166,6 +3185,20 @@
         "title": "GeminiPlanCheck",
         "type": "object"
       },
+      "GeminiPlanDisconnected": {
+        "additionalProperties": false,
+        "properties": {
+          "disconnected": {
+            "title": "Disconnected",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "disconnected"
+        ],
+        "title": "GeminiPlanDisconnected",
+        "type": "object"
+      },
       "GeminiPlanLimit": {
         "additionalProperties": false,
         "properties": {
@@ -3215,6 +3248,10 @@
           "check": {
             "$ref": "#/components/schemas/GeminiPlanCheck"
           },
+          "disconnected": {
+            "title": "Disconnected",
+            "type": "boolean"
+          },
           "install_page": {
             "title": "Install Page",
             "type": "string"
@@ -3258,6 +3295,7 @@
         },
         "required": [
           "check",
+          "disconnected",
           "windows",
           "windows_at",
           "limit",
@@ -9832,6 +9870,20 @@
         "title": "VibeCheck",
         "type": "object"
       },
+      "VibeDisconnected": {
+        "additionalProperties": false,
+        "properties": {
+          "disconnected": {
+            "title": "Disconnected",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "disconnected"
+        ],
+        "title": "VibeDisconnected",
+        "type": "object"
+      },
       "VibeLimit": {
         "additionalProperties": false,
         "properties": {
@@ -9881,6 +9933,10 @@
           "check": {
             "$ref": "#/components/schemas/VibeCheck"
           },
+          "disconnected": {
+            "title": "Disconnected",
+            "type": "boolean"
+          },
           "install_page": {
             "title": "Install Page",
             "type": "string"
@@ -9922,6 +9978,7 @@
         },
         "required": [
           "check",
+          "disconnected",
           "windows",
           "windows_at",
           "limit",
@@ -11976,6 +12033,25 @@
       }
     },
     "/api/models/claude-code": {
+      "delete": {
+        "operationId": "claude_code_disconnect_api_models_claude_code_delete",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClaudeCodeDisconnected"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Claude Code Disconnect",
+        "tags": [
+          "settings"
+        ]
+      },
       "get": {
         "operationId": "claude_code_status_api_models_claude_code_get",
         "parameters": [
@@ -12040,6 +12116,25 @@
       }
     },
     "/api/models/gemini-plan": {
+      "delete": {
+        "operationId": "gemini_plan_disconnect_api_models_gemini_plan_delete",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GeminiPlanDisconnected"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Gemini Plan Disconnect",
+        "tags": [
+          "settings"
+        ]
+      },
       "get": {
         "operationId": "gemini_plan_status_api_models_gemini_plan_get",
         "parameters": [
@@ -12104,6 +12199,25 @@
       }
     },
     "/api/models/vibe": {
+      "delete": {
+        "operationId": "vibe_disconnect_api_models_vibe_delete",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VibeDisconnected"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Vibe Disconnect",
+        "tags": [
+          "settings"
+        ]
+      },
       "get": {
         "operationId": "vibe_status_api_models_vibe_get",
         "parameters": [

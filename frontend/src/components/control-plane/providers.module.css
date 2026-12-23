@@ -7,6 +7,27 @@
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr));
     gap: 5px 26px;
 }
+/* A key's "set" or "missing": as wide as its word, centred on the line. */
+.keyList li {
+    align-items: center;
+}
+.keyList li > :last-child {
+    flex: none;
+    align-self: center;
+}
+/* AI subscriptions: every plan card the same size, its buttons at the bottom. */
+.list.plans {
+    grid-auto-rows: 1fr;
+    align-items: stretch;
+}
+.plans > * {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+.actions {
+    margin-top: auto;
+}
 .list {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -49,5 +70,9 @@
 @media (max-width: 760px) {
     .list {
         grid-template-columns: 1fr;
+    }
+    /* One column: nothing side by side to match, so each card fits its content. */
+    .list.plans {
+        grid-auto-rows: auto;
     }
 }
