@@ -100,13 +100,18 @@ describe("RoleEditor", () => {
         fireEvent.click(within(critic).getByRole("button", { name: "Sposta su gpt-5.5-critic" }));
 
         expect(within(critic).getByText("Manca la chiave di OpenRouter.")).toBeInTheDocument();
-        await waitFor(() =>
+        // The OpenRouter field suggests OpenRouter's models, in the app's own list.
+        const openrouter = within(critic).getByLabelText("Modello 2 di Critic · supervisore");
+        expect(openrouter).toHaveValue("anthropic/claude-sonnet-5.5");
+        await waitFor(() => {
+            fireEvent.keyDown(openrouter, { key: "Escape" });
+            fireEvent.keyDown(openrouter, { key: "ArrowDown" });
+            const list = screen.getByRole("listbox", { name: "Modello 2 di Critic · supervisore" });
             expect(
-                document.querySelector(
-                    '#models-openrouter option[value="anthropic/claude-sonnet-5.5"]'
-                )
-            ).not.toBeNull()
-        );
+                within(list).getByRole("option", { name: /anthropic\/claude-sonnet-5\.5/ })
+            ).toBeInTheDocument();
+        });
+        fireEvent.keyDown(openrouter, { key: "Escape" });
 
         fireEvent.click(screen.getByRole("button", { name: "Salva i modelli" }));
         expect(onSave).toHaveBeenCalledWith({

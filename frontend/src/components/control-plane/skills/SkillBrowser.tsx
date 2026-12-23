@@ -29,6 +29,7 @@ import type { Schemas } from "@/lib/api/types";
 import { useText } from "@/lib/i18n";
 import { errorMessage } from "@/lib/errors";
 import { useDeferredLoad } from "@/lib/useDeferredLoad";
+import Select from "@/components/ui/Select";
 
 type Source = Schemas["HubSource"];
 type Detail = Schemas["HubPluginDetail"];
@@ -161,7 +162,7 @@ export default function SkillBrowser({ onChanged }: { onChanged: () => void }) {
             <div className={styles.filters}>
                 <Field>
                     {t.source}
-                    <select
+                    <Select
                         value={repo}
                         disabled={!hub}
                         onChange={(event) => void load(event.target.value)}
@@ -171,7 +172,7 @@ export default function SkillBrowser({ onChanged }: { onChanged: () => void }) {
                                 {item}
                             </option>
                         ))}
-                    </select>
+                    </Select>
                 </Field>
                 <Field className={styles.grow}>
                     {t.search}

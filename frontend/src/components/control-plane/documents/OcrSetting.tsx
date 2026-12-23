@@ -15,6 +15,7 @@ import { Field } from "@/components/ui/Field";
 import type { DocumentsView } from "@/lib/api/memory";
 import { useSettings } from "@/lib/api/settings";
 import { useLanguage } from "@/lib/i18n";
+import Select from "@/components/ui/Select";
 
 export default function OcrSetting({
     ocr,
@@ -40,14 +41,14 @@ export default function OcrSetting({
         <>
             <Field>
                 {t.ocr}
-                <select
+                <Select
                     value={ocr.enabled ? "on" : "off"}
                     disabled={busy}
                     onChange={(event) => void change(event.target.value)}
                 >
                     <option value="off">{t.ocrOff}</option>
                     <option value="on">{t.ocrOn}</option>
-                </select>
+                </Select>
                 <FieldError errors={errors} name="AEHUB_DOCUMENTS_OCR" />
             </Field>
             <p className={styles.help}>{t.ocrHelp}</p>

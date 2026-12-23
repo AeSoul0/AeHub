@@ -21,6 +21,7 @@ import {
 } from "@/lib/api/home";
 import { useLanguage } from "@/lib/i18n";
 import { FORMAT_LABEL, TYPE_LABEL } from "@/lib/nucleo/home";
+import Select from "@/components/ui/Select";
 
 const EMPTY: DeviceEntry = { id: "", name: "", type: "light", topic: "", format: "zigbee2mqtt" };
 
@@ -62,7 +63,7 @@ export default function DeviceForm({
                 </Field>
                 <Field>
                     {t.type}
-                    <select
+                    <Select
                         value={form.type}
                         onChange={(event) => {
                             const type = event.target.value as DeviceType;
@@ -75,11 +76,11 @@ export default function DeviceForm({
                                 {TYPE_LABEL[lang][type]}
                             </option>
                         ))}
-                    </select>
+                    </Select>
                 </Field>
                 <Field>
                     {t.format}
-                    <select
+                    <Select
                         value={form.format}
                         disabled={form.type === "lock"}
                         onChange={(event) => set({ format: event.target.value as DeviceFormat })}
@@ -89,7 +90,7 @@ export default function DeviceForm({
                                 {FORMAT_LABEL[format]}
                             </option>
                         ))}
-                    </select>
+                    </Select>
                 </Field>
             </div>
             <Field>
