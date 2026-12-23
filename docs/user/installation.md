@@ -4,7 +4,7 @@ Pick one way. Every backend variable is in [configuration.md](configuration.md).
 
 | Way | For |
 |---|---|
-| [Desktop app](#desktop-app-windows-and-fedora) | Everyday use. One installer; no Docker |
+| [Desktop app](#desktop-app-windows-fedora-ubuntu) | Everyday use. One installer; no Docker |
 | [Docker Compose](#docker-compose) | Everyday use on a PC that already runs Docker |
 | [GitHub Codespaces](#github-codespaces) | Trying ÆHub in the browser, with nothing installed |
 | [From source](#from-source-development) | Development |
@@ -13,7 +13,7 @@ Each way needs a key for at least one model provider (OpenAI, OpenRouter, Groq, 
 
 ## Desktop app (Windows, Fedora, Ubuntu)
 
-Download the installer from the [latest release](https://github.com/AeSoul0/-Hub/releases/latest).
+Download the installer from the [latest release](https://github.com/AeSoul0/AeHub/releases/latest).
 
 - **Windows (x64):** run `AEHub_<version>_x64-setup.exe`. It installs for your user only and brings its own Python and PostgreSQL. SmartScreen may warn you when a build has no Authenticode signature.
 - **Fedora 43 and later (x86-64):** run `sudo dnf install ./AEHub-*.rpm`. DNF also installs Python 3.12 and PostgreSQL 16 with pgvector. Then open **ÆHub** from the apps menu.
@@ -26,7 +26,7 @@ To check a download by hand: `sha256sum --check --ignore-missing SHA256SUMS-linu
 **First start.** The app opens already signed in, on the **first run**: language and a model key, folders, voice. Prices, budget and the models of each role start from their defaults; you can change them later in **Settings**.
 
 **Where things are.**
-- The keys are in the system keyring: Windows Credential Manager, or the Secret Service on Fedora.
+- The keys are in the system keyring: Windows Credential Manager, or the Secret Service on Fedora and Ubuntu.
 - The data is in `%LOCALAPPDATA%\AEHub` on Windows, and in `~/.local/share/aehub-desktop` on Fedora and Ubuntu.
 - The app starts its own database and engine, and stops them when you close the window.
 
@@ -45,8 +45,8 @@ To check a download by hand: `sha256sum --check --ignore-missing SHA256SUMS-linu
 You need Docker (Docker Desktop on Windows), Python 3 and Git. Docker builds ÆHub from its source code, so this way starts from a copy of the repository.
 
 ```bash
-git clone https://github.com/AeSoul0/-Hub.git
-cd -Hub
+git clone https://github.com/AeSoul0/AeHub.git
+cd AeHub
 python scripts/aehub.py setup    # the keys, into the OS keyring; the working folder
 python scripts/aehub.py up       # starts ÆHub
 ```

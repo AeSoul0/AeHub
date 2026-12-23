@@ -126,6 +126,20 @@ def test_windows_line_ends_read_as_newlines(folders):
     assert run(files_skill.read_file(str(note))) == "Prima riga.\nSeconda riga.\n"
 
 
+def test_content_search_limits_hits_per_file_and_across_files(folders, monkeypatch):
+    monkeypatch.setattr(files_skill, "MAX_HITS_PER_FILE", 2)
+    monkeypatch.setattr(files_skill, "MAX_SEARCH_HITS", 3)
+    for name in ("a.txt", "b.txt"):
+        (folders.work / name).write_text("word one\nword two\nword three", encoding="utf-8")
+    lines = run(files_skill.search_in_files("word", str(folders.work))).splitlines()
+    assert lines == [
+        f"{folders.work / 'a.txt'}:L1: word one",
+        f"{folders.work / 'a.txt'}:L2: word two",
+        f"{folders.work / 'b.txt'}:L1: word one",
+        "(first 3 matches)",
+    ]
+
+
 def test_search_inside_text_files_and_pdfs(folders):
     """N4: the lines that contain a text, in text files and PDF pages, with where they are."""
     from tests.agent_engine.test_documents import _pdf

@@ -75,9 +75,16 @@ flowchart TD
     O --> L{Limits reached?}
     L -- no --> W
     L -- yes --> X[Run stopped, says why]
-    P -- "no: final answer" --> C{Critic}
-    C -- "RETRY + feedback" --> W
-    C -- ACCEPT --> A[Answer: written, and spoken when the voice is on]
+    P -- "no" --> Q{Review required?}
+    Q -- no --> A[Deliver answer]
+    Q -- yes --> C{Critic}
+    C -- "RETRY with attempts left" --> W
+    C -- ACCEPT --> A
+    C -- FAIL --> X
+    C -- "Unavailable after two calls or final RETRY" --> R{Trusted and read-only?}
+    R -- no --> X
+    R -- yes --> U[Deliver with a warning and skip memory indexing]
+    U --> K
     A --> K{Peak context fill ≥ 60%?}
     K -- yes --> Z[Session compacted after the task]
 ```
@@ -89,8 +96,15 @@ flowchart TD
    proposals.
 3. Each proposal goes through the Tool Gateway; its observation is stored
    with the run before the next turn.
-4. When the worker gives a final answer, the Critic checks it. A rejection
-   sends targeted feedback back to the worker, up to the run's attempts.
+4. The Critic checks the answer unless the run is a read-only diagnosis or
+   qualifies for the simple-answer shortcut (`AEHUB_CRITIC_SIMPLE=skip`).
+   RETRY sends feedback to the worker while attempts remain. FAIL ends the run.
+   A provider or response-format error gets one more Critic call.
+   Under [ADR-118](../adr/ADR-118-A-Critic-that-fails-less.md), only a trusted,
+   read-only run can complete after an unavailable check or a final RETRY.
+   The runtime records `metadata.unverified`, flags `checker.accepted` with
+   `details.unverified` and skips long-term indexing. The warning appears in
+   both versions of the answer and stays outside any voice summary rewrite.
 5. Limits stop the run: cost (per run and monthly), active time, failed tool
    calls, subagents and modified files (`control.RunLimits`), and the stop
    buttons of the Nucleo and of the Runs page.

@@ -270,7 +270,11 @@ class CriticMixin(RuntimeHost):
         from app.core.interface import interface_language
 
         full, spoken, more = spoken_answer(accepted, interface_language())
-        full += note or ""
+        # Both versions carry the same notice. Only the answer itself can
+        # make the run history longer than the spoken version.
+        notice = note or ""
+        full += notice
+        spoken += notice
         loop.worker_context["spoken"] = spoken
 
         slot = current_slot()
@@ -279,6 +283,7 @@ class CriticMixin(RuntimeHost):
             slot.spoken = spoken
             slot.more = more
             slot.full = full
+            slot.notice = notice
             slot.by_rule = spoken_by_rule(accepted)
 
         return full
@@ -331,5 +336,7 @@ def _unverified_note(loop: _RunLoop, decision: CheckerDecision, max_attempts: in
         return f"\n\n_{words['unavailable']}_"
     if decision.status == CheckerDecisionEnum.RETRY and loop.current_attempt >= max_attempts:
         reason = (decision.retry_instruction or "").strip() or ", ".join(issue.code for issue in decision.issues)
-        return f"\n\n_{words['retry'].format(reason=reason[:VERDICT_CHARS])}_"
+        # The Critic's feedback becomes user-visible after the answer was filtered.
+        reason = OutputGuardrail.validate(reason)[:VERDICT_CHARS]
+        return f"\n\n_{words['retry'].format(reason=reason)}_"
     return None

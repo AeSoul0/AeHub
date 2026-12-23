@@ -494,7 +494,11 @@ async def _finish(text: str, run_id: Optional[str], draft: Any, slot: Any = None
         # the fast worker rewrites it, not as its first sentence.
         from app.agent_engine.reply.voice_version import voice_version
 
-        spoken = await voice_version(slot.full, interface_language()) or spoken
+        # The notice belongs to the verdict. The model may shorten only
+        # the answer, and the fallback already carries the same notice.
+        summary = await voice_version(slot.full.removesuffix(slot.notice), interface_language())
+        if summary:
+            spoken = summary + slot.notice
 
     clean_response = clean_text_for_speech(spoken)
 

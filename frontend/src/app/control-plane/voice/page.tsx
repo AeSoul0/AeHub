@@ -8,13 +8,13 @@
  *
  * Reads GET /api/voice and the "voice" group of GET /api/settings; saves
  * through PUT /api/settings (applied to the next sentence, no restart). The
- * ElevenLabs and SpaceXAI keys go to the OS keyring (PUT /api/desktop/secrets) and is
+ * ElevenLabs and SpaceXAI keys go to the OS keyring (PUT /api/desktop/secrets).
  *
  * Z2: each section is its own component in components/control-plane/voice/.
  */
 "use client";
 
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useMemo, useState } from "react";
 
 import styles from "@/components/control-plane/control.module.css";
 import { useKeyStore } from "@/components/control-plane/DesktopKeys";
@@ -28,7 +28,7 @@ import { message, TEXT } from "@/components/control-plane/voice/voiceText";
 import Button from "@/components/ui/Button";
 import { LoadError } from "@/components/ui/LoadState";
 import { getJson } from "@/lib/api/client";
-import { useSettings } from "@/lib/api/settings";
+import { useSettings, useSettingsForm } from "@/lib/api/settings";
 import { useLanguage } from "@/lib/i18n";
 import { issueText } from "@/lib/nucleo/models";
 import {
@@ -50,12 +50,12 @@ export default function VoicePage() {
     const [status, setStatus] = useState<VoiceStatus | null>(null);
     // Why the state of the voice could not be read: said, never hidden.
     const [statusError, setStatusError] = useState<string | null>(null);
-    const [form, setForm] = useState<VoiceForm | null>(null);
     const [errors, setErrors] = useState<Record<string, string>>({});
     const [note, setNote] = useState<string | null>(null);
     const [busy, setBusy] = useState(false);
 
     const saved = useMemo(() => (view ? voiceForm(view.settings) : null), [view]);
+    const [form, setForm] = useSettingsForm(saved);
     const changes = useMemo(() => (saved && form ? voiceChanges(saved, form) : {}), [saved, form]);
     const dirty = Object.keys(changes).length > 0;
 
@@ -70,14 +70,6 @@ export default function VoicePage() {
     }, []);
 
     useDeferredLoad(refreshStatus);
-
-    // The form starts from the saved values, and again after each save.
-    useEffect(() => {
-        if (saved) {
-            const reset = setTimeout(() => setForm(saved), 0);
-            return () => clearTimeout(reset);
-        }
-    }, [saved]);
 
     const set = (name: keyof VoiceForm, value: string) => {
         setForm((current) => (current ? { ...current, [name]: value } : current));

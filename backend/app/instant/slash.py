@@ -89,7 +89,7 @@ def _answer(text: str, tool: str, started: float, success: bool = False) -> Dict
     }
 
 
-def _wrong_words(parsed: Parsed, command: Slash, language: str) -> str:
+def _wrong_words(command: Slash, language: str) -> str:
     replies = REPLIES[language]
     name = command.name(language)
     if command.args == "none":
@@ -145,9 +145,55 @@ def _help(language: str) -> str:
     return REPLIES[language]["help"].format(names=names, model=model)
 
 
-async def run(
-    parsed: Parsed, principal: Any, session_id: str, input_channel: str = "text"
-) -> Tuple[Optional[Dict[str, Any]], Optional[str]]:
+CommandResult = Tuple[Optional[Dict[str, Any]], Optional[str]]
+
+
+def _interface_or_model(parsed: Parsed, command: Slash, language: str, started: float) -> CommandResult:
+    """Only model commands with valid arguments may produce a prompt here."""
+    if command.kind == "interface":
+        if command.id == "help":
+            return _answer(_help(language), "slash_help", started, success=True), None
+        message = REPLIES[language]["app_only"].format(name=parsed.name)
+        return _answer(message, "slash_interface", started), None
+
+    prompt = model_prompt(parsed, language)
+    if prompt is None:
+        return _answer(_wrong_words(command, language), "slash_usage", started), None
+    return None, prompt
+
+
+def _unmatched(parsed: Parsed, command: Slash, language: str, started: float) -> Dict[str, Any]:
+    """Explain an unmatched explicit command without falling back to a model."""
+    replies = REPLIES[language]
+    if command.id == "open":
+        return _answer(replies["not_found"].format(args=parsed.args), "slash_not_found", started)
+    if command.id == "close":
+        return _answer(replies["not_open"].format(args=parsed.args), "slash_not_open", started)
+    if command.id in ("timer", "remind"):
+        return _answer(_wrong_words(command, language), "slash_usage", started)
+    return _answer(replies["not_instant"].format(name=parsed.name), "slash_not_instant", started)
+
+
+async def _app_command(parsed: Parsed, command: Slash, language: str, started: float) -> Optional[CommandResult]:
+    """Handle app listing and forced closure. A normal close continues to the instant runner."""
+    from app.instant.apps import in_container
+
+    if in_container():
+        message = REPLIES[language]["computer"].format(name=parsed.name)
+        return _answer(message, "slash_computer", started), None
+    if command.id == "apps":
+        return _answer(await _apps(parsed.args, language), "slash_apps", started, success=True), None
+
+    words = parsed.args.split()
+    if words[:1] != ["-f"]:
+        return None
+    # A forced close can lose unsaved work. The engine asks for approval.
+    if not words[1:]:
+        return _answer(_wrong_words(command, language), "slash_usage", started), None
+    return None, _FORCE_CLOSE[language].format(app=" ".join(words[1:]))
+
+
+async def run(parsed: Parsed, principal: Any, session_id: str, input_channel: str = "text") -> CommandResult:
     """
     (answer, None) when the command is done or refused here, with no model;
     (None, prompt) when it is a model command: the prompt goes to the engine.
@@ -163,52 +209,27 @@ async def run(
     if command is None:
         return _answer(replies["unknown"].format(name=parsed.name), "slash_unknown", started), None
 
-    if command.kind == "interface":
-        if command.id == "help":
-            return _answer(_help(language), "slash_help", started, success=True), None
-        return _answer(replies["app_only"].format(name=parsed.name), "slash_interface", started), None
-
-    if command.kind == "model":
-        prompt = model_prompt(parsed, language)
-        if prompt is None:
-            return _answer(_wrong_words(parsed, command, language), "slash_usage", started), None
-        return None, prompt
+    if command.kind in {"interface", "model"}:
+        return _interface_or_model(parsed, command, language, started)
 
     if command.id == "stop":
         if parsed.args:
-            return _answer(_wrong_words(parsed, command, language), "slash_usage", started), None
+            return _answer(_wrong_words(command, language), "slash_usage", started), None
         return _stop(principal, session_id, language, started), None
 
-    if command.id == "close" and command.where == "computer" and in_container():
-        return _answer(replies["computer"].format(name=parsed.name), "slash_computer", started), None
-    words = parsed.args.split()
-    if command.id == "close" and words[:1] == ["-f"]:
-        # Killing loses unsaved work: HIGH risk, so the engine's run asks with the approval card.
-        if not words[1:]:
-            return _answer(_wrong_words(parsed, command, language), "slash_usage", started), None
-        return None, _FORCE_CLOSE[language].format(app=" ".join(words[1:]))
-
-    if command.id == "apps":
-        if in_container():
-            return _answer(replies["computer"].format(name=parsed.name), "slash_computer", started), None
-        return _answer(await _apps(parsed.args, language), "slash_apps", started, success=True), None
+    if command.id in {"apps", "close"}:
+        result = await _app_command(parsed, command, language, started)
+        if result is not None:
+            return result
 
     said = sentence(parsed, language)
     if said is None:
-        return _answer(_wrong_words(parsed, command, language), "slash_usage", started), None
+        return _answer(_wrong_words(command, language), "slash_usage", started), None
     if command.where == "computer" and in_container():
         return _answer(replies["computer"].format(name=parsed.name), "slash_computer", started), None
 
     done = await try_instant(said, principal, session_id, input_channel, explicit=True)
-    if done is not None:
-        return done, None
-    if command.id == "open":
-        return _answer(replies["not_found"].format(args=parsed.args), "slash_not_found", started), None
-    if command.id == "close":
-        return _answer(replies["not_open"].format(args=parsed.args), "slash_not_open", started), None
-    if command.id in ("timer", "remind"):
-        return _answer(_wrong_words(parsed, command, language), "slash_usage", started), None
-    return _answer(replies["not_instant"].format(name=parsed.name), "slash_not_instant", started), None
+    return done if done is not None else _unmatched(parsed, command, language, started), None
 
 
 __all__ = ["COMMANDS", "REPLIES", "USAGE", "Parsed", "Slash", "model_prompt", "parse", "run", "sentence"]

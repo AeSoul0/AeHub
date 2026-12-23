@@ -83,6 +83,7 @@ def clean(monkeypatch):
         ("AEHUB_LOCAL_BASE_URL", "http://host/a b"),
         ("AEHUB_APPROVAL_TTL_SECONDS", "5"),
         ("AEHUB_APPROVAL_TTL_SECONDS", "100000"),
+        ("AEHUB_APPROVAL_TTL_SECONDS", "9" * 400),
         ("AEHUB_BREAKER_THRESHOLD", "0"),
         ("AEHUB_BREAKER_COOLDOWN_SECONDS", "0"),
         ("AEHUB_CONTEXT_BUDGET", "500"),

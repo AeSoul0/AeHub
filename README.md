@@ -29,8 +29,11 @@ flowchart LR
     T -- "result, compacted,<br/>marked untrusted" --> E
     T -- "instant: done" --> N
     E -- "answer" --> C{Critic:<br/>another model}
-    C -- "rejected, with feedback:<br/>a new attempt" --> E
-    C -- "accepted<br/>(simple answers skip it)" --> N
+    C -- "retry with feedback<br/>if attempts remain" --> E
+    E -- "eligible simple answer" --> N
+    C -- "accepted" --> N
+    C -- "low risk, verification incomplete" --> U[Answer with a warning] --> N
+    C -- "FAIL or unsafe to deliver" --> X[Run stops]
 ```
 
 ### 💬 Talk to it
@@ -76,7 +79,7 @@ flowchart LR
 - **On your phone or laptop.** Add a device in SYSTEM: it gets its own key, which you can revoke at any time.
 - **From another computer**, through an encrypted tunnel ([how](docs/user/installation.md#open-your-docker-installation-from-another-computer-with-tailcat)).
 - **Reminders that don't get lost.** Timers, reminders and questions wait for each device, even after a restart.
-- **Updates by themselves.** The Windows and Fedora apps check for a new version at start and install it after your yes.
+- **Updates by themselves.** The Windows, Fedora and Ubuntu apps check for a new version at start and install it after your yes.
 
 ### ♿ For everyone
 
@@ -102,12 +105,13 @@ The engine is described in [`docs/architecture/AEHUB_ENGINE_V1.md`](docs/archite
 
 # Installation
 
-Download the installer for your system from the [latest release](https://github.com/AeSoul0/-Hub/releases/latest):
+Download the installer for your system from the [latest release](https://github.com/AeSoul0/AeHub/releases/latest):
 
 | System | File |
 |---|---|
 | Windows (x64) | `AEHub_<version>_x64-setup.exe`: run it |
 | Fedora 43 and later (x86-64) | `AEHub-<version>-1.x86_64.rpm`: `sudo dnf install ./AEHub-*.rpm` |
+| Ubuntu 24.04 LTS and Linux Mint 22 (x86-64) | `sudo apt install ./AEHub_*_amd64.deb` |
 
 After the install, open ÆHub: the first start takes you through the **first run** (language, a model key, folders and voice). You need a key for at least one model provider, or a local server such as Ollama.
 

@@ -10,7 +10,7 @@ The routes need the session cookie that `POST /api/auth/login` sets; `GET /healt
 - [auth](#auth) (4)
 - [conversations](#conversations) (6)
 - [desktop](#desktop) (2)
-- [device access](#device access) (3)
+- [device access](#device-access) (3)
 - [documents](#documents) (9)
 - [google](#google) (4)
 - [home](#home) (5)
