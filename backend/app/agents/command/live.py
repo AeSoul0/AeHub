@@ -86,14 +86,29 @@ def _clock_out(timing: CommandTiming, work: "asyncio.Future[dict[str, Any]]") ->
 
 async def _publish_reply(args: tuple[Any, ...], kwargs: dict[str, Any], reply: dict[str, Any]) -> None:
     """The answer of a live command on the workspace channel, without the audio: the Nucleo speaks it."""
-    if not reply.get("written"):
-        reply["speak"] = "sentences"
+    mark_written_or_spoken(reply)
     await _publish_outcome(
         args,
         kwargs,
         "answer.final",
         {"reply": {key: value for key, value in reply.items() if key not in ("audio_base64", "audio_mime")}},
     )
+
+
+def mark_written_or_spoken(reply: dict[str, Any]) -> None:
+    """
+    How the Nucleo shows a reply. Voice off (ADR-087): every reply is written,
+    also the short ones that do not come from the engine (the question of a
+    run waiting on an approval, "Fatto" after a "sì", an instant command, the
+    offer of the agents), so the Nucleo never reads them aloud. Voice on: a
+    reply not already written is said sentence by sentence.
+    """
+    from app.agent_engine.reply.spoken import reply_by_voice
+
+    if not reply_by_voice():
+        reply["written"] = True
+    elif not reply.get("written"):
+        reply["speak"] = "sentences"
 
 
 async def _finish_later(work: "asyncio.Future[dict[str, Any]]", args: tuple[Any, ...], kwargs: dict[str, Any]) -> None:
