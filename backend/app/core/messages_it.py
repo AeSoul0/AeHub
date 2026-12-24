@@ -129,6 +129,9 @@ ITALIAN: Dict[str, str] = {
     "The command was cancelled.": "Il comando è stato annullato.",
     "Resume failed: {exc}": "La ripresa della run non è riuscita: {exc}",
     "No such conversation.": "Conversazione non trovata.",
+    "A command is still running in this conversation: stop it or wait for it to end.": (
+        "In questa conversazione c'è ancora un comando in corso: fermalo o aspetta che finisca."
+    ),
     "{model} is not a wake word model in use.": "{model} non è un modello di parola d'attivazione in uso.",
     "The wake word model could not be downloaded: {exc}": (
         "Non è stato possibile scaricare il modello della parola d'attivazione: {exc}"

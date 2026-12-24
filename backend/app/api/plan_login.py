@@ -22,7 +22,7 @@ from app.api.callback_url import LOOPBACK_HOSTS as LOOPBACK_HOSTS
 from app.api.guards import require_admin
 from app.api.shapes import Shape
 from app.core.security import Principal
-from app.llm_config import provider_limits, vibe, vibe_auth
+from app.llm_config import plan_switch, provider_limits, vibe, vibe_auth
 from app.llm_config.cli import stop_process
 
 # Linux terminals, in order, with the flag that runs a program in them.
@@ -75,6 +75,8 @@ class PlanLimit(Shape):
 
 class PlanStatus[Check: Shape, Window, Limit: PlanLimit](Shape):
     check: Check
+    # Disconnected in ÆHub only: the program may still be signed in.
+    disconnected: bool
     windows: List[Window]
     windows_at: Optional[float]
     limit: Optional[Limit]
@@ -83,7 +85,13 @@ class PlanStatus[Check: Shape, Window, Limit: PlanLimit](Shape):
     login_command: str
 
 
+class PlanDisconnected(Shape):
+    disconnected: bool
+
+
 class CliPlan(Protocol):
+    PROVIDER: str
+
     def cli_path(self) -> Optional[str]: ...
     def login_command(self) -> str: ...
     def environment(self) -> Dict[str, str]: ...
@@ -94,7 +102,34 @@ class CliPlan(Protocol):
 
 async def plan_status(plan: CliPlan, refresh: bool) -> Dict[str, Any]:
     check = await plan.check(refresh=refresh)
-    return {**plan.status(), "check": check, "login_command": plan.login_command()}
+    return {
+        **plan.status(),
+        "check": check,
+        "disconnected": plan_switch.disconnected(plan.PROVIDER),
+        "login_command": plan.login_command(),
+    }
+
+
+def _plan_in_use(check: Dict[str, Any]) -> bool:
+    return bool(check.get("plan", check.get("signed_in")))
+
+
+async def disconnect(principal: Principal, plan: CliPlan, *, forbidden: str, logger: logging.Logger) -> Dict[str, Any]:
+    """
+    Stop using the plan in ÆHub, as Disconnect does for the ChatGPT plan.
+    The program keeps its own sign-in: the owner may use it elsewhere.
+    """
+    from app.api.connection_audit import audit_connection
+
+    require_admin(principal, forbidden)
+    changed = await asyncio.to_thread(plan_switch.set_disconnected, plan.PROVIDER, True, principal.id)
+    provider_limits.invalidate()
+    if changed:
+        logger.info("%s disconnected in ÆHub", plan.PROVIDER)
+        await asyncio.to_thread(
+            audit_connection, principal.id, principal.workspace_id, f"{plan.PROVIDER}.disconnect", {}
+        )
+    return {"disconnected": True}
 
 
 _pending: dict[str, asyncio.Task[bool]] = {}
@@ -144,6 +179,13 @@ async def sign_in(
     if path is None:
         raise HTTPException(status_code=404, detail=missing)
     command = plan.login_command()
+    if plan_switch.disconnected(plan.PROVIDER):
+        # Continue after Disconnect: use the plan again. If the program is
+        # still signed in, there is nothing to open.
+        await asyncio.to_thread(plan_switch.set_disconnected, plan.PROVIDER, False, principal.id)
+        provider_limits.invalidate()
+        if _plan_in_use(await plan.check(refresh=True)):
+            return {"opened": False, "command": ""}
     fallback = {"opened": False, "command": command}
     if (request.url.hostname or "").lower() not in LOOPBACK_HOSTS:
         return fallback

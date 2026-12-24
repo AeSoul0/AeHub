@@ -87,6 +87,10 @@ MANAGEMENT = {
     # N6: the Nucleo's past conversations (the caller's own runs), read only.
     ("GET", "/api/conversations"),
     ("GET", "/api/conversations/{conversation_id}"),
+    # Deleting the chat history: one conversation or all of the caller's own
+    # (their runs, episodes and drafts). No tool runs, no model is reached.
+    ("DELETE", "/api/conversations"),
+    ("DELETE", "/api/conversations/{conversation_id}"),
     # N4 (ADR-046): the owner's Google account. Connecting runs no tool: the
     # agents reach Calendar and Gmail through the google skill and the Gateway.
     ("GET", "/api/google"),
@@ -113,11 +117,16 @@ MANAGEMENT = {
     # The Claude plan (ADR-100): Claude Code's state; a terminal with its own sign-in.
     ("GET", "/api/models/claude-code"),
     ("POST", "/api/models/claude-code/login"),
+    # Disconnect in ÆHub only (ADR-121): a mark in the settings table, audited;
+    # the program keeps its sign-in and nothing runs.
+    ("DELETE", "/api/models/claude-code"),
     # The Mistral plan through Vibe (ADR-101): Vibe's state; a terminal with its own sign-in.
     ("GET", "/api/models/vibe"),
     ("POST", "/api/models/vibe/login"),
+    ("DELETE", "/api/models/vibe"),
     ("GET", "/api/models/gemini-plan"),
     ("POST", "/api/models/gemini-plan/login"),
+    ("DELETE", "/api/models/gemini-plan"),
     ("GET", "/auth/callback"),
     # M14: the desktop app's launch token and provider keys into the keyring.
     ("GET", "/desktop/launch/{token}"),

@@ -1,0 +1,78 @@
+/*
+ * @file frontend/src/components/control-plane/planLimits.module.css
+ * @description A plan's usage windows on its card: one panel, a row each with
+ * its name, the share used, a thin bar and the time left to the reset.
+ */
+.limits {
+    display: grid;
+    gap: 10px;
+    min-width: 0;
+    margin-top: 6px;
+}
+.head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 4px 12px;
+}
+.windows {
+    display: grid;
+    gap: 14px;
+    padding: 14px 16px;
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    background: rgba(143, 184, 255, 0.04);
+}
+.window {
+    --level: var(--ice);
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: baseline;
+    gap: 6px 12px;
+}
+.window[data-level="warn"] {
+    --level: var(--amber);
+}
+.window[data-level="high"] {
+    --level: var(--danger);
+}
+.name {
+    color: var(--ink);
+    font-size: 13px;
+}
+.used {
+    color: var(--level);
+    font-family: var(--font-code);
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+}
+.meter {
+    grid-column: 1 / -1;
+    appearance: none;
+    display: block;
+    width: 100%;
+    height: 6px;
+    border: 0;
+    border-radius: 6px;
+    overflow: hidden;
+    background: var(--faint);
+}
+.meter::-webkit-progress-bar {
+    background: var(--faint);
+}
+.meter::-webkit-progress-value {
+    border-radius: 6px;
+    background: var(--level);
+}
+.meter::-moz-progress-bar {
+    border-radius: 6px;
+    background: var(--level);
+}
+.resets {
+    color: var(--dim);
+    font-size: 11px;
+}
+.window .resets {
+    grid-column: 1 / -1;
+}

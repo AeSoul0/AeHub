@@ -88,8 +88,11 @@ class ConfigIssue:
 
 
 def load_settings(db: DBSession) -> None:
+    from app.llm_config import plan_switch
+
     rows = db.query(AppSetting).all()
     replace_stored({row.key: row.value for row in rows})
+    plan_switch.load({row.key: row.value for row in rows})
 
 
 def save_settings(
@@ -445,7 +448,11 @@ def provider_view() -> Dict[str, Dict[str, object]]:
     Whether each provider can be called: its key (never the value) and, for
     the local one, the server address.
     """
-    from app.llm_config import chatgpt_plan, claude_code, gemini_plan, vibe
+    from app.llm_config import chatgpt_plan, claude_code, gemini_plan, plan_switch, vibe
+
+    def plan(provider: str, connected: bool) -> Dict[str, object]:
+        # Disconnected in ÆHub: the program stays signed in, the roles skip it.
+        return {"key": connected and not plan_switch.disconnected(provider), "needs_key": False}
 
     return {
         **{provider: {"key": _env_set(variable), "needs_key": True} for provider, variable in PROVIDER_KEYS.items()},
@@ -457,11 +464,11 @@ def provider_view() -> Dict[str, Dict[str, object]]:
         # The ChatGPT plan: signed in from SETTINGS, no key (ADR-092).
         "chatgpt": {"key": chatgpt_plan.signed_in(), "needs_key": False},
         # The Claude plan: Claude Code signed in by the owner, no key (ADR-100).
-        "claude_code": {"key": _connected(claude_code.cached_status(), "plan"), "needs_key": False},
+        "claude_code": plan("claude_code", _connected(claude_code.cached_status(), "plan")),
         # The Mistral plan: Vibe with a key of this computer, no key here (ADR-101).
-        "vibe": {"key": _connected(vibe.cached_status()), "needs_key": False},
+        "vibe": plan("vibe", _connected(vibe.cached_status())),
         # The Gemini plan: Antigravity signed in by the owner, no key here (ADR-102).
-        "gemini_plan": {"key": _connected(gemini_plan.cached_status()), "needs_key": False},
+        "gemini_plan": plan("gemini_plan", _connected(gemini_plan.cached_status())),
     }
 
 

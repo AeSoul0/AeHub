@@ -345,6 +345,10 @@ jobs:
           pytest ../tests/desktop/test_desktop_release_notes_current.py -v -rs --import-mode=importlib
           # The Claude plan through Claude Code, and Mistral, as model providers (ADR-100).
           pytest ../tests/desktop/test_desktop_claude_code.py -v -rs --import-mode=importlib
+          # AI subscriptions: plan cards of one size, Disconnect in ÆHub only, key labels that fit.
+          pytest ../tests/desktop/test_desktop_plan_cards.py -v -rs --import-mode=importlib
+          # The Claude and ChatGPT plans' five-hour and weekly windows between runs (ADR-120).
+          pytest ../tests/desktop/test_desktop_plan_limits.py -v -rs --import-mode=importlib
           # The Connections card: plain Connect buttons, https only (roadmap point 9).
           pytest ../tests/desktop/test_desktop_mcp_page.py -v -rs --import-mode=importlib
           # Browse, install and uninstall skills and plugins (roadmap point 10).
@@ -353,6 +357,8 @@ jobs:
           pytest ../tests/desktop/test_desktop_piper_voices.py -v -rs --import-mode=importlib
           # The files the model makes, as drafts of their chat (roadmap point 12).
           pytest ../tests/desktop/test_desktop_drafts.py -v -rs --import-mode=importlib
+          # Deleting the chat history: one conversation or all, never while a command runs.
+          pytest ../tests/desktop/test_desktop_history_delete.py -v -rs --import-mode=importlib
           # Slash commands with no model connected (roadmap point 13).
           pytest ../tests/desktop/test_desktop_slash.py -v -rs --import-mode=importlib
           # SETTINGS in everyday words, the technical ones under Advanced (roadmap point 14).

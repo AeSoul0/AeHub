@@ -1,6 +1,10 @@
 /**
  * @file frontend/src/components/control-plane/CliPlanCard.tsx
  * @description Sign-in lifecycle and shared controls for locally installed model providers.
+ *
+ * Disconnect works as on the ChatGPT plan (two clicks): ÆHub stops using the
+ * plan and the roles skip it. The provider's program keeps its own sign-in,
+ * which the owner may use in other apps; Continue uses the plan again.
  */
 "use client";
 
@@ -8,6 +12,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 
 import styles from "@/components/control-plane/control.module.css";
+import providerStyles from "@/components/control-plane/providers.module.css";
 import Badge from "@/components/ui/Badge";
 import Button from "@/components/ui/Button";
 import Card from "@/components/ui/Card";
@@ -32,6 +37,10 @@ const SHARED = catalog("CliPlanCard.SHARED", {
         copied: "Copied",
         manage: "Manage usage",
         failed: "Not done:",
+        disconnect: "Disconnect",
+        confirm: "Click again to disconnect",
+        disconnected: "Disconnected.",
+        paused: "Disconnected: ÆHub does not use this plan. The program stays signed in on this computer for your other apps.",
     },
     it: {
         recheck: "Ricontrolla",
@@ -40,6 +49,10 @@ const SHARED = catalog("CliPlanCard.SHARED", {
         copied: "Copiato",
         manage: "Gestisci l'uso",
         failed: "Non fatto:",
+        disconnect: "Scollega",
+        confirm: "Clicca di nuovo per scollegare",
+        disconnected: "Scollegato.",
+        paused: "Scollegato: ÆHub non usa questo piano. Il programma resta collegato su questo computer per le altre app.",
     },
 });
 
@@ -62,14 +75,20 @@ interface Props<Status extends PlanStatus> {
     provider: {
         read: (refresh: boolean) => Promise<Status>;
         signIn: () => Promise<Login>;
+        disconnect: () => Promise<{ disconnected: boolean }>;
     };
     text: PlanText;
     onChange?: () => void;
     renderLimits?: (status: Status, manage: ReactNode) => ReactNode;
 }
 
-function isConnected(check: PlanStatus["check"]): boolean | null {
+function isSignedIn(check: PlanStatus["check"]): boolean | null {
     return "plan" in check ? check.plan : check.signed_in;
+}
+
+/** In use by ÆHub: signed in with the plan, and not disconnected here. */
+function isConnected(status: PlanStatus): boolean | null {
+    return !status.disconnected && isSignedIn(status.check);
 }
 
 export default function CliPlanCard<Status extends PlanStatus>({
@@ -85,6 +104,7 @@ export default function CliPlanCard<Status extends PlanStatus>({
     const [command, setCommand] = useState("");
     const [copied, setCopied] = useState(false);
     const [polls, setPolls] = useState(0);
+    const [confirm, setConfirm] = useState(false);
     const wasPlan = useRef<boolean | null | undefined>(undefined);
     const reading = useRef(false);
     const opening = useRef<{ returned: boolean } | null>(null);
@@ -95,7 +115,7 @@ export default function CliPlanCard<Status extends PlanStatus>({
             reading.current = true;
             try {
                 const next = await provider.read(refresh);
-                const connected = isConnected(next.check);
+                const connected = isConnected(next);
                 // Signed in or out since the last look: the roles may offer it now.
                 if (wasPlan.current !== undefined && wasPlan.current !== connected) onChange?.();
                 wasPlan.current = connected;
@@ -144,8 +164,13 @@ export default function CliPlanCard<Status extends PlanStatus>({
             setCommand(done.command);
             setNote(done.opened ? t.opened : "");
             setCopied(false);
-            setPolls(POLL_TRIES);
-            if (opening.current.returned) void load(true);
+            if (!done.opened && !done.command) {
+                // Continue after Disconnect, still signed in: nothing to wait for.
+                await load(true);
+            } else {
+                setPolls(POLL_TRIES);
+                if (opening.current.returned) void load(true);
+            }
         } catch (error) {
             setNote(`${common.failed} ${errorMessage(error)}`);
         } finally {
@@ -160,6 +185,25 @@ export default function CliPlanCard<Status extends PlanStatus>({
         setBusy(false);
     };
 
+    const disconnect = async () => {
+        if (!confirm) {
+            setConfirm(true);
+            return;
+        }
+        setBusy(true);
+        setNote("");
+        try {
+            await provider.disconnect();
+            await load(false);
+            setNote(common.disconnected);
+        } catch (error) {
+            setNote(`${common.failed} ${errorMessage(error)}`);
+        } finally {
+            setConfirm(false);
+            setBusy(false);
+        }
+    };
+
     const copy = async () => {
         try {
             await navigator.clipboard.writeText(command);
@@ -170,7 +214,8 @@ export default function CliPlanCard<Status extends PlanStatus>({
     };
 
     const check = status?.check;
-    const connected = check && isConnected(check);
+    const connected = status && isConnected(status);
+    const paused = Boolean(status?.disconnected && check && isSignedIn(check));
     const manage = status && (
         <Link className={styles.link} href="/control-plane/usage#provider-limits">
             {common.manage}
@@ -200,7 +245,8 @@ export default function CliPlanCard<Status extends PlanStatus>({
                     </a>
                 </p>
             )}
-            {check?.installed && !connected && (
+            {paused && <p className={styles.warn}>{common.paused}</p>}
+            {check?.installed && !connected && !paused && (
                 <p className={styles.warn}>
                     {"auth_method" in check && check.signed_in && check.auth_method && t.otherMethod
                         ? t.otherMethod(check.auth_method)
@@ -234,8 +280,14 @@ export default function CliPlanCard<Status extends PlanStatus>({
                     </div>
                 </div>
             )}
+            {/* Above the buttons, so they stay at the foot of the card. */}
+            {note && (note !== t.opened || polls > 0) && (
+                <p className={styles.help} role="status">
+                    {note}
+                </p>
+            )}
             {status && (
-                <div className={styles.row}>
+                <div className={`${styles.row} ${providerStyles.actions}`}>
                     {check?.installed && !connected && (
                         <Button variant="go" disabled={busy} onClick={() => void signIn()}>
                             {t.signIn}
@@ -244,12 +296,12 @@ export default function CliPlanCard<Status extends PlanStatus>({
                     <Button disabled={busy} onClick={() => void recheck()}>
                         {common.recheck}
                     </Button>
+                    {connected && (
+                        <Button disabled={busy} onClick={() => void disconnect()}>
+                            {confirm ? common.confirm : common.disconnect}
+                        </Button>
+                    )}
                 </div>
-            )}
-            {note && (note !== t.opened || polls > 0) && (
-                <p className={styles.help} role="status">
-                    {note}
-                </p>
             )}
         </Card>
     );

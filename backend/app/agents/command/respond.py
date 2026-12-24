@@ -85,7 +85,7 @@ async def generate_ai_response(
     from app.agent_engine.reply.spoken import replying
 
     with replying(output == "voice"):
-        return await _respond(
+        reply = await _respond(
             user_intent,
             system_prompt,
             ui_context,
@@ -97,6 +97,10 @@ async def generate_ai_response(
             command_id=command_id,
             attachments=attachments,
         )
+    if output == "text":
+        # Written only, whatever answered it: the Nucleo says nothing (ADR-087).
+        reply["written"] = True
+    return reply
 
 
 async def _respond(

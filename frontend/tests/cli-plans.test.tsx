@@ -23,6 +23,7 @@ describe.each([
         usage_page: "https://example.org/usage",
         install_page: "https://example.org/install",
         login_command: command,
+        disconnected: false,
     };
 
     it("links to installation without offering sign-in when the CLI is absent", async () => {
@@ -109,5 +110,60 @@ describe.each([
         );
         expect(onChange).toHaveBeenCalledOnce();
         expect(screen.queryByText(command)).toBeNull();
+    });
+
+    it("disconnects in two clicks, then continues without a new sign-in", async () => {
+        let disconnected = false;
+        const onChange = vi.fn();
+        const remove = vi.fn(() => {
+            disconnected = true;
+            return { body: { disconnected: true } };
+        });
+        const login = vi.fn(() => {
+            disconnected = false;
+            return { body: { opened: false, command: "" } };
+        });
+        stubFetch({
+            [`GET ${path}`]: () => ({
+                body: { ...status, disconnected, check: { installed: true, signed_in: true } },
+            }),
+            [`DELETE ${path}`]: remove,
+            [`POST ${path}/login`]: login,
+        });
+        render(<Card onChange={onChange} />);
+        fireEvent.click(await screen.findByRole("button", { name: "Disconnect" }));
+        // The first click only asks for confirmation, as on the ChatGPT plan.
+        expect(remove).not.toHaveBeenCalled();
+        fireEvent.click(screen.getByRole("button", { name: "Click again to disconnect" }));
+        expect(await screen.findByText(/ÆHub does not use this plan/)).toBeVisible();
+        expect(remove).toHaveBeenCalledOnce();
+        expect(onChange).toHaveBeenCalledOnce();
+        expect(screen.queryByRole("button", { name: "Disconnect" })).toBeNull();
+        expect(screen.queryByRole("link", { name: "Manage usage" })).toBeNull();
+
+        fireEvent.click(screen.getByRole("button", { name: `Continue with ${name}` }));
+        expect(await screen.findByRole("button", { name: "Disconnect" })).toBeVisible();
+        expect(login).toHaveBeenCalledOnce();
+        expect(onChange).toHaveBeenCalledTimes(2);
+        // Nothing to type: the program was still signed in.
+        expect(screen.queryByText(/If the browser does not open/)).toBeNull();
+    });
+
+    it("keeps the plan connected when Disconnect fails", async () => {
+        stubFetch({
+            [`GET ${path}`]: () => ({
+                body: { ...status, check: { installed: true, signed_in: true } },
+            }),
+            [`DELETE ${path}`]: () => ({
+                status: 403,
+                body: { detail: "Only the owner can disconnect the plan." },
+            }),
+        });
+        render(<Card />);
+        fireEvent.click(await screen.findByRole("button", { name: "Disconnect" }));
+        fireEvent.click(screen.getByRole("button", { name: "Click again to disconnect" }));
+        expect(await screen.findByText(/Only the owner can disconnect the plan/)).toBeVisible();
+        expect(screen.getByRole("button", { name: "Disconnect" })).toBeEnabled();
+        expect(screen.getByRole("link", { name: "Manage usage" })).toBeVisible();
     });
 });

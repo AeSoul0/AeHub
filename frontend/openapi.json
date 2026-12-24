@@ -1474,6 +1474,20 @@
         "title": "ClaudeCodeCheck",
         "type": "object"
       },
+      "ClaudeCodeDisconnected": {
+        "additionalProperties": false,
+        "properties": {
+          "disconnected": {
+            "title": "Disconnected",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "disconnected"
+        ],
+        "title": "ClaudeCodeDisconnected",
+        "type": "object"
+      },
       "ClaudeCodeLimit": {
         "additionalProperties": false,
         "properties": {
@@ -1523,6 +1537,10 @@
           "check": {
             "$ref": "#/components/schemas/ClaudeCodeCheck"
           },
+          "disconnected": {
+            "title": "Disconnected",
+            "type": "boolean"
+          },
           "install_page": {
             "title": "Install Page",
             "type": "string"
@@ -1566,6 +1584,7 @@
         },
         "required": [
           "check",
+          "disconnected",
           "windows",
           "windows_at",
           "limit",
@@ -2155,6 +2174,25 @@
           "created_at"
         ],
         "title": "ConversationTurn",
+        "type": "object"
+      },
+      "ConversationsDeleted": {
+        "additionalProperties": false,
+        "properties": {
+          "conversations": {
+            "title": "Conversations",
+            "type": "integer"
+          },
+          "runs": {
+            "title": "Runs",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "conversations",
+          "runs"
+        ],
+        "title": "ConversationsDeleted",
         "type": "object"
       },
       "DatabaseStatus": {
@@ -3166,6 +3204,20 @@
         "title": "GeminiPlanCheck",
         "type": "object"
       },
+      "GeminiPlanDisconnected": {
+        "additionalProperties": false,
+        "properties": {
+          "disconnected": {
+            "title": "Disconnected",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "disconnected"
+        ],
+        "title": "GeminiPlanDisconnected",
+        "type": "object"
+      },
       "GeminiPlanLimit": {
         "additionalProperties": false,
         "properties": {
@@ -3215,6 +3267,10 @@
           "check": {
             "$ref": "#/components/schemas/GeminiPlanCheck"
           },
+          "disconnected": {
+            "title": "Disconnected",
+            "type": "boolean"
+          },
           "install_page": {
             "title": "Install Page",
             "type": "string"
@@ -3258,6 +3314,7 @@
         },
         "required": [
           "check",
+          "disconnected",
           "windows",
           "windows_at",
           "limit",
@@ -9832,6 +9889,20 @@
         "title": "VibeCheck",
         "type": "object"
       },
+      "VibeDisconnected": {
+        "additionalProperties": false,
+        "properties": {
+          "disconnected": {
+            "title": "Disconnected",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "disconnected"
+        ],
+        "title": "VibeDisconnected",
+        "type": "object"
+      },
       "VibeLimit": {
         "additionalProperties": false,
         "properties": {
@@ -9881,6 +9952,10 @@
           "check": {
             "$ref": "#/components/schemas/VibeCheck"
           },
+          "disconnected": {
+            "title": "Disconnected",
+            "type": "boolean"
+          },
           "install_page": {
             "title": "Install Page",
             "type": "string"
@@ -9922,6 +9997,7 @@
         },
         "required": [
           "check",
+          "disconnected",
           "windows",
           "windows_at",
           "limit",
@@ -10369,6 +10445,26 @@
       }
     },
     "/api/conversations": {
+      "delete": {
+        "description": "Delete the whole chat history of the caller: every conversation, its memory of turns and its drafts.",
+        "operationId": "delete_conversations_api_conversations_delete",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConversationsDeleted"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Delete Conversations",
+        "tags": [
+          "conversations"
+        ]
+      },
       "get": {
         "operationId": "list_conversations_api_conversations_get",
         "parameters": [
@@ -10431,6 +10527,47 @@
       }
     },
     "/api/conversations/{conversation_id}": {
+      "delete": {
+        "description": "Delete one conversation: its runs, its memory of turns and its drafts.",
+        "operationId": "delete_conversation_api_conversations__conversation_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "conversation_id",
+            "required": true,
+            "schema": {
+              "title": "Conversation Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConversationsDeleted"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delete Conversation",
+        "tags": [
+          "conversations"
+        ]
+      },
       "get": {
         "operationId": "get_conversation_api_conversations__conversation_id__get",
         "parameters": [
@@ -11916,6 +12053,18 @@
       },
       "get": {
         "operationId": "chatgpt_plan_status_api_models_chatgpt_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "refresh",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Refresh",
+              "type": "boolean"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {
@@ -11926,6 +12075,16 @@
               }
             },
             "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
           }
         },
         "summary": "Chatgpt Plan Status",
@@ -11976,6 +12135,25 @@
       }
     },
     "/api/models/claude-code": {
+      "delete": {
+        "operationId": "claude_code_disconnect_api_models_claude_code_delete",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClaudeCodeDisconnected"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Claude Code Disconnect",
+        "tags": [
+          "settings"
+        ]
+      },
       "get": {
         "operationId": "claude_code_status_api_models_claude_code_get",
         "parameters": [
@@ -12040,6 +12218,25 @@
       }
     },
     "/api/models/gemini-plan": {
+      "delete": {
+        "operationId": "gemini_plan_disconnect_api_models_gemini_plan_delete",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GeminiPlanDisconnected"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Gemini Plan Disconnect",
+        "tags": [
+          "settings"
+        ]
+      },
       "get": {
         "operationId": "gemini_plan_status_api_models_gemini_plan_get",
         "parameters": [
@@ -12104,6 +12301,25 @@
       }
     },
     "/api/models/vibe": {
+      "delete": {
+        "operationId": "vibe_disconnect_api_models_vibe_delete",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VibeDisconnected"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Vibe Disconnect",
+        "tags": [
+          "settings"
+        ]
+      },
       "get": {
         "operationId": "vibe_status_api_models_vibe_get",
         "parameters": [
