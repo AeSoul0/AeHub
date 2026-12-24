@@ -1,7 +1,7 @@
 /**
  * @file frontend/tests/entry.test.tsx
  * @description The two ways in (Z2): the home page asks for the access key
- * before the Nucleo, and /control-plane opens on the setup until it is done,
+ * before the Nucleo, whose code loads only once the session is valid (Z9), and /control-plane opens on the setup until it is done,
  * then on the approval queue.
  */
 import { render, screen, waitFor } from "@testing-library/react";
@@ -11,7 +11,8 @@ import ControlPlaneIndex from "@/app/control-plane/page";
 import Home from "@/app/page";
 import { chooseLanguage } from "@/lib/i18n";
 
-import { stubFetch } from "./helpers";
+import { installEventSource, stubFetch } from "./helpers";
+import { idleRoutes } from "./runFixtures";
 
 const replace = vi.fn();
 vi.mock("next/navigation", () => ({
@@ -33,6 +34,21 @@ describe("the home page", () => {
 
         expect(await screen.findByRole("button", { name: "Entra" })).toBeInTheDocument();
         expect(screen.queryByRole("textbox", { name: "Comando" })).not.toBeInTheDocument();
+    });
+
+    it("loads the Nucleo once the session is valid (its code waits behind the gate, Z9)", async () => {
+        installEventSource();
+        stubFetch({
+            ...idleRoutes(null),
+            "GET /api/auth/verify": () => ({ body: { status: "ok" } }),
+            "GET /api/settings": () => ({ body: { settings: [], roles: {} } }),
+        });
+        render(<Home />);
+
+        expect(
+            await screen.findByRole("textbox", { name: "Comando" }, { timeout: 5_000 })
+        ).toBeInTheDocument();
+        expect(screen.queryByRole("button", { name: "Entra" })).not.toBeInTheDocument();
     });
 });
 

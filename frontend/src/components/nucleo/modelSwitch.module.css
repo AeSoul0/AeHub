@@ -1,0 +1,88 @@
+/*
+ * @file frontend/src/components/nucleo/modelSwitch.module.css
+ * @description The provider logos and the line where the model changed
+ * (roadmap point 6), and the model picker by the command bar.
+ */
+
+.logo {
+    flex: none;
+    width: 12px;
+    height: 12px;
+    color: var(--ink);
+}
+
+/* The switch: a thin rule, the logos and names in the middle, then a rule. */
+.row {
+    list-style: none;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 2px 0;
+    color: var(--dim);
+    font-family: var(--font-code);
+    font-size: 10px;
+    letter-spacing: 0.04em;
+    cursor: default;
+}
+.rule {
+    /* The rules give way first: the models' names stay on one line. */
+    flex: 1 1 0;
+    min-width: 0;
+    height: 1px;
+    background: var(--line);
+}
+.detail {
+    display: inline-flex;
+    flex: 0 1 auto;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 4px 6px;
+    min-width: 0;
+}
+.icon,
+.arrow {
+    flex: none;
+    width: 12px;
+    height: 12px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.8;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+.end {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    min-width: 0;
+    max-width: 100%;
+}
+.name {
+    min-width: 0;
+    color: var(--ink);
+    overflow-wrap: anywhere;
+}
+
+/* The picker by the command bar: under the text field, its logo first. */
+.tools {
+    display: flex;
+    align-items: center;
+    width: min(560px, 100%);
+    /* The voice and microphone buttons (52 px each) and their gaps (14 px). */
+    padding-inline-start: 132px;
+    min-width: 0;
+}
+.pick {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+    max-width: 100%;
+}
+@media (max-width: 480px) {
+    .tools {
+        padding-inline-start: 0;
+        justify-content: center;
+    }
+}

@@ -10,7 +10,17 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import ModelSwitchRow from "@/components/nucleo/ModelSwitchRow";
 import Nucleo from "@/components/nucleo/Nucleo";
+import { BRANDS } from "@/components/nucleo/brandMarks";
+import ProviderLogo from "@/components/nucleo/ProviderLogo";
+import {
+    AUTOMATIC,
+    CHIP,
+    brandOf,
+    plainMarkOf,
+    providerOf,
+} from "@/components/nucleo/providerMarks";
 import { chooseLanguage } from "@/lib/i18n";
 import { forgetNucleo } from "@/lib/nucleo/keep";
 import { chosenModel, modelOptions, saveChosenModel, shortName } from "@/lib/nucleo/modelChoice";
@@ -127,12 +137,19 @@ describe("choosing in the Nucleo", () => {
         expect(asks(fetch)[0].get("model")).toBeNull();
 
         fireEvent.change(picker(), { target: { value: "mistral:mistral-large-latest" } });
-        // In the conversation (and read out once to a screen reader).
+        // In the conversation, one quiet line with the two logos (as in T3 Code);
+        // the whole sentence is its name for a screen reader, and its tooltip.
+        const note = screen.getByRole("note", {
+            name: /Modello cambiato: da Automatico \(per ruolo\) a mistral:mistral-large-latest/,
+        });
+        expect(note).toHaveAccessibleName(/I file allegati ai messaggi precedenti non passano/);
+        expect(note).toHaveAttribute("title", note.getAttribute("aria-label"));
+        expect(note).toHaveTextContent("Automatico (per ruolo)mistral-large-latest");
         expect(
-            screen.getAllByText(
-                /Modello cambiato: da Automatico \(per ruolo\) a mistral:mistral-large-latest/
-            )[0]
-        ).toHaveTextContent(/I file allegati ai messaggi precedenti non passano/);
+            [...note.querySelectorAll("svg[data-provider]")].map((logo) =>
+                logo.getAttribute("data-provider")
+            )
+        ).toEqual(["automatic", "mistral"]);
 
         send("E adesso?");
         await waitFor(() => expect(asks(fetch)).toHaveLength(2));
@@ -151,6 +168,7 @@ describe("choosing in the Nucleo", () => {
         await waitFor(() => expect(screen.getAllByRole("option")).toHaveLength(5));
         fireEvent.change(picker(), { target: { value: "groq:llama" } });
         expect(screen.queryByText(/Modello cambiato/)).toBeNull();
+        expect(screen.queryByRole("note")).toBeNull();
         const kept = Object.keys(window.localStorage).filter((key) =>
             key.startsWith("aehub.model.")
         );
@@ -232,17 +250,69 @@ describe("a past conversation", () => {
         expect(await screen.findByText("quattro: fatto.")).toBeInTheDocument();
 
         // Once, where it changed; a turn without a model (older) changes nothing.
-        expect(
-            screen.getAllByText("Qui il modello è cambiato: da openai:gpt-5.5 a groq:llama.")
-        ).toHaveLength(1);
-        const lines = screen.getAllByText(/fatto\.|Qui il modello/).map((line) => line.textContent);
-        expect(lines.indexOf("Qui il modello è cambiato: da openai:gpt-5.5 a groq:llama.")).toBe(
-            lines.indexOf("due: fatto.") + 1
+        const notes = screen.getAllByRole("note");
+        expect(notes).toHaveLength(1);
+        expect(notes[0]).toHaveAccessibleName(
+            "Qui il modello è cambiato: da openai:gpt-5.5 a groq:llama."
         );
+        expect(notes[0]).toHaveTextContent("gpt-5.5llama");
+        expect(notes[0].previousElementSibling).toHaveTextContent("due: fatto.");
         expect(picker()).toHaveValue("groq:llama");
         send("E il ritorno?");
         await waitFor(() => expect(asks(fetch)).toHaveLength(1));
         expect(asks(fetch)[0].get("model")).toBe("groq:llama");
         expect(asks(fetch)[0].get("conversation")).toBe("trip");
+    });
+});
+
+describe("the providers' logos", () => {
+    it("are each provider's, the plans with their makers', a chip for the rest", () => {
+        expect(brandOf("openai:gpt-5.5")).toBe("openai");
+        expect(brandOf("chatgpt:gpt-5.5")).toBe("openai");
+        expect(brandOf("google:gemini-3")).toBe(brandOf("gemini_plan:gemini-3"));
+        expect(brandOf("mistral:large")).toBe(brandOf("vibe:devstral"));
+        expect(brandOf("claude_code:sonnet")).toBe("claude");
+        expect(BRANDS.claude.color).toBe("#d97757");
+        expect(BRANDS.anthropic.path).not.toBe(BRANDS.claude.path);
+        // A local server, groq, a provider added later: the plain chip.
+        for (const entry of ["local:llama", "groq:llama", "someday:model"]) {
+            expect(brandOf(entry)).toBeNull();
+            expect(plainMarkOf(entry)).toBe(CHIP);
+        }
+        // Written by hand: the provider in capitals, or without a model.
+        expect(brandOf("OpenAI:gpt-5.5")).toBe("openai");
+        expect(brandOf("mistral")).toBe("mistral");
+        expect(providerOf(" Groq :llama")).toBe("groq");
+        // Automatic: the routes' mark.
+        expect(brandOf("")).toBeNull();
+        expect(plainMarkOf("")).toBe(AUTOMATIC);
+    });
+
+    it("load the brands after the page, the plain mark until then", async () => {
+        chooseLanguage("en");
+        const { container } = render(<ProviderLogo model="claude_code:sonnet" />);
+        const logo = container.querySelector("svg")!;
+        expect(logo).toHaveAttribute("data-provider", "claude_code");
+        await waitFor(() => expect(logo).toHaveAttribute("data-brand", "claude"));
+        expect(logo.querySelector("path")).toHaveAttribute("d", BRANDS.claude.path);
+        // Already loaded: drawn at once.
+        const again = render(<ProviderLogo model="vibe:devstral" />).container.querySelector("svg");
+        expect(again).toHaveAttribute("data-brand", "mistral");
+        // No brand: the chip, never a brand.
+        const local = render(<ProviderLogo model="local:llama" />).container.querySelector("svg");
+        expect(local).not.toHaveAttribute("data-brand");
+        expect(local!.querySelector("path")).toHaveAttribute("d", CHIP.path);
+    });
+
+    it("tell apart two providers serving the same model in the switch line", () => {
+        chooseLanguage("en");
+        render(
+            <ol>
+                <ModelSwitchRow from="groq:llama" to="local:llama" text="Model changed here." />
+            </ol>
+        );
+        const note = screen.getByRole("note", { name: "Model changed here." });
+        expect(note).toHaveTextContent("groq:llamalocal:llama");
+        expect(note.querySelector("[title='local:llama']")).not.toBeNull();
     });
 });

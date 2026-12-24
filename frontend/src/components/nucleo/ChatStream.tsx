@@ -26,6 +26,7 @@ import { useText } from "@/lib/i18n";
 import { runHref } from "@/lib/routes";
 
 import LinkedText from "./LinkedText";
+import ModelSwitchRow from "./ModelSwitchRow";
 import { TEXT, showsDraft, type Announced, type DraftState } from "./nucleoText";
 import { useSmoothText } from "./useSmoothText";
 import { useStickToBottom } from "./useStickToBottom";
@@ -88,38 +89,47 @@ export default function ChatStream({
                 {chat.length === 0 && shown.length === 0 ? (
                     <li className={styles.empty}>{t.emptyChat}</li>
                 ) : (
-                    chat.map((line) => (
-                        <li
-                            key={line.id}
-                            className={`${styles.msg} ${line.who === "me" ? styles.me : line.who === "system" ? styles.system : ""} rise`}
-                        >
-                            <span className={styles.who}>
-                                {line.who === "me"
-                                    ? t.me
-                                    : line.who === "system"
-                                      ? t.system
-                                      : "ÆHub"}
-                                {line.channel ? ` · ${t.channels[line.channel]}` : ""}
-                                {line.note ? ` · ${line.note}` : ""}
-                            </span>
-                            {line.who === "aehub" && line.written ? (
-                                <Written text={line.text} />
-                            ) : (
-                                <p>
-                                    {line.who === "aehub" ? (
-                                        <LinkedText text={line.text} />
-                                    ) : (
-                                        line.text
-                                    )}
-                                </p>
-                            )}
-                            {line.runId && (
-                                <Link className={styles.fullAnswer} href={runHref(line.runId)}>
-                                    {t.fullInRun}
-                                </Link>
-                            )}
-                        </li>
-                    ))
+                    chat.map((line) =>
+                        line.switched ? (
+                            <ModelSwitchRow
+                                key={line.id}
+                                from={line.switched.from}
+                                to={line.switched.to}
+                                text={line.text}
+                            />
+                        ) : (
+                            <li
+                                key={line.id}
+                                className={`${styles.msg} ${line.who === "me" ? styles.me : line.who === "system" ? styles.system : ""} rise`}
+                            >
+                                <span className={styles.who}>
+                                    {line.who === "me"
+                                        ? t.me
+                                        : line.who === "system"
+                                          ? t.system
+                                          : "ÆHub"}
+                                    {line.channel ? ` · ${t.channels[line.channel]}` : ""}
+                                    {line.note ? ` · ${line.note}` : ""}
+                                </span>
+                                {line.who === "aehub" && line.written ? (
+                                    <Written text={line.text} />
+                                ) : (
+                                    <p>
+                                        {line.who === "aehub" ? (
+                                            <LinkedText text={line.text} />
+                                        ) : (
+                                            line.text
+                                        )}
+                                    </p>
+                                )}
+                                {line.runId && (
+                                    <Link className={styles.fullAnswer} href={runHref(line.runId)}>
+                                        {t.fullInRun}
+                                    </Link>
+                                )}
+                            </li>
+                        )
+                    )
                 )}
                 {Object.entries(announced)
                     .filter(([id]) => !showsDraft(drafts[id], states[id], written))
