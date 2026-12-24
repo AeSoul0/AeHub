@@ -46,9 +46,8 @@ import {
 } from "@/lib/nucleo/engine";
 import { keepNucleo, recallNucleo } from "@/lib/nucleo/keep";
 import { liveCount } from "@/lib/nucleo/runs";
-import { chosenModel, saveChosenModel } from "@/lib/nucleo/modelChoice";
 import { readVoiceOn, saveVoiceOn } from "@/lib/nucleo/voiceSwitch";
-import { useInterface, useLanguage, useText } from "@/lib/i18n";
+import { useInterface, useLanguage } from "@/lib/i18n";
 import { useClock } from "@/lib/useClock";
 
 import ApprovalPrompt from "./ApprovalPrompt";
@@ -58,7 +57,6 @@ import { DRAFTS_TEXT } from "./draftsText";
 import { useAgentSwitch } from "./AgentSwitch";
 import CommandDock from "./CommandDock";
 import EngineLog from "./EngineLog";
-import { MODEL_TEXT } from "./modelText";
 import NucleoTop from "./NucleoTop";
 import Orb from "./Orb";
 import RunsPanel from "./RunsPanel";
@@ -78,6 +76,7 @@ const QueueTray = lazy(() => import("./QueueTray"));
 // Loaded the first time the HISTORY tab opens.
 const HistoryPanel = lazy(() => import("./HistoryPanel"));
 import ModelChoice from "./ModelChoice";
+import { useChosenModel } from "./useChosenModel";
 import styles from "./nucleo.module.css";
 
 export default function Nucleo() {
@@ -123,21 +122,8 @@ export default function Nucleo() {
     } = useSpeech(voiceOn);
     const controls = useRunControls(say, dispatch);
     const { runs, runsDispatch } = controls;
-    // The model for the next messages of this conversation (point 6): kept per conversation.
-    const [models, setModels] = useState<Record<string, string>>({});
-    const model = models[conversation] ?? chosenModel(conversation);
-    const modelText = useText(MODEL_TEXT);
-    const chooseModel = (next: string) => {
-        saveChosenModel(conversation, next);
-        setModels((current) => ({ ...current, [conversation]: next }));
-        // Where the conversation changes hands, and what goes with it.
-        if (chat.length && next !== model)
-            noteSwitch(
-                model,
-                next,
-                modelText.switched(model || modelText.automatic, next || modelText.automatic)
-            );
-    };
+    // The model for the next messages of this conversation (point 6).
+    const { model, chooseModel } = useChosenModel(conversation, chat.length, noteSwitch);
     const voice = { voiceOn, playAudio, speakText };
     const commands = useCommands({ say, conversation, model, agent, ...voice });
     // The files Aurora made here (ADR-112), read again with each new line.
