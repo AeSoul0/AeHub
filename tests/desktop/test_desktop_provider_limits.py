@@ -27,6 +27,7 @@ owner's PC), or httpx's MockTransport for the shapes.
 from __future__ import annotations
 
 import json
+import os
 import socket
 import threading
 import time
@@ -42,7 +43,11 @@ from fastapi.testclient import TestClient
 from app.api import settings as settings_api
 from app.core import split_secret
 from app.core.security import resolve_principal
-from app.llm_config import chatgpt_plan, provider_limits
+from app.llm_config import chatgpt_plan, claude_code, gemini_plan, provider_limits, vibe
+
+# The plans used through a program on this machine (Claude Code, Mistral
+# Vibe, Gemini CLI): a test never sees the ones installed where it runs.
+CLI_PLANS = (claude_code, vibe, gemini_plan)
 
 KEYS = (
     "OPENAI_API_KEY",
@@ -75,6 +80,11 @@ def clean(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
         monkeypatch.delenv(name, raising=False)
     monkeypatch.delenv("OPENROUTER_BASE_URL", raising=False)
     monkeypatch.setattr("app.core.vault.key_store", lambda: None)
+    # No program of this machine either: on a PC with Claude Code installed
+    # (signed in or not) its plan would be listed in every answer.
+    for plan in CLI_PLANS:
+        monkeypatch.setattr(plan, "cli_path", lambda: None)
+        plan.reset_for_tests()
     split_secret._memory.clear()
     chatgpt_plan._state.limit = None
     chatgpt_plan._state.windows = {}
@@ -84,6 +94,8 @@ def clean(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
     split_secret._memory.clear()
     chatgpt_plan._state.limit = None
     chatgpt_plan._state.windows = {}
+    for plan in CLI_PLANS:
+        plan.reset_for_tests()
     provider_limits.clear()
 
 
@@ -157,6 +169,20 @@ def _direct() -> httpx.AsyncHTTPTransport:
 
 async def test_no_provider_in_use_lists_nothing() -> None:
     assert await provider_limits.limits() == []
+
+
+async def test_programs_of_this_machine_on_the_path_are_not_seen(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Any
+) -> None:
+    # The owner's PC often has Claude Code, Vibe or the Gemini CLI on PATH:
+    # with the programs left out by the fixture, nothing is listed anyway.
+    for name in ("claude", "vibe", "gemini", "claude.cmd", "gemini.cmd"):
+        program = tmp_path / name
+        program.write_text("#!/bin/sh\nexit 0\n")
+        program.chmod(0o755)
+    monkeypatch.setenv("PATH", f"{tmp_path}{os.pathsep}{os.environ.get('PATH', '')}")
+
+    assert await provider_limits.limits(refresh=True) == []
 
 
 async def test_providers_without_a_balance_endpoint_say_not_available(monkeypatch: pytest.MonkeyPatch) -> None:
