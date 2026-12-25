@@ -94,6 +94,136 @@
       ],
       "type": "object"
     },
+    "#/components/schemas/RecordChange": {
+      "additionalProperties": false,
+      "properties": {
+        "changed_at": {
+          "maximum": 253402300799999.0,
+          "minimum": 0.0,
+          "type": "integer"
+        },
+        "data": {
+          "anyOf": [
+            {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "id": {
+          "pattern": "^[A-Za-z0-9_:.-]{1,64}$",
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "category",
+            "budget",
+            "plan",
+            "expense",
+            "preset"
+          ],
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "kind",
+        "data",
+        "changed_at"
+      ],
+      "type": "object"
+    },
+    "#/components/schemas/RecordState": {
+      "additionalProperties": false,
+      "properties": {
+        "changed_at": {
+          "type": "integer"
+        },
+        "data": {
+          "anyOf": [
+            {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "id": {
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "category",
+            "budget",
+            "plan",
+            "expense",
+            "preset"
+          ],
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "kind",
+        "data",
+        "changed_at"
+      ],
+      "type": "object"
+    },
+    "#/components/schemas/SyncReply": {
+      "additionalProperties": false,
+      "properties": {
+        "changes": {
+          "items": {
+            "$ref": "#/components/schemas/RecordState"
+          },
+          "type": "array"
+        },
+        "count": {
+          "type": "integer"
+        },
+        "more": {
+          "type": "boolean"
+        },
+        "rev": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "rev",
+        "count",
+        "more",
+        "changes"
+      ],
+      "type": "object"
+    },
+    "#/components/schemas/SyncRequest": {
+      "additionalProperties": false,
+      "properties": {
+        "changes": {
+          "items": {
+            "$ref": "#/components/schemas/RecordChange"
+          },
+          "maxItems": 1000,
+          "type": "array"
+        },
+        "since": {
+          "maximum": 4.611686018427388e+18,
+          "minimum": 0.0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "since",
+        "changes"
+      ],
+      "type": "object"
+    },
     "#/components/schemas/ValidationError": {
       "properties": {
         "ctx": {
@@ -195,6 +325,40 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/NoticeReceipt"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/planner/sync": {
+      "post": {
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SyncRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SyncReply"
                 }
               }
             }

@@ -91,6 +91,7 @@ Simple commands: they start in a moment, and the answer says "instant".
 | "5-minute timer", "remind me at 6 pm to call Marco" | When it is due, the Nucleo rings and, if you are in another window, a notification arrives |
 | "Start a Pomodoro", "Avvia un pomodoro" | Start 25 minutes of focus followed by a 5-minute break. ÆHub alerts you at the end of each phase. Include both durations in your request if you want to customize them. |
 | "Turn on the kitchen light" | The home devices set up in HOME |
+| "I spent 6.50 on lunch", "how much is left this month?" | Your expenses in the ÆPlan app, once it is [connected](#your-expenses-in-the-æplan-app) |
 
 In the Codespace the computer's commands (apps, volume, screen) are not there, because ÆHub is not on your PC.
 
@@ -274,6 +275,20 @@ SETTINGS also has **What needs fixing**: what blocks the runs and how to fix it,
 ![SYSTEM: two devices, one used an hour ago, each with its own Revoke access](../images/system.jpg)
 
 A device can do what you do, except add devices, rotate the access key and export or restore backups. Reminders and approvals reach every device; one that was offline finds them in its inbox until they expire.
+
+### Your expenses in the ÆPlan app
+
+[ÆPlan](https://github.com/AeSoul0/AePlan) is an Android app for the month's budget and expenses. It works alone. Connect it, and Aurora can read and change the same data: "I spent 6.50 on lunch", "mark the phone bill as paid", "how much is left this month?".
+
+ÆHub answers only on your computer, so the phone needs a private way to it. [Tailscale](https://tailscale.com/download) gives one:
+
+1. Install Tailscale on the computer and on the phone, with the same account. In its console turn on [MagicDNS and HTTPS certificates](https://tailscale.com/kb/1153/enabling-https).
+2. On the computer, run `tailscale serve --bg 3002`. It prints an address such as `https://my-pc.tail1234.ts.net`. Only your own devices can open it. Do not use `tailscale funnel`, which makes it public.
+3. Start ÆHub with that name allowed: `AEHUB_ALLOWED_HOSTS=my-pc.tail1234.ts.net`. The desktop app also needs its port fixed, `AEHUB_DESKTOP_PORT=3002`. On Windows set both under *Edit environment variables for your account*, then restart ÆHub.
+4. In SYSTEM → **Add device**, add the phone and copy its key.
+5. In ÆPlan open **Settings → ÆHub**, enter the address and the key, and press **Connect**.
+
+The phone sends and gets the changes when the app opens and when you change something. With the computer off, it keeps them for the next time. If the same expense was changed on both sides, the later change stays.
 
 ### Aurora in your editor (ACP)
 

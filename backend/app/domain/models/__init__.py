@@ -17,6 +17,7 @@ from .documents import DocumentFile
 from .identity import Base, RefreshToken, RoleEnum, Session, User, Workspace, WorkspaceMembership
 from .memory import MemoryChunk
 from .notification import Notification, NotificationReceipt
+from .planner import PlannerBook, PlannerRecord
 
 # Runtime persistence models.
 # Aliasing AgentRun avoids a naming collision with the Pydantic AgentRun model
@@ -45,6 +46,8 @@ __all__ = [
     "MemoryChunk",
     "Notification",
     "NotificationReceipt",
+    "PlannerBook",
+    "PlannerRecord",
     "RuntimeAgentRun",
     "IdempotencyKey",
     "Budget",

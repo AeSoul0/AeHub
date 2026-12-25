@@ -44,6 +44,7 @@ from app.api import (
     documents,
     memory,
     notifications,
+    planner,
     realtime,
     runs,
 )
@@ -180,6 +181,11 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     from app.home.store import refresh_home_tools
 
     refresh_home_tools()
+
+    # The expenses shared with the ÆPlan app (ADR-122), the same way.
+    from app.skills.planner_skill import refresh_planner_tools
+
+    refresh_planner_tools()
 
     # The apps the owner listed in Settings (V1, ADR-035), now that the
     # stored settings are loaded.
@@ -439,6 +445,7 @@ app.include_router(auth.router)
 app.include_router(access_devices.router)
 app.include_router(auth.client_router)
 app.include_router(notifications.router)
+app.include_router(planner.router)
 
 app.include_router(orchestrator.router)
 

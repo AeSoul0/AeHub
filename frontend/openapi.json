@@ -7429,6 +7429,97 @@
         "title": "PythonWithoutDocker",
         "type": "object"
       },
+      "RecordChange": {
+        "additionalProperties": false,
+        "properties": {
+          "changed_at": {
+            "maximum": 253402300799999.0,
+            "minimum": 0.0,
+            "title": "Changed At",
+            "type": "integer"
+          },
+          "data": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Data"
+          },
+          "id": {
+            "pattern": "^[A-Za-z0-9_:.-]{1,64}$",
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "category",
+              "budget",
+              "plan",
+              "expense",
+              "preset"
+            ],
+            "title": "Kind",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "data",
+          "changed_at"
+        ],
+        "title": "RecordChange",
+        "type": "object"
+      },
+      "RecordState": {
+        "additionalProperties": false,
+        "properties": {
+          "changed_at": {
+            "title": "Changed At",
+            "type": "integer"
+          },
+          "data": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Data"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "category",
+              "budget",
+              "plan",
+              "expense",
+              "preset"
+            ],
+            "title": "Kind",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "data",
+          "changed_at"
+        ],
+        "title": "RecordState",
+        "type": "object"
+      },
       "RecorderResult": {
         "additionalProperties": false,
         "properties": {
@@ -9056,6 +9147,38 @@
         "title": "SubagentSummary",
         "type": "object"
       },
+      "SyncReply": {
+        "additionalProperties": false,
+        "properties": {
+          "changes": {
+            "items": {
+              "$ref": "#/components/schemas/RecordState"
+            },
+            "title": "Changes",
+            "type": "array"
+          },
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "more": {
+            "title": "More",
+            "type": "boolean"
+          },
+          "rev": {
+            "title": "Rev",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "rev",
+          "count",
+          "more",
+          "changes"
+        ],
+        "title": "SyncReply",
+        "type": "object"
+      },
       "SyncReport": {
         "additionalProperties": false,
         "description": "One sync; `pending` counts changed files left for the next one.",
@@ -9134,6 +9257,31 @@
           "truncated"
         ],
         "title": "SyncReport",
+        "type": "object"
+      },
+      "SyncRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "changes": {
+            "items": {
+              "$ref": "#/components/schemas/RecordChange"
+            },
+            "maxItems": 1000,
+            "title": "Changes",
+            "type": "array"
+          },
+          "since": {
+            "maximum": 4.611686018427388e+18,
+            "minimum": 0.0,
+            "title": "Since",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "since",
+          "changes"
+        ],
+        "title": "SyncRequest",
         "type": "object"
       },
       "SystemView": {
@@ -14915,6 +15063,47 @@
         "summary": "Acknowledge",
         "tags": [
           "notifications"
+        ]
+      }
+    },
+    "/api/v1/planner/sync": {
+      "post": {
+        "operationId": "sync_planner_api_v1_planner_sync_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SyncRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SyncReply"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Sync Planner",
+        "tags": [
+          "planner"
         ]
       }
     },

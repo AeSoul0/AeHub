@@ -153,5 +153,6 @@ A stable, versioned API for other clients (a phone app, a watch, a script on ano
 | `POST /api/v1/session` | Exchanges the access key or a device key for the session cookie |
 | `GET /api/v1/notifications` | The inbox: due reminders and pending approvals not yet received by this device (filter with `kind`) |
 | `PUT /api/v1/notifications/{notice_id}/receipt` | Marks a notice as received by this device. It only acknowledges delivery: an approval is still decided on its own route |
+| `POST /api/v1/planner/sync` | The month's expenses of the ÆPlan app: send the records that changed on the device and `since`, the `rev` of the last reply (0 the first time); get those that changed here. While `more` is true, ask again. If `count` is not the number of records you hold, send all of them with `since: 0` ([ADR-122](../adr/ADR-122-Expenses-shared-with-AePlan.md)) |
 
 A device key comes from SYSTEM → **Add device** and is shown once. Keep the notice IDs you have shown if you need to reconcile after a crash.

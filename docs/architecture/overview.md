@@ -151,12 +151,13 @@ Only what you turn on: the model providers you give a key to, DuckDuckGo for web
 │       ├── runtime/         # Tool Gateway and audit hash chain
 │       ├── api/             # HTTP, SSE and WebSocket routes, and the /api/v1 client API
 │       ├── core/            # database, event bus, cache, security (principal, identity, policy), settings, telemetry
-│       ├── skills/          # tools: web, browser, sandbox, files, documents, memory, home, MCP, delegation
+│       ├── skills/          # tools: web, browser, sandbox, files, documents, memory, home, expenses, MCP, delegation
 │       ├── instant/         # instant and slash commands, reminders, notifications
 │       ├── memory/          # long-term memory
 │       ├── documents/       # index of the working folder
 │       ├── files/ google/   # ÆHub's trash (ADR-044); Calendar and Gmail
 │       ├── voice/ home/     # local voice; MQTT devices
+│       ├── planner/         # the expenses shared with the ÆPlan app (ADR-122)
 │       ├── system/          # the SYSTEM page: status, logs, evals, recorder, backup, updates
 │       ├── agents/          # the request orchestrator and command/: text, voice, / commands
 │       ├── desktop/         # keyring, launch and embedded PostgreSQL of the desktop app

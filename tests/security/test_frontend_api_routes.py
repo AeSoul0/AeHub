@@ -36,6 +36,7 @@ SOURCES = REPO / "frontend" / "src"
 # Routes the frontend does not call, and why. Anything else must have a caller.
 NOT_FROM_THE_FRONTEND = {
     "/api/v1/session": "Versioned sign-in for external clients. The browser uses its existing sign-in route.",
+    "/api/v1/planner/sync": "The ÆPlan app sends and gets the expenses (ADR-122).",
     "/api/google/callback": "Google sends the browser here at the end of the sign-in (OAuth redirect).",
     "/api/tools/mcp/oauth/callback": "An MCP server's sign-in page sends the browser here (OAuth redirect, ADR-086).",
     "/auth/callback": "OpenAI sends the browser here at the end of Continue with ChatGPT (OAuth redirect on 127.0.0.1, ADR-092).",
