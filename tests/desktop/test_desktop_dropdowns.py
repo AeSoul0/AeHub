@@ -93,11 +93,13 @@ SIZES = pytest.mark.parametrize(
 )
 
 # Was the last mousedown on a <select> refused (so the system's list never opened)?
+# The window hears it after the app has, in the same turn: a timer could fire
+# after the test has read the answer, as it did on a slow Windows runner.
 WATCH_MOUSEDOWN = """
 window.__selectDowns = [];
-document.addEventListener('mousedown', (event) => {
+window.addEventListener('mousedown', (event) => {
     if (event.target instanceof HTMLSelectElement) {
-        setTimeout(() => window.__selectDowns.push(event.defaultPrevented), 0);
+        window.__selectDowns.push(event.defaultPrevented);
     }
 });
 """
