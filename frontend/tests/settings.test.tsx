@@ -203,6 +203,91 @@ describe("First-run setup", () => {
         expect(screen.getByRole("link", { name: "Apri il Nucleo" })).toHaveAttribute("href", "/");
     });
 
+    // The warning follows the engine's check, not the OpenAI and OpenRouter keys alone.
+    const NO_KEY = /Manca ancora una chiave di un provider di modelli/;
+    const noKeys = (secrets: ReturnType<typeof view>["secrets"]) =>
+        secrets.map((secret) => ({ ...secret, configured: false }));
+
+    it("says nothing about keys when the roles use local models (Ollama, a codespace)", async () => {
+        const base = view();
+        stubFetch({
+            ...CATALOG,
+            "GET /api/settings": () => ({
+                body: view({ secrets: noKeys(base.secrets), issues: [], ready: true }),
+            }),
+        });
+
+        render(<SetupPage />);
+
+        expect(await screen.findByText("PRIMO AVVIO")).toBeInTheDocument();
+        expect(screen.queryByText(NO_KEY)).not.toBeInTheDocument();
+    });
+
+    it("says nothing when only another provider's key is set and the roles use it", async () => {
+        const base = view();
+        stubFetch({
+            ...CATALOG,
+            "GET /api/settings": () => ({
+                body: view({
+                    secrets: [
+                        ...noKeys(base.secrets),
+                        {
+                            name: "ANTHROPIC_API_KEY",
+                            label: "Anthropic API key",
+                            used_for: "models with the anthropic provider",
+                            configured: true,
+                        },
+                    ],
+                    issues: [],
+                    ready: true,
+                }),
+            }),
+        });
+
+        render(<SetupPage />);
+
+        expect(await screen.findByText("PRIMO AVVIO")).toBeInTheDocument();
+        expect(screen.queryByText(NO_KEY)).not.toBeInTheDocument();
+    });
+
+    it("warns when the provider of the roles has no key, even with OpenAI's set", async () => {
+        stubFetch({
+            ...CATALOG,
+            "GET /api/settings": () => ({
+                body: view({
+                    ready: false,
+                    issues: [
+                        {
+                            code: "provider_key_missing",
+                            severity: "error",
+                            message: "GROQ_API_KEY is not set.",
+                            setting: null,
+                            params: { provider: "groq", roles: "triage", key: "GROQ_API_KEY" },
+                        },
+                    ],
+                }),
+            }),
+        });
+
+        render(<SetupPage />);
+
+        expect(await screen.findByText(NO_KEY)).toBeInTheDocument();
+    });
+
+    it("leaves other blocking issues to the check, not to the key warning", async () => {
+        stubFetch({
+            ...CATALOG,
+            "GET /api/settings": () => ({
+                body: view({ ready: false, issues: [routingIssue()] }),
+            }),
+        });
+
+        render(<SetupPage />);
+
+        expect(await screen.findByText("PRIMO AVVIO")).toBeInTheDocument();
+        expect(screen.queryByText(NO_KEY)).not.toBeInTheDocument();
+    });
+
     it("keeps Finish disabled while an error blocks runs", async () => {
         stubFetch({
             ...CATALOG,

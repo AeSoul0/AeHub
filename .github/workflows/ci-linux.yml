@@ -363,6 +363,8 @@ jobs:
           pytest ../tests/desktop/test_desktop_slash.py -v -rs --import-mode=importlib
           # SETTINGS in everyday words, the technical ones under Advanced (roadmap point 14).
           pytest ../tests/desktop/test_desktop_settings_words.py -v -rs --import-mode=importlib
+          # The first start's "model key missing" warning follows the roles' models (Ollama in a codespace).
+          pytest ../tests/desktop/test_desktop_setup_model_key.py -v -rs --import-mode=importlib
           # The documentation in the app and in the installer (roadmap point 15).
           pytest ../tests/desktop/test_desktop_guide.py -v -rs --import-mode=importlib
           # The desktop experience in a real Chromium: every page's time.

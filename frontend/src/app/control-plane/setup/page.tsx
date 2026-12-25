@@ -79,10 +79,10 @@ export default function SetupPage() {
     const folderText = folder ?? savedFolder;
     const folderValid = !folderText.trim() || absolutePath(folderText);
     const voiceOn = (settingValue(view.settings, "AEHUB_VOICE") ?? "local") !== "off";
-    const hasModelKey = view.secrets.some(
-        (secret) =>
-            ["OPENAI_API_KEY", "OPENROUTER_API_KEY"].includes(secret.name) && secret.configured
-    );
+    // The engine knows which providers the roles use: a key is missing only
+    // when one of them needs a key that is not set. Local models (Ollama),
+    // the plans and any other provider with its key start without OpenAI's.
+    const modelKeyMissing = view.issues.some((issue) => issue.code === "provider_key_missing");
     // Keys the first start does not ask for: they belong to the tools and the
     // home devices, which ask for their own ones when they are set up (Google
     // Calendar and Gmail, MCP servers, the MQTT broker).
@@ -213,7 +213,7 @@ export default function SetupPage() {
                         {desktop && (
                             <DesktopKeys secrets={setupSecrets} onSaved={() => void refresh()} />
                         )}
-                        {!hasModelKey && <p className={styles.warn}>{t.noModelKey}</p>}
+                        {modelKeyMissing && <p className={styles.warn}>{t.noModelKey}</p>}
                         <div className={styles.row}>
                             <Button onClick={() => void refresh()}>{t.recheck}</Button>
                         </div>
