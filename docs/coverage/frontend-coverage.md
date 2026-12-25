@@ -11,14 +11,14 @@ The `v1.0.0` tag (2026-12-09) came when this table was at **100%** (end of F10) 
 | ⏸ | **Waiting**: it can only be checked on the real desktop app (Tauri). It counts neither as covered nor as missing |
 
 **Counting rule.** Count each feature ID once, including entries with a letter suffix such as `70a`. The chart excludes waiting rows. This measures the features listed here, separately from automated test coverage.
-**Coverage:** 83 rows of 83, that is **100%**, plus 1 waiting row (⏸). F10 compared the table with every route and every setting of the backend: the [index](#index-every-route-and-every-setting) at the end says which row covers each, and a CI test keeps it in step with the code.
+**Coverage:** 84 rows of 84, that is **100%**, plus 1 waiting row (⏸). F10 compared the table with every route and every setting of the backend: the [index](#index-every-route-and-every-setting) at the end says which row covers each, and a CI test keeps it in step with the code.
 
 ```mermaid
 pie title Rows by area
     "Conversation and voice" : 13
     "Engine and runs" : 10
     "Models, keys and limits" : 15
-    "Tools, skills and security" : 26
+    "Tools, skills and security" : 27
     "Memory and documents" : 4
     "Home" : 2
     "System" : 12
@@ -107,6 +107,7 @@ pie title Rows by area
 | 65 | Multi-step plans for long tasks (`plan` skill: `plan_steps`, `plan_step`; event `plan.updated`; the plan in the run's state, in `GET /api/runs/live` and `GET /api/runs/{run_id}`) | Nucleo → RUNS: the plan with each step's state; the timeline "plan: N of M steps done"; run details → Plan | ✓ | N7, ADR-047 |
 | 64 | The owner's Google Calendar and Gmail (`google` skill: `calendar_list_events`, `calendar_create_event`, `gmail_search`, `gmail_read`, `gmail_send` with approval); OAuth link (`GET /api/google`, `POST /api/google/connect`, `GET /api/google/callback`, `DELETE /api/google`) | TOOLS → Google (the steps for the OAuth client with the address to register, Connect, the linked account, Disconnect, the token to save once) | ✓ | N4, ADR-046 |
 | 62 | Trash: what `delete_path` deletes goes to ÆHub's trash and can be restored for `AEHUB_TRASH_DAYS` days (`GET /api/tools/trash`, restore, remove, empty); "yes, delete" by voice to delete or overwrite | TOOLS → Trash (list, Restore, Delete for good, Empty); Nucleo: the question asks for "yes, delete" | ✓ | N5, ADR-044 |
+| 74 | The month's expenses shared with the ÆPlan app (`planner` skill: `planner_month`, `planner_add_expense`, `planner_add_planned`, `planner_pay_planned`, `planner_set_budget`, `planner_change`, `planner_delete`; `POST /api/v1/planner/sync`) | The ÆPlan app shows and changes them; Nucleo, by asking Aurora; TOOLS: each tool with its switch and risk | ✓ | ADR-122 |
 | 34 | The audit log, with provenance | Control Plane → SECURITY | ✓ | M11, F5 |
 
 ## Memory and documents
@@ -179,6 +180,7 @@ pie title Rows by area
 | Phase 1.5 (the desktop app ships: S1 counted; devices, notification inbox and `/api/v1` in rows 41, 47 and 59, ADR-089) | 69 of 69 | 100% |
 | ADR-092 (row 70: the ChatGPT plan as a model provider) | 70 of 70 | 100% |
 | ADR-093 (row 71: the apps installed on the computer) | 71 of 71 | 100% |
+| ADR-122 (row 74: the expenses shared with the ÆPlan app) | 84 of 84 | 100% |
 
 ## Index: every route and every setting
 
@@ -197,6 +199,7 @@ F10 (2026-11-24, updated in P1): the list comes from the code (`tests/security/t
 | `POST /api/v1/session` | 41 (external-client login) |
 | `GET /api/v1/notifications` | 59 |
 | `PUT /api/v1/notifications/{notice_id}/receipt` | 59 |
+| `POST /api/v1/planner/sync` | 74 (the ÆPlan app) |
 | `GET /api/desktop` | 23 |
 | `PUT /api/desktop/secrets` | 23 |
 | `GET /api/conversations` | 63 |

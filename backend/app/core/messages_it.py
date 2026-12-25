@@ -553,6 +553,17 @@ ITALIAN: Dict[str, str] = {
     "This plugin brings no skill ÆHub can install.": "Questo plugin non porta skill che ÆHub possa installare.",
     "{failed} of {total} skills could not be read.": "{failed} skill su {total} non si possono leggere.",
     "Another install is running: wait for it or cancel it.": "C'è già un'installazione in corso: aspetta che finisca o annullala.",
+    # --- Expenses shared with the ÆPlan app (ADR-122) ---------------------
+    "Only the owner can read the expenses.": "Solo il proprietario può leggere le spese.",
+    "A record cannot change its kind.": "Un record non può cambiare tipo.",
+    "No category '{wanted}'. The categories are: {names}.": "Nessuna categoria '{wanted}'. Le categorie sono: {names}.",
+    "No expense or planned item with id '{record_id}': planner_month shows the ids.": (
+        "Nessuna spesa o voce prevista con id '{record_id}': gli id li mostra planner_month."
+    ),
+    "'{item}' is not one planned item of {month}. Planned: {names}.": (
+        "'{item}' non è una sola voce prevista di {month}. Previste: {names}."
+    ),
+    "A planned item has a month, not a day.": "Una voce prevista ha un mese, non un giorno.",
     # --- Documentation in the app (ADR-115) -------------------------------
     "The documentation opens only on the computer ÆHub runs on (127.0.0.1).": (
         "La documentazione si apre solo sul computer dove gira ÆHub (127.0.0.1)."

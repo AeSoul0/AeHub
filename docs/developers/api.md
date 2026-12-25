@@ -21,6 +21,7 @@ The routes need the session cookie that `POST /api/auth/login` sets; `GET /healt
 - [notifications](#notifications) (2)
 - [orchestrator](#orchestrator) (4)
 - [other](#other) (1)
+- [planner](#planner) (1)
 - [realtime](#realtime) (1)
 - [runs](#runs) (8)
 - [settings](#settings) (19)
@@ -574,6 +575,16 @@ message and sends it as the next command.
 Return the application health status used by container probes.
 
 **Answers** 200: [Health](#health)
+
+## planner
+
+### `POST /api/v1/planner/sync`
+
+Sync Planner
+
+**Takes** (application/json): [SyncRequest](#syncrequest)
+
+**Answers** 200: [SyncReply](#syncreply)
 
 ## realtime
 
@@ -2973,6 +2984,24 @@ One model a provider offers, for the role editor (F4).
 | `memory_mb` | `integer` | yes |
 | `python` | `string` | yes |
 
+### RecordChange
+
+| Field | Type | Required |
+| --- | --- | --- |
+| `changed_at` | `integer` | yes |
+| `data` | `object` or `null` | yes |
+| `id` | `string` | yes |
+| `kind` | `category` | `budget` | `plan` | `expense` | `preset` | yes |
+
+### RecordState
+
+| Field | Type | Required |
+| --- | --- | --- |
+| `changed_at` | `integer` | yes |
+| `data` | `object` or `null` | yes |
+| `id` | `string` | yes |
+| `kind` | `category` | `budget` | `plan` | `expense` | `preset` | yes |
+
 ### RecorderResult
 
 | Field | Type | Required |
@@ -3391,6 +3420,15 @@ A subagent of the run (the run tree, F8).
 | `status` | `string` | yes |
 | `task` | `string` or `null` | yes |
 
+### SyncReply
+
+| Field | Type | Required |
+| --- | --- | --- |
+| `changes` | list of [RecordState](#recordstate) | yes |
+| `count` | `integer` | yes |
+| `more` | `boolean` | yes |
+| `rev` | `integer` | yes |
+
 ### SyncReport
 
 One sync; `pending` counts changed files left for the next one.
@@ -3408,6 +3446,13 @@ One sync; `pending` counts changed files left for the next one.
 | `truncated` | `boolean` | yes |
 | `unchanged` | `integer` | yes |
 | `updated` | list of `string` | yes |
+
+### SyncRequest
+
+| Field | Type | Required |
+| --- | --- | --- |
+| `changes` | list of [RecordChange](#recordchange) | yes |
+| `since` | `integer` | yes |
 
 ### SystemView
 

@@ -33,6 +33,9 @@ MANAGEMENT = {
     ("POST", "/api/v1/session"),
     ("GET", "/api/v1/notifications"),
     ("PUT", "/api/v1/notifications/{notice_id}/receipt"),
+    # ADR-122: the ÆPlan app exchanges the owner's expenses; rows in and out,
+    # no tool runs.
+    ("POST", "/api/v1/planner/sync"),
     ("GET", "/api/system/access-devices"),
     ("POST", "/api/system/access-devices"),
     ("DELETE", "/api/system/access-devices/{device_id}"),

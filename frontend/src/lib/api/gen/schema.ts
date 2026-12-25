@@ -1780,6 +1780,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/planner/sync": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Sync Planner */
+        post: operations["sync_planner_api_v1_planner_sync_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/session": {
         parameters: {
             query?: never;
@@ -4354,6 +4371,38 @@ export interface components {
             /** Python */
             python: string;
         };
+        /** RecordChange */
+        RecordChange: {
+            /** Changed At */
+            changed_at: number;
+            /** Data */
+            data: {
+                [key: string]: unknown;
+            } | null;
+            /** Id */
+            id: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "category" | "budget" | "plan" | "expense" | "preset";
+        };
+        /** RecordState */
+        RecordState: {
+            /** Changed At */
+            changed_at: number;
+            /** Data */
+            data: {
+                [key: string]: unknown;
+            } | null;
+            /** Id */
+            id: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "category" | "budget" | "plan" | "expense" | "preset";
+        };
         /** RecorderResult */
         RecorderResult: {
             /** Events */
@@ -4963,6 +5012,17 @@ export interface components {
             /** Task */
             task: string | null;
         };
+        /** SyncReply */
+        SyncReply: {
+            /** Changes */
+            changes: components["schemas"]["RecordState"][];
+            /** Count */
+            count: number;
+            /** More */
+            more: boolean;
+            /** Rev */
+            rev: number;
+        };
         /**
          * SyncReport
          * @description One sync; `pending` counts changed files left for the next one.
@@ -4993,6 +5053,13 @@ export interface components {
             unchanged: number;
             /** Updated */
             updated: string[];
+        };
+        /** SyncRequest */
+        SyncRequest: {
+            /** Changes */
+            changes: components["schemas"]["RecordChange"][];
+            /** Since */
+            since: number;
         };
         /** SystemView */
         SystemView: {
@@ -8701,6 +8768,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["NoticeReceipt"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    sync_planner_api_v1_planner_sync_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SyncRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SyncReply"];
                 };
             };
             /** @description Validation Error */
