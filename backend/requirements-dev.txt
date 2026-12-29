@@ -5,7 +5,7 @@
 
 pytest>=9.2.0
 pytest-asyncio>=1.5.0
-ruff>=0.1.5
+ruff>=0.17.7
 # Coverage with its threshold and the type check in CI (Z10).
 pytest-cov>=6.0.0
 # Pinned: a new mypy finds new kinds of errors, and the list in pyproject.toml is for this one.
