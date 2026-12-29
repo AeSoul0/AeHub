@@ -38,7 +38,7 @@ paho-mqtt>=2.2.0
 
 duckduckgo-search>=3.9.3
 playwright==1.65.3
-beautifulsoup4>=4.12.2
+beautifulsoup4>=4.15.0
 mcp>=2.3.0
 
 SQLAlchemy[asyncio]>=2.0.23  # [asyncio] brings greenlet: the OpenTelemetry instrumentor (0.67) imports sqlalchemy.ext.asyncio

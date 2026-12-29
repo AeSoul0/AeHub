@@ -54,7 +54,7 @@ paho-mqtt>=2.2.0
 duckduckgo-search>=3.9.3
 # Playwright (the browser skill) is in requirements-browser.txt: the Docker
 # image installs it only with AEHUB_BROWSER=1 (N8, ADR-039).
-beautifulsoup4>=4.12.2
+beautifulsoup4>=4.15.0
 mcp>=2.3.0
 
 
